@@ -106,7 +106,7 @@ object CookieStore {
         runCatching {
             val dir = customDir(ctx)
             dir.mkdirs()
-            val target = customFile(ctx, LEGACY_SET_NAME)
+            val target = customFilePath(ctx, LEGACY_SET_NAME)
             legacy.copyTo(target, overwrite = true)
             legacy.delete()
             saveCustomNames(ctx, names + LEGACY_SET_NAME)
@@ -138,7 +138,7 @@ object CookieStore {
         prefs(ctx).edit().putString(KEY_CUSTOM_NAMES, names.joinToString("\n")).apply()
     }
 
-    private fun customFile(ctx: Context, name: String): File = File(customDir(ctx), "$name.txt")
+    private fun customFilePath(ctx: Context, name: String): File = File(customDir(ctx), "$name.txt")
 
     // ---------------------------------------------------------------------
     // Parsing / normalising
@@ -286,7 +286,7 @@ object CookieStore {
 
     /** Reads the health of the currently active custom set. */
     fun customHealth(ctx: Context, name: String): CookieHealth {
-        val f = customFile(ctx, name)
+        val f = customFilePath(ctx, name)
         if (!f.exists()) {
             return CookieHealth(false, false, false, false, 0, 0L, "This cookie set no longer exists.")
         }
@@ -410,7 +410,7 @@ object CookieStore {
 
         val dir = customDir(ctx)
         dir.mkdirs()
-        val file = customFile(ctx, finalName)
+        val file = customFilePath(ctx, finalName)
         file.writeText(buildFile(lines))
         if (!names.contains(finalName)) names.add(finalName)
         saveCustomNames(ctx, names)
@@ -438,7 +438,7 @@ object CookieStore {
             setActiveCustomName(ctx, "")
             return true
         }
-        if (!customFile(ctx, name).exists()) return false
+        if (!customFilePath(ctx, name).exists()) return false
         setActiveCustomName(ctx, name)
         return true
     }
@@ -454,7 +454,7 @@ object CookieStore {
             val names = customNames(ctx).toMutableList()
             if (!names.remove(name)) return@runCatching false
             saveCustomNames(ctx, names)
-            customFile(ctx, name).delete()
+            customFilePath(ctx, name).delete()
             if (activeCustomName(ctx) == name) setActiveCustomName(ctx, "")
             true
         }.getOrDefault(false)
@@ -468,7 +468,7 @@ object CookieStore {
     fun getCookies(ctx: Context): String {
         val name = activeCustomName(ctx)
         if (name.isEmpty()) return ""
-        return customFile(ctx, name).takeIf { it.exists() }?.readText().orEmpty()
+        return customFilePath(ctx, name).takeIf { it.exists() }?.readText().orEmpty()
     }
 
     /**
@@ -511,7 +511,7 @@ object CookieStore {
         migrateLegacyCustomSet(ctx)
         val name = activeCustomName(ctx)
         if (name.isNotEmpty()) {
-            val f = customFile(ctx, name)
+            val f = customFilePath(ctx, name)
             if (f.exists() && f.length() > 50) {
                 if (repairUserCookiesFile(f)) return f
                 Log.w(TAG, "The custom cookie set \"$name\" could not be repaired")
@@ -523,6 +523,21 @@ object CookieStore {
 
     /** True when yt-dlp will have cookies available (custom or bundled default). */
     fun hasCookies(ctx: Context): Boolean = activeCookiesFile(ctx) != null
+
+    /**
+     * The file of one specific cookie set.
+     *
+     * [name] is the name of a custom set. The empty string means the bundled
+     * default set, so a download can be retried with the built-in cookies even
+     * when a custom set is active.
+     */
+    fun cookiesFileFor(ctx: Context, name: String): File? {
+        if (name.isEmpty()) return materializeDefaultCookies(ctx)
+        val f = customFilePath(ctx, name)
+        if (!f.exists() || f.length() <= 50) return null
+        if (!repairUserCookiesFile(f)) return null
+        return f
+    }
 
     /** True only when a custom set is active. */
     fun hasUserSavedCookies(ctx: Context): Boolean = activeCustomName(ctx).isNotEmpty()

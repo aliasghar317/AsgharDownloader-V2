@@ -174,7 +174,6 @@ class DownloadService : Service() {
             running[id] = processId
             if (paused()) return
             val platform = LinkParser.detectPlatform(url)
-
             if (!YoutubeDLManager.ready && !YoutubeDLManager.init(this))
                 throw IllegalStateException("Downloader engine could not be initialized")
 
@@ -216,23 +215,61 @@ class DownloadService : Service() {
             }
 
             var finished = false
-            for ((index, mode) in plan.withIndex()) {
+            // The cookie sets that are tried for this download. The set that is
+            // active is tried first; when YouTube refuses it (which happens when
+            // a set was blocked or expired), the other stored sets are tried as
+            // well. That is what makes a download keep working behind a VPN even
+            // after the built-in cookies went stale.
+            val cookieSets = buildList {
+                val active = CookieStore.activeCustomNamePublic(this@DownloadService)
+                if (active.isNotEmpty()) add(active)
+                addAll(CookieStore.listCustomNames(this@DownloadService).filter { it != active })
+            }
+            // "" means "the built-in cookies" and is always the last resort.
+            val cookieAttempts = cookieSets + ""
+
+            outer@ for ((index, mode) in plan.withIndex()) {
                 if (!current()) return
                 runCatching { modeFile.writeText(mode) }
-                try {
-                    runPass(id, url, quality, workDir, processId, mode, prev?.downloadedBytes ?: 0L, prev?.totalBytes ?: 0L) { current() }
-                    finished = true
-                    break
-                } catch (f: PassFailure) {
-                    if (!current() || paused()) return
-                    val canFallBack = index < plan.lastIndex && !f.transferStarted
-                    if (!canFallBack) throw (f.cause as? Exception ?: f)
-                    // Fast route was refused before any data arrived: start the full route from a clean folder.
-                    workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
-                    updateTask(
-                        id, progress = 0, status = "downloading", downloadedBytes = 0L, totalBytes = 0L,
-                        speed = "", eta = "", error = fallbackNote(f.message)
-                    )
+                for ((cookieIndex, cookieSet) in cookieAttempts.withIndex()) {
+                    if (!current()) return
+                    // The first attempt of every route uses the set that is active
+                    // in the app. Later attempts only happen after a refusal.
+                    val setToUse = if (cookieIndex == 0) CookieStore.activeCustomNamePublic(this@DownloadService) else cookieSet
+                    try {
+                        runPass(
+                            id, url, quality, workDir, processId, mode,
+                            prev?.downloadedBytes ?: 0L, prev?.totalBytes ?: 0L,
+                            { current() }, setToUse
+                        )
+                        finished = true
+                        break@outer
+                    } catch (f: PassFailure) {
+                        if (!current() || paused()) return
+                        // Another cookie set may still work, so keep going as long as
+                        // no data has been transferred yet.
+                        val moreCookieSets = cookieIndex < cookieAttempts.lastIndex && !f.transferStarted
+                        if (moreCookieSets) {
+                            val nextName = cookieAttempts[cookieIndex + 1]
+                            workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
+                            updateTask(
+                                id, progress = 0, status = "downloading", downloadedBytes = 0L, totalBytes = 0L,
+                                speed = "", eta = "",
+                                error = if (nextName.isEmpty()) "That cookie set did not work. Trying the built-in cookies…"
+                                else "Trying the cookie set \"$nextName\"…"
+                            )
+                            continue
+                        }
+                        val canFallBack = index < plan.lastIndex && !f.transferStarted
+                        if (!canFallBack) throw (f.cause as? Exception ?: f)
+                        // Fast route was refused before any data arrived: start the full route from a clean folder.
+                        workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
+                        updateTask(
+                            id, progress = 0, status = "downloading", downloadedBytes = 0L, totalBytes = 0L,
+                            speed = "", eta = "", error = fallbackNote(f.message)
+                        )
+                        break
+                    }
                 }
             }
             if (!finished || !current() || paused()) return
@@ -304,9 +341,10 @@ class DownloadService : Service() {
         mode: String,
         seedDownloaded: Long,
         seedTotal: Long,
-        current: () -> Boolean
+        current: () -> Boolean,
+        cookieSet: String = ""
     ) {
-        val request = buildRequest(url, quality, workDir, mode)
+        val request = buildRequest(url, quality, workDir, mode, cookieSet)
         val tracker = StreamTracker(seedDownloaded, seedTotal)
         var lastUiUpdate = 0L
         val started = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -508,9 +546,8 @@ class DownloadService : Service() {
      * (`clients = clients[::-1]` in `_extract_player_responses`), so the client written LAST is
      * tried FIRST. The fastest client is therefore placed last.
      */
-    private fun fastPlayerClients(): String {
+    private fun fastPlayerClients(withCookies: Boolean): String {
         val version = YoutubeDLManager.runtimeVersion(this)
-        val withCookies = CookieStore.hasCookies(this)
         // "visionos" was added to yt-dlp in 2026.01. It needs no JavaScript player and no PO
         // token, but it does NOT support cookies, so it is only useful when no cookies are sent.
         val hasVisionOs = versionSupportsVisionOs(version)
@@ -545,7 +582,13 @@ class DownloadService : Service() {
         return year > 2026 || (year == 2026 && month >= 1)
     }
 
-    private fun buildRequest(url: String, quality: String, workDir: File, mode: String = "normal"): YoutubeDLRequest {
+    private fun buildRequest(
+        url: String,
+        quality: String,
+        workDir: File,
+        mode: String = "normal",
+        cookieSet: String = ""
+    ): YoutubeDLRequest {
         val request = YoutubeDLRequest(url)
         val fast = mode == "fast"
         val h = when (quality) {
@@ -555,6 +598,11 @@ class DownloadService : Service() {
         // Lowest height accepted by the fast route, so it can never silently give a much lower quality.
         val minH = when (h) { 2160 -> 1800; 1080 -> 900; 720 -> 600; 480 -> 400; 360 -> 300; else -> 200 }
         val platform = LinkParser.detectPlatform(url)
+        // The cookie set that is used for THIS attempt:
+        //  - a named set -> exactly that set,
+        //  - an empty name -> the built-in cookies (used as the last resort when a
+        //    custom set was refused by YouTube).
+        val cookieFile = if (platform == "YouTube") CookieStore.cookiesFileFor(this, cookieSet) else null
         when (quality) {
             "mp3" -> {
                 // Audio-only download.
@@ -689,19 +737,16 @@ class DownloadService : Service() {
             //    single light HTML request, so the start is still fast.
             // The per-client ytcfg downloads are skipped in both cases: those are the big
             // requests, and the defaults are enough for the token-free clients.
-            val playerSkip = if (CookieStore.hasCookies(this)) "configs" else "webpage,configs"
+            val playerSkip = if (cookieFile != null) "configs" else "webpage,configs"
             request.addOption(
                 "--extractor-args",
-                "youtube:player_client=${fastPlayerClients()};player_skip=$playerSkip"
+                "youtube:player_client=${fastPlayerClients(cookieFile != null)};player_skip=$playerSkip"
             )
         }
         if (platform == "YouTube") {
             // Real browser cookies = signed-in session. This is the most
             // reliable way to pass "Sign in to confirm you're not a bot", and it is
             // what makes YouTube answer at all when a VPN (datacenter IP) is in use.
-            // activeCookiesFile() returns the person's own pasted cookies
-            // when saved, otherwise the bundled default cookies, otherwise
-            // null — in which case no --cookies flag is added at all.
             // Custom cookies are normalised to strict Netscape format by CookieStore before use.
             //
             // The cookies are added on BOTH routes (fast and full). The fast route
@@ -710,7 +755,7 @@ class DownloadService : Service() {
             // start fast even behind a VPN. ("visionos" is deliberately NOT used
             // when cookies are sent: yt-dlp skips clients that do not support
             // cookies, which would break the fast route.)
-            CookieStore.activeCookiesFile(this)?.let { file ->
+            cookieFile?.let { file ->
                 request.addOption("--cookies", file.absolutePath)
             }
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")

@@ -96,6 +96,32 @@ def main():
     check("the title view was not moved into the bottom bar",
           layout.find("@+id/tvTitle") < layout.find("@+id/bottomBar"))
 
+    print("4b) the transport row sits under the video")
+    # The play/pause/next setup was moved UP into the empty strip under the
+    # video, and the progress line is below it. The order inside the bottom
+    # bar is therefore: transport row first, progress line second.
+    bar_start = layout.find('@+id/bottomBar')
+    bar_end = layout.find("</LinearLayout>", layout.find('@+id/tvDuration')) if bar_start >= 0 else -1
+    bar = layout[bar_start:] if bar_start >= 0 else ""
+    check("the bottom bar is in the layout", bar_start >= 0)
+    if bar:
+        row_prev = bar.find("@+id/btnPrev")
+        row_play = bar.find("@+id/btnPlay")
+        row_next = bar.find("@+id/btnNext")
+        row_lock = bar.find("@+id/btnLock")
+        progress = bar.find("@+id/seekBar")
+        position = bar.find("@+id/tvPosition")
+        duration = bar.find("@+id/tvDuration")
+        check("the transport row is there", min(row_prev, row_play, row_next) >= 0)
+        check("the transport row is ABOVE the progress line",
+              row_play >= 0 and progress > row_play, (row_play, progress))
+        check("the lock button is in the same row as the transport buttons",
+              row_lock >= 0 and row_lock < row_prev, (row_lock, row_prev))
+        check("the lock button is on the left of the transport group",
+              row_lock < row_play < row_next, (row_lock, row_play, row_next))
+        check("the progress line is at the very bottom",
+              progress > row_next and position > row_next and duration > row_next)
+
     print("5) the visualizer is not covered by the gesture layer")
     check("the gesture layer is switched off in audio mode",
           "gestureLayer.isClickable = !on" in activity)

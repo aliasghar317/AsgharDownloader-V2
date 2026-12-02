@@ -49,7 +49,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="160dp"
+            android:layout_marginBottom="185dp"
             android:ellipsize="end"
             android:gravity="center"
             android:maxLines="2"
@@ -164,10 +164,13 @@
         </LinearLayout>
 
         <!--
-            Bottom bar (MI Video Player style):
-            the progress bar sits on its own line, and the transport buttons
-            (previous / play-pause / next) are aligned to the bottom edge next
-            to the lock button, instead of floating in the middle of the screen.
+            Bottom bar:
+            the transport buttons (previous / play-pause / next) sit in the
+            space right under the video, and the progress line is below them.
+
+            That is the layout that was asked for: the play/pause/next setup
+            was moved up into the empty strip under the video, and the lock
+            button stays in the same strip on the left side.
         -->
         <LinearLayout
             android:id="@+id/bottomBar"
@@ -177,64 +180,17 @@
             android:background="@drawable/player_scrim_bottom"
             android:orientation="vertical"
             android:paddingStart="16dp"
-            android:paddingTop="18dp"
+            android:paddingTop="10dp"
             android:paddingEnd="16dp"
             android:paddingBottom="14dp">
 
-            <!-- Progress line -->
+            <!--
+                Transport row: the lock button on the left, the play/pause/next
+                group in the middle. This row sits directly under the video.
+            -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tvPosition"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="00:00"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
-
-                <SeekBar
-                    android:id="@+id/seekBar"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:max="1000"
-                    android:progressBackgroundTint="#55FFFFFF"
-                    android:progressTint="#EC4899"
-                    android:thumbTint="#FFFFFF" />
-
-                <TextView
-                    android:id="@+id/tvDuration"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="00:00"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
-
-                <TextView
-                    android:id="@+id/btnSpeed"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:background="@drawable/player_chip_bg"
-                    android:paddingStart="10dp"
-                    android:paddingTop="4dp"
-                    android:paddingEnd="10dp"
-                    android:paddingBottom="4dp"
-                    android:text="1x"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Transport row, bottom aligned -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -309,6 +265,56 @@
                 <View
                     android:layout_width="44dp"
                     android:layout_height="44dp" />
+            </LinearLayout>
+
+            <!-- Progress line, below the transport row -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvPosition"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="00:00"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+
+                <SeekBar
+                    android:id="@+id/seekBar"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:max="1000"
+                    android:progressBackgroundTint="#55FFFFFF"
+                    android:progressTint="#EC4899"
+                    android:thumbTint="#FFFFFF" />
+
+                <TextView
+                    android:id="@+id/tvDuration"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="00:00"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/btnSpeed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:background="@drawable/player_chip_bg"
+                    android:paddingStart="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="4dp"
+                    android:text="1x"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>

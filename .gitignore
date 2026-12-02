@@ -82,3 +82,6 @@ lint/reports/
 
 # yt-dlp binary fetched at build time by :app:downloadLatestYtDlp
 app/src/main/assets/yt-dlp/yt-dlp
+
+# Generated preview images of the UI (not part of the app)
+preview/

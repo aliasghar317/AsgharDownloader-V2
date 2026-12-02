@@ -119,7 +119,7 @@ object YoutubeDLManager {
             }
 
             runtimeDir.mkdirs()
-            val bundled = app.resources.openRawResource(R.raw.ytdlp)
+            val bundled = app.resources.openRawResource(R.raw.yt_dlp_zipapp)
             bundled.use { input ->
                 runtimeFile.outputStream().use { output -> input.copyTo(output) }
             }

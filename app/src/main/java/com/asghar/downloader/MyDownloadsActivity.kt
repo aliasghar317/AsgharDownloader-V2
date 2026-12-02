@@ -74,7 +74,8 @@ class MyDownloadsActivity : AppCompatActivity() {
                     YoutubeDLManager.UpdateResult.UPDATED -> "yt-dlp updated successfully. Latest version: $display"
                     YoutubeDLManager.UpdateResult.ALREADY_LATEST -> "Your yt-dlp is already up to date ($display)."
                     YoutubeDLManager.UpdateResult.NO_INTERNET -> "No internet connection. Connect and try again."
-                    YoutubeDLManager.UpdateResult.FAILED -> "Update could not be completed. Please try again."
+                    YoutubeDLManager.UpdateResult.FAILED ->
+                        "The update did not go through. Check the connection and try again - it needs about 3 MB."
                 }
                 binding.tvYtDlpVersion.text = "Installed yt-dlp version: $display"
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()

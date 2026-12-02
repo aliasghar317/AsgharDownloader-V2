@@ -60,6 +60,9 @@ jobs:
     - name: Check the player layout
       run: python3 tools/player_layout_check.py
 
+    - name: Check the yt-dlp update button
+      run: python3 tools/ytdlp_update_check.py
+
     - name: Build with Gradle
       run: |
         set -o pipefail

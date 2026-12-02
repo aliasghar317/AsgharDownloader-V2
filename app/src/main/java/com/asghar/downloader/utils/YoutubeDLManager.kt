@@ -36,6 +36,16 @@ object YoutubeDLManager {
     private const val MIN_RUNTIME_SIZE = 1_000_000L
 
     /**
+     * The GitHub API that tells which nightly build of yt-dlp is the latest.
+     * The same address that the library uses.
+     */
+    private const val NIGHTLY_API_URL =
+        "https://api.github.com/repos/yt-dlp/yt-dlp-nightly-builds/releases/latest"
+
+    /** The name of the preferences file that the library uses for its version. */
+    private const val LIBRARY_PREFS_NAME = "youtubedl-android"
+
+    /**
      * Matches a yt-dlp release date inside a version string, e.g.
      * "yt-dlp nightly 2026.12.02.020153" -> "2026.12.02", "2026.08.19" -> "2026.08.19".
      */
@@ -132,6 +142,16 @@ object YoutubeDLManager {
                 return false
             }
             Log.i(TAG, "Installed bundled yt-dlp into runtime folder ($size bytes)")
+            // The runtime changed, so the cached version is dropped and the
+            // value that the library keeps in its settings is refreshed -
+            // otherwise it would still name the version that was there
+            // before, and the update button would compare against the wrong
+            // one.
+            cachedRuntimeVersion = ""
+            val bundledVersion = readVersionFromZipApp(runtimeFile)
+            if (bundledVersion != null) {
+                writeLibraryVersion(app, bundledVersion, "yt-dlp $bundledVersion")
+            }
             true
         } catch (e: Throwable) {
             Log.w(TAG, "Could not install the bundled yt-dlp; the library copy will be used", e)
@@ -170,6 +190,31 @@ object YoutubeDLManager {
     }
 
     /**
+     * True when `candidate` is NEWER than `installed`.
+     *
+     * This one is used by the update button, and it is strict: when a date
+     * cannot be read, the answer is "yes, go and update". The other helper
+     * answers "yes" for unknown dates as well, because it is used to decide
+     * whether a file that is already there has to be kept - there an unknown
+     * date must not throw the file away.
+     *
+     * Without this difference the update button could say "you are already up
+     * to date" without downloading anything, which is exactly what happened
+     * to people whose installed version could not be read.
+     */
+    private fun isNewerThan(candidate: String, installed: String): Boolean {
+        fun parts(v: String) = v.split('.').mapNotNull { it.toIntOrNull() }
+        val c = parts(candidate)
+        val m = parts(installed)
+        // A date that cannot be read: go and update, never say "up to date".
+        if (c.size < 3 || m.size < 3) return true
+        for (i in 0..2) {
+            if (c[i] != m[i]) return c[i] > m[i]
+        }
+        return false
+    }
+
+    /**
      * The yt-dlp release date of the runtime that is actually installed on this phone,
      * e.g. "2026.12.02" — or an empty string when it cannot be determined.
      *
@@ -183,9 +228,20 @@ object YoutubeDLManager {
         cachedRuntimeVersion.takeIf { it.isNotBlank() }?.let { return it }
         val app = context.applicationContext
 
-        // 1) The library's own version API. The updater stores the release tag in
-        //    SharedPreferences, so this has a value as soon as the in-app update button
-        //    has been used. It is empty for the freshly bundled runtime.
+        // 1) The version of the file that is really installed. This is the
+        //    truth: it is the engine that the next download will use.
+        //
+        //    The value that the library keeps in its settings is only a note
+        //    of what was installed last, and it can be stale - for example
+        //    after the app was updated and the bundled runtime replaced the
+        //    installed one.
+        val fromFile = installedFileVersion(app)
+        if (fromFile != null) {
+            cachedRuntimeVersion = fromFile
+            return fromFile
+        }
+
+        // 2) The library's own version API, as a second chance.
         val stored = runCatching { YoutubeDL.getInstance().versionName(app) }
             .getOrNull()
             ?.trim()
@@ -199,7 +255,7 @@ object YoutubeDLManager {
             return fromStored
         }
 
-        // 2) The runtime that ships inside this APK is a known value for this build, so
+        // 3) The runtime that ships inside this APK is a known value for this build, so
         //    nothing has to be launched to find out. (Asking yt-dlp itself would start a
         //    second Python process on every app start for no benefit.)
         cachedRuntimeVersion = BUNDLED_VERSION
@@ -220,7 +276,14 @@ object YoutubeDLManager {
         }
         if (!ready) return "Version unavailable"
 
-        // Primary API from the library.
+        // 1) The version of the file that is really installed. The value that
+        //    the library keeps in its settings can be stale - for example when
+        //    the app was updated and the bundled runtime replaced the
+        //    installed one. The file is the truth.
+        val fromFile = installedFileVersion(app)
+        if (fromFile != null) return "yt-dlp $fromFile"
+
+        // 2) Primary API from the library.
         val fromApi = runCatching {
             YoutubeDL.getInstance().versionName(app)
                 ?.trim()
@@ -243,42 +306,219 @@ object YoutubeDLManager {
         return "Version unavailable"
     }
 
-    /** Update through the library's supported updater so Python and yt-dlp stay compatible. */
+    /**
+     * Updates the yt-dlp runtime to the latest nightly build.
+     *
+     * WHY THIS IS NOT THE LIBRARY'S UPDATER
+     *
+     * The library downloads the release with a connect timeout of 5 seconds
+     * and a read timeout of 10 seconds. The file is about 3 MB, and on a slow
+     * mobile connection that is not enough - the download then fails with a
+     * timeout and the update button looks like it did nothing. That is what
+     * happened for people who used the app on a slow network.
+     *
+     * This updater does the same work, but with timeouts that fit a 3 MB
+     * file on a slow connection, with retries and with a check that the
+     * downloaded file really is a working yt-dlp before it replaces the
+     * running one. The file that is installed is exactly the same file that
+     * the library installs: the `yt-dlp` asset of the nightly release.
+     *
+     * The version is compared with the version of the file that is really
+     * installed and not with the value in the settings, because the settings
+     * are only written when an update goes all the way through. That way the
+     * button always does the right thing, even after the app was updated.
+     */
     fun updateToLatest(context: Context): UpdateResult {
         val app = context.applicationContext
         if (!ready && !init(app)) return UpdateResult.FAILED
         if (!hasInternet(app)) return UpdateResult.NO_INTERNET
-        // One retry: the first call sometimes fails right after a cold init on slow networks.
-        repeat(2) { attempt ->
-            try {
-                val status = YoutubeDL.getInstance().updateYoutubeDL(
-                    app,
-                    YoutubeDL.UpdateChannel._NIGHTLY
-                )
-                when (status.toString()) {
-                    "DONE" -> {
-                        // The runtime changed: drop the cached version so the next download
-                        // picks the player-client list that matches the new yt-dlp.
-                        cachedRuntimeVersion = ""
-                        return UpdateResult.UPDATED
-                    }
-                    "ALREADY_UP_TO_DATE" -> return UpdateResult.ALREADY_LATEST
-                    else -> {
-                        Log.w(TAG, "yt-dlp updater returned (attempt ${attempt + 1}): $status")
-                        if (attempt == 0) Thread.sleep(1200)
-                    }
-                }
-            } catch (e: Throwable) {
-                Log.e(TAG, "yt-dlp update failed (attempt ${attempt + 1})", e)
-                if (attempt == 0) {
-                    // Re-init once then retry — clears a stuck internal state after data clear / first open.
-                    ready = false
-                    init(app)
-                    Thread.sleep(800)
+
+        // 1) Find the latest nightly release.
+        var release: NightlyRelease? = null
+        for (attempt in 0 until 3) {
+            release = fetchLatestNightly(app)
+            if (release != null) break
+            Log.w(TAG, "Could not reach GitHub (attempt ${attempt + 1})")
+            if (attempt < 2) Thread.sleep(1200L * (attempt + 1))
+        }
+        val latest = release ?: return UpdateResult.FAILED
+
+        // 2) Compare with the version that is really installed.
+        val installed = installedFileVersion(app)
+        if (installed != null && !isNewerThan(latest.version, installed)) {
+            Log.i(TAG, "yt-dlp is already at $installed, the latest is ${latest.version}")
+            return UpdateResult.ALREADY_LATEST
+        }
+        Log.i(TAG, "Updating yt-dlp: installed=${installed ?: "none"} latest=${latest.version}")
+
+        // 3) Download it.
+        val runtimeDir = File(File(app.noBackupFilesDir, RUNTIME_BASE_DIR), RUNTIME_YTDLP_DIR)
+        runtimeDir.mkdirs()
+        val runtimeFile = File(runtimeDir, RUNTIME_YTDLP_FILE)
+        val temp = File(app.cacheDir, "yt-dlp-update.tmp")
+        var downloaded = false
+        for (attempt in 0 until 3) {
+            if (downloadFile(latest.url, temp)) {
+                downloaded = true
+                break
+            }
+            Log.w(TAG, "yt-dlp download failed (attempt ${attempt + 1})")
+            runCatching { temp.delete() }
+            if (attempt < 2) Thread.sleep(1500L * (attempt + 1))
+        }
+        if (!downloaded) return UpdateResult.FAILED
+
+        // 4) Make sure it really is a working yt-dlp before it replaces the
+        //    running one - a half downloaded file would break every download.
+        val downloadedVersion = readVersionFromZipApp(temp)
+        if (downloadedVersion == null || temp.length() < MIN_RUNTIME_SIZE) {
+            Log.e(TAG, "The downloaded yt-dlp is not usable (${temp.length()} bytes)")
+            runCatching { temp.delete() }
+            return UpdateResult.FAILED
+        }
+        Log.i(TAG, "Downloaded yt-dlp $downloadedVersion (${temp.length()} bytes)")
+
+        // 5) Install it. The old file is only removed once the new one is in
+        //    place, so a failure here leaves a working runtime behind.
+        return try {
+            val backup = File(runtimeDir, "$RUNTIME_YTDLP_FILE.backup")
+            runCatching { backup.delete() }
+            if (runtimeFile.exists()) {
+                runCatching { runtimeFile.renameTo(backup) }
+            }
+            val copied = temp.copyTo(runtimeFile, overwrite = true)
+            copied.delete()
+            runCatching { backup.delete() }
+            // The version of the runtime changed, so the cached one is dropped.
+            cachedRuntimeVersion = ""
+            // The library keeps the release tag in its own settings; that is
+            // what its own update button compares against, so it is written
+            // here as well.
+            writeLibraryVersion(app, latest.tag, latest.name)
+            Log.i(TAG, "yt-dlp updated to $downloadedVersion")
+            UpdateResult.UPDATED
+        } catch (e: Throwable) {
+            Log.e(TAG, "Could not install the new yt-dlp", e)
+            // Put the old one back so the app keeps working.
+            val backup = File(runtimeDir, "$RUNTIME_YTDLP_FILE.backup")
+            if (backup.exists()) {
+                runCatching {
+                    runtimeFile.delete()
+                    backup.renameTo(runtimeFile)
                 }
             }
+            runCatching { temp.delete() }
+            UpdateResult.FAILED
         }
-        return UpdateResult.FAILED
+    }
+
+    /** A nightly release of yt-dlp. */
+    private data class NightlyRelease(
+        val tag: String,
+        val name: String,
+        val version: String,
+        val url: String
+    )
+
+    /**
+     * Asks GitHub for the latest nightly build of yt-dlp.
+     *
+     * The timeouts are much bigger than the ones of the library, because a
+     * slow connection needs more time for the answer of the API.
+     */
+    private fun fetchLatestNightly(context: Context): NightlyRelease? {
+        return try {
+            val url = java.net.URL(NIGHTLY_API_URL)
+            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 20_000
+                readTimeout = 30_000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "AsgharDownloader")
+            }
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+            val json = org.json.JSONObject(text)
+            val tag = json.optString("tag_name")
+            val name = json.optString("name", tag)
+            val assets = json.optJSONArray("assets") ?: return null
+            var downloadUrl = ""
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                if (asset.optString("name") == "yt-dlp") {
+                    downloadUrl = asset.optString("browser_download_url")
+                    break
+                }
+            }
+            if (downloadUrl.isEmpty()) return null
+            val version = VERSION_RE.find(tag)?.groupValues?.get(1) ?: tag
+            NightlyRelease(tag, name, version, downloadUrl)
+        } catch (e: Throwable) {
+            Log.w(TAG, "Could not read the latest yt-dlp release", e)
+            null
+        }
+    }
+
+    /**
+     * Downloads a file with timeouts that fit a 3 MB download on a slow
+     * connection. The library only allows 5 and 10 seconds, which is what
+     * made the update button look broken.
+     */
+    private fun downloadFile(url: String, target: File): Boolean {
+        return try {
+            val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 30_000
+                readTimeout = 120_000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "AsgharDownloader")
+            }
+            connection.inputStream.use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
+            connection.disconnect()
+            true
+        } catch (e: Throwable) {
+            Log.w(TAG, "yt-dlp download failed", e)
+            false
+        }
+    }
+
+    /**
+     * The version of the yt-dlp that is really installed, read straight out
+     * of the file. This is the truth; the value in the settings is only a
+     * note of what was installed last.
+     */
+    private fun installedFileVersion(context: Context): String? {
+        val app = context.applicationContext
+        val runtimeFile = File(File(File(app.noBackupFilesDir, RUNTIME_BASE_DIR), RUNTIME_YTDLP_DIR), RUNTIME_YTDLP_FILE)
+        if (!runtimeFile.exists() || runtimeFile.length() <= MIN_RUNTIME_SIZE) return null
+        return readVersionFromZipApp(runtimeFile)
+    }
+
+    /**
+     * Writes the version into the settings of the library.
+     *
+     * The library keeps the release tag under the keys "dlpVersion" and
+     * "dlpVersionName" in the preferences file "youtubedl-android", and its
+     * own update button compares the tag from GitHub against "dlpVersion".
+     * The same file is written here, so the library and the app always name
+     * the same version.
+     */
+    private fun writeLibraryVersion(context: Context, tag: String, name: String) {
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(LIBRARY_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString("dlpVersion", tag)
+                .putString("dlpVersionName", name)
+                .apply()
+        }
     }
 
     private fun hasInternet(context: Context): Boolean = runCatching {

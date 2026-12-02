@@ -584,6 +584,22 @@ The play button got the brand gradient with a soft glow
 (`player_play_btn`), the previous/next buttons got a translucent circle
 (`player_side_btn`), and the unused `player_round_btn` was removed.
 
+**Where the transport row sits**
+
+The play/pause/next setup was moved up into the empty strip **right below the
+video** (the place that was marked with the red box in the screenshot), and the
+progress line is now below it:
+
+```
+top bar  (title, back, PiP, rotate)      <- unchanged
+video
+lock | prev  pause  next                 <- the transport row
+00:54  --------  05:45   1x              <- the progress line
+```
+
+The lock button stays in that same strip on the left side, and the unlock
+button takes its place there when the screen is locked.
+
 **The visualizer and the touches**
 
 The gesture layer swallows every touch. In audio mode it is switched off

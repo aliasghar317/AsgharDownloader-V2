@@ -464,3 +464,62 @@ yt-dlp source (`yt_dlp/extractor/youtube/_base.py::INNERTUBE_CLIENTS` and
 
 A real device test is still needed: turn the VPN on, add a cookie set exported while logged
 in, and confirm that a YouTube video downloads with it.
+
+---
+
+## 7. The cookie screen checked against the original build
+
+The cookies screen was compared with the screenshots of the build that already
+worked, so the flow stays the same:
+
+| step | what the screen shows |
+|---|---|
+| fresh install | badge `COOKIES ADDED✅`, and instead of the paste box the panel `COOKIES ADDED✅` + "Built-in cookies are active for YouTube downloads" |
+| **Clear** | badge becomes `NO COOKIES❌`, the panel is replaced by the **paste box**, the box is empty and has the focus |
+| paste + **Save** | the new custom set is stored and made active, the badge becomes `COOKIES ADDED✅` again and the paste box is replaced by the `COOKIES ADDED✅` panel |
+
+Two things were wrong in the new version and are fixed:
+
+* The `COOKIES ADDED` panel was only shown for a custom set, so on a fresh
+  install the paste box was visible even though the built-in cookies were in
+  use. The panel is now shown for the built-in set too.
+* The Clear button only removed one set at a time and did not open the paste
+  box again. It now asks which set to remove ("All cookies" removes the
+  built-in set and every custom set at once, which is what the button used to
+  do) and the paste box opens again so a fresh set can be pasted and saved.
+
+### The fast route and the cookies
+
+The fast route sends the cookies as well, and it uses the player clients that
+work with a signed-in session:
+
+| cookies in use | clients (the last one is tried first) |
+|---|---|
+| yes | `web_embedded, tv_downgraded, tv` |
+| no, runtime >= 2026.01 | `web_embedded, visionos, tv_downgraded` |
+| no, older runtime | `web_embedded, tv, android_sdkless` |
+
+`tv`, `tv_downgraded` and `web_embedded` all have `SUPPORTS_COOKIES: True` and no
+PO-token requirement, so the download still starts in seconds. `visionos` has no
+`SUPPORTS_COOKIES` flag, so yt-dlp drops it as soon as the request is
+authenticated ("Skipping client \"visionos\" since it does not support
+cookies") - that is why it is only used when no cookies are sent.
+
+When cookies are in use, the watch page is fetched (`player_skip=configs`
+instead of `player_skip=webpage,configs`) because that page is where yt-dlp finds
+`LOGGED_IN`, the visitor data and the session index of the signed-in session.
+Without them the request goes out unsigned and YouTube refuses it.
+
+### The check script
+
+`tools/cookie_flow_check.py` reproduces the decisions of `CookieStore.kt` and
+`YouTubeCookiesActivity.kt` and checks the whole flow:
+
+```
+python3 tools/cookie_flow_check.py
+```
+
+It covers the fresh install, Clear, paste + Save, which file yt-dlp really
+gets, the fast route, clearing everything, restoring the built-in set, the
+migration of the cookie file of the previous build, replacing a set under the
+same name and the limit of five sets.

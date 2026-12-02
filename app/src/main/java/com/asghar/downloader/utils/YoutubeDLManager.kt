@@ -682,7 +682,7 @@ object YoutubeDLManager {
         }
 
         Log.i(TAG, "yt-dlp updated to $versionAfter")
-        UpdateResult.UPDATED
+        return UpdateResult.UPDATED
     }
 
     /**

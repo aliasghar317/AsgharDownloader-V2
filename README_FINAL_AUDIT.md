@@ -108,3 +108,115 @@ network test.
 The first V3 zip had a damaged DownloadService.kt (a bad edit removed buildRequest() and the start of
 friendlyError()). It was restored; every function and utility member referenced in the project was
 cross-checked against its definition afterwards.
+
+## Round 4 (4 reported problems)
+
+All findings below were verified against the source of the bundled runtime
+(`io.github.junkfood02.youtubedl-android:library:0.18.1`, which ships yt-dlp **2025.11.12**,
+`yt_dlp/version.py`: `RELEASE_GIT_HEAD 335653be82d5ef999cfc2879d005397402eebec1`, channel `stable`).
+
+### 1. Facebook video without audio + MP3 "postprocessing audio codec" error
+
+Two separate root causes, both fixed in `DownloadService.buildRequest()`:
+
+* **Wrong stream was selected.** The old format string for every non-YouTube site was
+  `best[height<=H][ext=mp4]/best[height<=H]/bestvideo[height<=H]+bestaudio/best[ext=mp4]/best`.
+  `best` resolves to the single best *format*, which on Facebook is often the **video-only** DASH
+  stream (`acodec = none`). The `+bestaudio` part of that chain was only reached when nothing else
+  matched, so the downloaded file frequently had no audio track at all.
+  New string prefers a **combined** stream and only then an explicit pair, with both halves
+  guaranteed to carry a codec:
+  `b[height<=H][vcodec!=none][acodec!=none]/b[vcodec!=none][acodec!=none]/bv[height<=H][vcodec!=none]+ba[acodec!=none]/bv[vcodec!=none]+ba[acodec!=none]/b[vcodec!=none][acodec!=none]/b`
+  (`!=` maps to `operator.ne` in yt-dlp's `_build_format_filter`, so `!=none` means "codec present").
+
+* **MP4 container was forced onto incompatible codecs.** `--merge-output-format mp4` made
+  `get_compatible_ext()` set `allow_mkv = False`; for a webm/vp9 + opus pair (very common on
+  Facebook / Instagram) the codec check fails and yt-dlp returns `preferences[-1]` = `mp4`, so the
+  FFmpeg merger was asked to put Opus audio into an MP4 container — a file with no usable audio.
+  Changed to `--merge-output-format mp4/mkv`: MP4 is used when the codecs fit, MKV otherwise.
+  (`DownloadStorage` already knows the `mkv` / `webm` mime types.)
+
+* **MP3 extraction.** The old string was plain `ba/b`. When `ba` resolved to a silent/video-only
+  stream, `FFmpegExtractAudioPP.get_audio_codec()` returned `None` and yt-dlp aborted with
+  *"WARNING: unable to obtain file audio codec with ffprobe"* — the reported error. The new string is
+  `ba[acodec!=none][ext=m4a]/ba[acodec!=none]/b[acodec!=none]/ba/b`, i.e. only a real audio stream
+  is picked and AAC/m4a is preferred (it is the codec the bundled FFmpeg converts most reliably).
+  This mirrors yt-dlp's own `mp3` preset (`ba[acodec^=mp3]/ba/b`) but works on every platform,
+  because most sites serve no native MP3 stream.
+
+* The bundled FFmpeg is **not** the problem: `YoutubeDLManager.init()` already calls
+  `FFmpeg.getInstance().init(app)`, and the library resolves `--ffmpeg-location
+  <nativeLibDir>/libffmpeg.so` to both `libffmpeg.so` **and** `libffprobe.so` in the same folder
+  (`_determine_executables()` rewrites the file name), so `ffprobe` is available.
+
+* New, specific error messages in `friendlyError()` for
+  *"unable to obtain file audio codec"*, *"audio conversion failed"*, a missing FFmpeg and a failed
+  merge, instead of a raw yt-dlp stack trace.
+
+### 2. Colourful "ASGHAR DOWNLOADER" animation on the audio screen
+
+* `GradientTextView` (the home-screen title view) is now placed inside `audioPanel` as
+  `@+id/audioBrandTitle`, above the visualizer. Because `audioPanel` sits **below** `gestureLayer`
+  and `controls` in the z-order, the title never intercepts a touch: swipes, double tap and every
+  control keep working.
+* `GradientTextView` gained an optional `app:textSizeSp` attribute (new `res/values/attrs.xml`) so
+  the title can be shown larger on the player screen (24 sp) than on the home screen (18 sp).
+  The default is unchanged, so the home screen and the welcome dialog look exactly as before.
+* `VideoPlayerActivity.setAudioMode()` calls `restartAnimation()` whenever the audio screen is
+  entered, because `onAttachedToWindow` can fire before the window is ready to animate.
+
+### 3. Mi Video Player layout
+
+* The transport buttons (previous / play-pause / next) no longer float in the middle of the screen.
+  They now sit in a new bottom bar (`@+id/bottomBar`) that follows the MI Video Player reference:
+  the progress line (position / seek bar / duration / speed) on top, the transport row underneath,
+  both anchored to the bottom edge.
+* The **lock** button moved from the top bar into that bottom row (the request was to move the lock
+  option together with play/pause and previous/next). The top title bar keeps the back button, the
+  file title, the floating-window (PiP) button and the rotate button — unchanged.
+* The lock button still disappears with the rest of the controls, and the floating unlock button
+  (`btnUnlock`) is shown for 3 s, exactly as before.
+
+### 4. YouTube download took 2-3 minutes to start
+
+Root cause found in the bundled yt-dlp: the fast route asked for
+
+```
+--extractor-args "youtube:player_client=visionos,android_vr"
+```
+
+but **yt-dlp 2025.11.12 has no `visionos` client**. The 14 clients in this version are `web`,
+`web_safari`, `web_embedded`, `web_music`, `web_creator`, `android`, `android_sdkless`,
+`android_vr`, `ios`, `mweb`, `tv`, `tv_downgraded`, `tv_simply`, `tv_embedded`. yt-dlp therefore
+printed *"Skipping unsupported client \"visionos\""* and fell back to its **default** client list
+`('tv', 'android_sdkless', 'web')` — and the `web` client needs the full JavaScript challenge plus
+the ~3 MB player download. That is exactly the reported 2-3 minute delay.
+
+The fast route now uses clients that really exist in this version and that need **no JavaScript
+player** (`REQUIRE_JS_PLAYER = False`, verified in `yt_dlp/extractor/youtube/_base.py`):
+
+```
+--extractor-args "youtube:player_client=tv,android_sdkless,web_safari,web_embedded;player_skip=webpage,configs"
+```
+
+* `tv`, `web_safari`, `web_embedded`, `android_sdkless` — all JS-free, so no challenge is solved.
+* `player_skip=webpage,configs` skips the heavy watch-page and per-client ytcfg downloads; the
+  lightweight `next` API call still returns the title and the thumbnail.
+* The fast route's format string was also relaxed: it used to demand `vcodec^=avc1`, but the Safari
+  client returns VP9/AV1 in HLS, so the strict filter could select nothing. A combined stream is now
+  preferred, then any video+audio pair, with avc1/mp4 only as a preference.
+* The duplicate `--js-runtimes quickjs` was **removed**. `YoutubeDL.executeImpl()` already appends
+  `--js-runtimes quickjs:<path-to-libqjs.so>` to every request, and `YoutubeDLOptions.addOption()`
+  *appends* instead of replacing, so the app's own option produced two JS runtimes.
+* The fast-route watchdog was raised from 35 s to 60 s (the fast route now answers in seconds, so
+  60 s is only a safety net for a slow mobile network); the "getting ready" note now also appears
+  on the fast route after 30 s. The full cookie route (fallback) is unchanged.
+
+### Verification
+
+The four fixes were validated by reading the bundled yt-dlp 2025.11.12 source in
+`youtubedl-android-0.18.1` (`_base.py` client table, `_video.py` client selection,
+`postprocessor/ffmpeg.py`, `utils/_utils.py::get_compatible_ext`, `options.py` presets) and the
+`youtubedl-android` library itself (`YoutubeDL.executeImpl`, `YoutubeDLOptions.addOption`,
+`FFmpeg.init`). The app itself still needs a real Android build and a real-device test:
+`./gradlew assembleDebug`, then download a public YouTube video, a Facebook video and an MP3.

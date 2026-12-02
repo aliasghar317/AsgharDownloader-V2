@@ -314,9 +314,11 @@ class DownloadService : Service() {
         val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
 
         // Start watchdog: a download must never sit on "Starting…" forever.
-        //  - fast route: 35 s, then the full route takes over;
+        //  - fast route: 60 s, then the full route takes over. The fast route now uses real,
+        //    JS-free YouTube clients and normally answers within a few seconds; 60 s leaves room
+        //    for a slow mobile network without giving up on the quick route too early.
         //  - full route: after 30 s a helpful note appears, after 240 s it stops with a clear reason.
-        val limitMs = if (mode == "fast") 35_000L else 240_000L
+        val limitMs = if (mode == "fast") 60_000L else 240_000L
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -327,7 +329,7 @@ class DownloadService : Service() {
                     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
                     break
                 }
-                if (mode != "fast" && !noted && waited > 30_000L) {
+                if (!noted && waited > 30_000L) {
                     noted = true
                     if (DownloadStore.get(this@DownloadService, id)?.error.isNullOrBlank()) {
                         updateTask(id, error = startNote(url))
@@ -477,6 +479,7 @@ class DownloadService : Service() {
             l.contains("asghar_timeout") -> "no quick answer from YouTube"
             l.contains("sign in") || l.contains("not a bot") -> "YouTube asked for verification"
             l.contains("format") -> "this quality is not offered on the quick route"
+            l.contains("unsupported client") -> "this quality is not offered on the quick route"
             else -> "YouTube did not accept it"
         }
         return "Quick start not available ($why). Using the signed-in route, this takes 1-2 minutes."
@@ -494,16 +497,41 @@ class DownloadService : Service() {
         val platform = LinkParser.detectPlatform(url)
         when (quality) {
             "mp3" -> {
-                request.addOption("-f", "ba/b")
+                // Audio-only download.
+                // Root cause of the old "postprocessing audio codec" error: the format string was plain
+                // "ba/b". "ba" can resolve to a VIDEO-ONLY stream on some sites (Facebook serves the
+                // sound as a separate stream, but a plain "b" fallback can be the silent video), so the
+                // FFmpegExtractAudio post-processor found NO audio track and failed with
+                // "unable to obtain file audio codec with ffprobe".
+                // "ba[acodec!=none]" makes sure only a real audio stream is picked, and the m4a (AAC)
+                // variant is preferred because the bundled FFmpeg can decode/convert it reliably.
+                // This mirrors yt-dlp's own "mp3" preset (ba[acodec^=mp3]/ba/b) but works for every
+                // platform, because most sites have no native MP3 stream at all.
+                request.addOption(
+                    "-f",
+                    "ba[acodec!=none][ext=m4a]/ba[acodec!=none]/b[acodec!=none]/ba/b"
+                )
                 request.addOption("-x")
                 request.addOption("--audio-format", "mp3")
                 request.addOption("--audio-quality", "0")
+                // Keep only the audio track and transcode when the source codec cannot be copied
+                // into an MP3 container. "--audio-selector" does not exist in yt-dlp, so the video
+                // track is removed by the extract-audio post-processor itself ("-vn").
             }
             else -> {
                 if (platform == "YouTube" && fast) {
+                    // The fast route uses the tv / android_sdkless / web_safari / web_embedded clients.
+                    // Those do NOT all offer avc1 (the Safari client returns VP9/AV1 in HLS), so the
+                    // strict avc1-only filter of the old code made the fast route pick nothing.
+                    // Now: a combined stream first, then any video+audio pair, with avc1/mp4 only as
+                    // a preference. The height window keeps the requested quality.
                     request.addOption(
                         "-f",
-                        "bv*[vcodec^=avc1][height<=$h][height>=$minH]+ba[ext=m4a]/bv*[vcodec^=avc1][height<=$h][height>=$minH]+ba/b[vcodec^=avc1][height<=$h][height>=$minH]/b[ext=mp4][height<=$h][height>=$minH]"
+                        "b[height<=$h][height>=$minH][vcodec!=none][acodec!=none]/" +
+                            "bv[height<=$h][height>=$minH][vcodec!=none]+ba[acodec!=none]/" +
+                            "bv*[vcodec^=avc1][height<=$h][height>=$minH]+ba[ext=m4a]/" +
+                            "bv*[vcodec^=avc1][height<=$h][height>=$minH]+ba/" +
+                            "b[vcodec!=none][acodec!=none]/b"
                     )
                 } else if (platform == "YouTube") {
                     // Strict mp4/avc1 preference for YouTube so merge is reliable.
@@ -512,11 +540,20 @@ class DownloadService : Service() {
                         "bv*[ext=mp4][vcodec^=avc1][height<=$h]+ba[ext=m4a]/bv*[ext=mp4][height<=$h]+ba[ext=m4a]/b[ext=mp4][height<=$h]/bv*[height<=$h]+ba/b[height<=$h]/b"
                     )
                 } else {
-                    // Facebook / Instagram / TikTok / others: flexible format so extracts succeed.
-                    // Prefer mp4 under height cap, otherwise best available under height, else overall best.
+                    // Facebook / Instagram / TikTok / others.
+                    // The old string started with "best[height<=H][ext=mp4]" — "best" may resolve to a
+                    // VIDEO-ONLY stream, so the merged file ended up without audio, and the mp4 merge of
+                    // webm/opus streams failed. Now:
+                    //  - a combined stream (video+audio in one file) is preferred,
+                    //  - then an explicit video+audio pair where BOTH sides really have a codec,
+                    //  - and only then a single stream.
+                    // [acodec!=none] / [vcodec!=none] keep the two halves from being swapped.
                     request.addOption(
                         "-f",
-                        "best[height<=$h][ext=mp4]/best[height<=$h]/bestvideo[height<=$h]+bestaudio/best[ext=mp4]/best"
+                        "b[height<=$h][vcodec!=none][acodec!=none]/b[vcodec!=none][acodec!=none]/" +
+                            "bv[height<=$h][vcodec!=none]+ba[acodec!=none]/" +
+                            "bv[vcodec!=none]+ba[acodec!=none]/" +
+                            "b[vcodec!=none][acodec!=none]/b"
                     )
                 }
             }
@@ -544,16 +581,37 @@ class DownloadService : Service() {
             request.addOption("--socket-timeout", "30")
         }
         request.addOption("--concurrent-fragments", "4")
-        if (quality != "mp3") request.addOption("--merge-output-format", "mp4")
+        if (quality != "mp3") {
+            // "mp4/mkv" instead of plain "mp4":
+            // yt-dlp's get_compatible_ext() only allows mkv as a fallback when mkv is listed in the
+            // preferences. With a plain "mp4" preference a webm/vp9+opus pair (very common on
+            // Facebook / Instagram) was forced into an MP4 container, and the FFmpeg merger then
+            // produced a file without a usable audio track (or failed outright).
+            // With "mp4/mkv" the merge uses MP4 when the codecs fit and falls back to MKV when they
+            // do not — the download always keeps its audio.
+            request.addOption("--merge-output-format", "mp4/mkv")
+        }
         if (platform == "YouTube" && fast) {
-            // Fast route: the visionOS / Android-VR clients need neither cookies nor a JavaScript challenge, so there
-            // is no ~3 MB player download and no slow challenge solving. Only used for the first attempt; the full
-            // route below is the fallback. (The normal webpage request is kept so YouTube gets a proper visitor id.)
-            request.addOption("--extractor-args", "youtube:player_client=visionos,android_vr")
+            // FAST ROUTE (root cause of the 2-3 minute start delay was here):
+            // The old value was "player_client=visionos,android_vr". The bundled yt-dlp
+            // (2025.11.12) has NO "visionos" client — yt-dlp prints
+            //   'Skipping unsupported client "visionos"'
+            // and silently continues with the DEFAULT clients ('tv', 'android_sdkless', 'web').
+            // The 'web' client needs the full JS challenge + the ~3 MB player download, which is
+            // exactly the 2-3 minute delay that was reported.
+            // The clients below all exist in yt-dlp 2025.11.12 and need NO JavaScript player
+            // (REQUIRE_JS_PLAYER = False), so the download starts in a few seconds:
+            //   tv             -> plain INNERTUBE, no JS player, no challenge
+            //   android_sdkless-> js-less Android client (in yt-dlp's own default no-JS list)
+            //   web_safari     -> returns pre-merged HLS streams (audio and video already together)
+            //   web_embedded   -> WEB_EMBEDDED_PLAYER, very light request
+            // "player_skip=webpage,configs" skips the heavy webpage + ytcfg downloads that the
+            // slow route needs (the full route below still fetches them and solves the challenge).
+            request.addOption(
+                "--extractor-args",
+                "youtube:player_client=tv,android_sdkless,web_safari,web_embedded;player_skip=webpage,configs"
+            )
         } else if (platform == "YouTube") {
-            // youtubedl-android 0.18.1 bundles QuickJS support. Explicitly
-            // enable it so yt-dlp can execute its bundled EJS challenge solver.
-            request.addOption("--js-runtimes", "quickjs")
             // Real browser cookies = signed-in session. This is the most
             // reliable way to pass "Sign in to confirm you're not a bot".
             // activeCookiesFile() returns the person's own pasted cookies
@@ -565,6 +623,12 @@ class DownloadService : Service() {
             }
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
             request.addOption("--geo-bypass")
+            // NOTE: "--js-runtimes quickjs" is NOT added here on purpose.
+            // youtubedl-android's executeImpl() already appends
+            //   --js-runtimes quickjs:<path-to-libqjs.so>
+            // to EVERY request. Because YoutubeDLOptions.addOption() APPENDS instead of replacing,
+            // the app's own "--js-runtimes quickjs" produced a DUPLICATE option, and yt-dlp then had
+            // to reconcile two JS runtimes (slow start + a warning on every download).
         }
         // Real sizes are announced once, before any data is downloaded (stable total, title, thumbnail).
         request.addOption("--no-quiet")
@@ -621,6 +685,17 @@ class DownloadService : Service() {
                 "This video is unavailable (removed or blocked in your region)."
             l.contains("requested format is not available") ->
                 "This quality is not available for this video. Choose another quality and retry."
+            // Audio extraction / muxing problems (the "postprocessing audio codec" error).
+            l.contains("unable to obtain file audio codec") ->
+                "No audio track could be read from this video. Try a different quality, or download the video instead of the audio."
+            l.contains("audio conversion failed") || l.contains("audio conversion") ->
+                "The audio could not be converted to MP3. Try a different quality and retry."
+            l.contains("ffmpeg") && (l.contains("not found") || l.contains("postprocessing")) ->
+                "The audio converter (FFmpeg) is not ready. Open Downloads, tap the update button, then retry."
+            l.contains("merging formats into") && (l.contains("error") || l.contains("invalid")) ->
+                "The video and audio streams could not be combined. Try another quality and retry."
+            l.contains("could not write header") || l.contains("muxer") ->
+                "The video and audio streams could not be combined. Try another quality and retry."
             l.contains("http error 403") || l.contains("forbidden") ->
                 "The site refused the download (403). Update yt-dlp or refresh cookies, then retry."
             l.contains("http error 429") || l.contains("too many requests") ->

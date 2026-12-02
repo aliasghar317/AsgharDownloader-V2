@@ -41,6 +41,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.views.AudioVisualizerView
+import com.asghar.downloader.views.GradientTextView
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -74,6 +75,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     private lateinit var audioPanel: View
     private lateinit var audioVisual: AudioVisualizerView
     private lateinit var audioTitle: TextView
+    private lateinit var audioBrandTitle: GradientTextView
     private lateinit var tvTitle: TextView
     private lateinit var tvPosition: TextView
     private lateinit var tvDuration: TextView
@@ -132,6 +134,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         audioPanel = findViewById(R.id.audioPanel)
         audioVisual = findViewById(R.id.audioVisual)
         audioTitle = findViewById(R.id.audioTitle)
+        audioBrandTitle = findViewById(R.id.audioBrandTitle)
         tvTitle = findViewById(R.id.tvTitle)
         tvPosition = findViewById(R.id.tvPosition)
         tvDuration = findViewById(R.id.tvDuration)
@@ -271,7 +274,13 @@ class VideoPlayerActivity : AppCompatActivity() {
         audioMode = on
         audioPanel.visibility = if (on) View.VISIBLE else View.GONE
         audioVisual.setPlaying(player?.isPlaying == true)
-        if (on) showControls()
+        if (on) {
+            // The colorful "ASGHAR DOWNLOADER" title is the same animated view the home screen
+            // uses. restartAnimation() is called on every switch into audio mode because the
+            // view can be attached while the window is not yet ready to animate.
+            audioBrandTitle.post { audioBrandTitle.restartAnimation() }
+            showControls()
+        }
     }
 
     // ------------------------------------------------------------------ controls

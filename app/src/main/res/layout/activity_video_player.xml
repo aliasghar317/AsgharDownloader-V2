@@ -28,12 +28,24 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
+        <!-- The same animated "ASGHAR DOWNLOADER" title as the home screen.
+             It sits INSIDE the audio panel, so it never steals a touch from the
+             gesture layer, the controls or the visualizer.
+             The top margin keeps it clear of the player's top title bar. -->
+        <com.asghar.downloader.views.GradientTextView
+            android:id="@+id/audioBrandTitle"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="86dp"
+            app:textSizeSp="24" />
+
         <TextView
             android:id="@+id/audioTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="150dp"
+            android:layout_marginBottom="160dp"
             android:ellipsize="end"
             android:gravity="center"
             android:maxLines="2"
@@ -145,102 +157,132 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Rotate"
                 android:src="@drawable/ic_player_rotate" />
-
-            <ImageButton
-                android:id="@+id/btnLock"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Lock screen"
-                android:src="@drawable/ic_player_lock" />
         </LinearLayout>
 
+        <!--
+            Bottom bar (MI Video Player style):
+            the progress bar sits on its own line, and the transport buttons
+            (previous / play-pause / next) are aligned to the bottom edge next
+            to the lock button, instead of floating in the middle of the screen.
+        -->
         <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <ImageButton
-                android:id="@+id/btnPrev"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/player_round_btn"
-                android:contentDescription="Previous video"
-                android:src="@drawable/ic_player_prev" />
-
-            <ImageButton
-                android:id="@+id/btnPlay"
-                android:layout_width="72dp"
-                android:layout_height="72dp"
-                android:layout_marginStart="28dp"
-                android:layout_marginEnd="28dp"
-                android:background="@drawable/player_round_btn"
-                android:contentDescription="Play or pause"
-                android:src="@drawable/ic_player_pause" />
-
-            <ImageButton
-                android:id="@+id/btnNext"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/player_round_btn"
-                android:contentDescription="Next video"
-                android:src="@drawable/ic_player_next" />
-        </LinearLayout>
-
-        <LinearLayout
+            android:id="@+id/bottomBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
             android:background="@drawable/player_scrim_bottom"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
+            android:orientation="vertical"
             android:paddingStart="16dp"
-            android:paddingTop="28dp"
+            android:paddingTop="18dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="16dp">
+            android:paddingBottom="14dp">
 
-            <TextView
-                android:id="@+id/tvPosition"
-                android:layout_width="wrap_content"
+            <!-- Progress line -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="00:00"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <SeekBar
-                android:id="@+id/seekBar"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:max="1000"
-                android:progressBackgroundTint="#55FFFFFF"
-                android:progressTint="#EC4899"
-                android:thumbTint="#FFFFFF" />
+                <TextView
+                    android:id="@+id/tvPosition"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="00:00"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
 
-            <TextView
-                android:id="@+id/tvDuration"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="00:00"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp" />
+                <SeekBar
+                    android:id="@+id/seekBar"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:max="1000"
+                    android:progressBackgroundTint="#55FFFFFF"
+                    android:progressTint="#EC4899"
+                    android:thumbTint="#FFFFFF" />
 
-            <TextView
-                android:id="@+id/btnSpeed"
-                android:layout_width="wrap_content"
+                <TextView
+                    android:id="@+id/tvDuration"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="00:00"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/btnSpeed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:background="@drawable/player_chip_bg"
+                    android:paddingStart="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="4dp"
+                    android:text="1x"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Transport row, bottom aligned -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:background="@drawable/player_chip_bg"
-                android:paddingStart="10dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="4dp"
-                android:text="1x"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/btnLock"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Lock screen"
+                    android:src="@drawable/ic_player_lock" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageButton
+                    android:id="@+id/btnPrev"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:background="@drawable/player_round_btn"
+                    android:contentDescription="Previous video"
+                    android:src="@drawable/ic_player_prev" />
+
+                <ImageButton
+                    android:id="@+id/btnPlay"
+                    android:layout_width="68dp"
+                    android:layout_height="68dp"
+                    android:layout_marginStart="24dp"
+                    android:layout_marginEnd="24dp"
+                    android:background="@drawable/player_round_btn"
+                    android:contentDescription="Play or pause"
+                    android:src="@drawable/ic_player_pause" />
+
+                <ImageButton
+                    android:id="@+id/btnNext"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:background="@drawable/player_round_btn"
+                    android:contentDescription="Next video"
+                    android:src="@drawable/ic_player_next" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <!-- Spacer that keeps the transport group optically centred -->
+                <View
+                    android:layout_width="44dp"
+                    android:layout_height="44dp" />
+            </LinearLayout>
         </LinearLayout>
     </FrameLayout>
 

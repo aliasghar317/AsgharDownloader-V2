@@ -18,6 +18,22 @@ import com.yausername.youtubedl_android.YoutubeDLException
 object YoutubeDLManager {
     private const val TAG = "YoutubeDLManager"
 
+    /** The yt-dlp release that ships inside the APK (youtubedl-android 0.18.1). */
+    private const val BUNDLED_VERSION = "2025.11.12"
+
+    /**
+     * Matches a yt-dlp release date inside a version string, e.g.
+     * "yt-dlp nightly 2026.12.02.020153" -> "2026.12.02", "2026.08.19" -> "2026.08.19".
+     */
+    private val VERSION_RE = Regex("""(\d{4}\.\d{2}\.\d{2})""")
+
+    /**
+     * Cached runtime version. Reading it costs one extra yt-dlp process launch, so it is
+     * remembered for the lifetime of the app and cleared whenever the engine is updated.
+     */
+    @Volatile
+    private var cachedRuntimeVersion: String = ""
+
     @Volatile
     var ready: Boolean = false
         private set
@@ -44,6 +60,44 @@ object YoutubeDLManager {
             ready = false
             false
         }
+    }
+
+    /**
+     * The yt-dlp release date of the runtime that is actually installed on this phone,
+     * e.g. "2026.12.02" — or an empty string when it cannot be determined.
+     *
+     * Why this matters: the set of YouTube player clients changes between yt-dlp
+     * releases, and some of them only exist in newer versions. The bundled runtime
+     * is yt-dlp 2025.11.12 (no "visionos" client), while the in-app updater can
+     * install a much newer one (which does have "visionos" and drops it from the
+     * default list). The download service uses this to pick a fast client list
+     * that is valid for whatever runtime is installed.
+     */
+    fun runtimeVersion(context: Context): String {
+        cachedRuntimeVersion.takeIf { it.isNotBlank() }?.let { return it }
+        val app = context.applicationContext
+
+        // 1) The library's own version API. The updater stores the release tag in
+        //    SharedPreferences, so this has a value as soon as the in-app update button
+        //    has been used. It is empty for the freshly bundled runtime.
+        val stored = runCatching { YoutubeDL.getInstance().versionName(app) }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !it.equals("unknown", true) && !it.equals("null", true) }
+
+        // The stored value looks like "yt-dlp nightly 2026.12.02.020153" or a bare
+        // date such as "2026.08.19"; pull the date part out of it.
+        val fromStored = stored?.let { VERSION_RE.find(it)?.groupValues?.get(1) }
+        if (fromStored != null) {
+            cachedRuntimeVersion = fromStored
+            return fromStored
+        }
+
+        // 2) The runtime that ships inside the APK is a known value for this build, so
+        //    nothing has to be launched to find out. (Asking yt-dlp itself would start a
+        //    second Python process on every app start for no benefit.)
+        cachedRuntimeVersion = BUNDLED_VERSION
+        return BUNDLED_VERSION
     }
 
     /**
@@ -96,7 +150,12 @@ object YoutubeDLManager {
                     YoutubeDL.UpdateChannel._NIGHTLY
                 )
                 when (status.toString()) {
-                    "DONE" -> return UpdateResult.UPDATED
+                    "DONE" -> {
+                        // The runtime changed: drop the cached version so the next download
+                        // picks the player-client list that matches the new yt-dlp.
+                        cachedRuntimeVersion = ""
+                        return UpdateResult.UPDATED
+                    }
                     "ALREADY_UP_TO_DATE" -> return UpdateResult.ALREADY_LATEST
                     else -> {
                         Log.w(TAG, "yt-dlp updater returned (attempt ${attempt + 1}): $status")

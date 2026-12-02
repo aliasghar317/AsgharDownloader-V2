@@ -485,6 +485,51 @@ class DownloadService : Service() {
         return "Quick start not available ($why). Using the signed-in route, this takes 1-2 minutes."
     }
 
+    /**
+     * The YouTube player clients used by the fast route, chosen for the yt-dlp runtime that is
+     * actually installed on this phone.
+     *
+     * Rules applied to every client in the list:
+     *  - it must exist in that runtime (otherwise yt-dlp prints 'Skipping unsupported client' and
+     *    falls back to the slow "web" client, which is what caused the 2-3 minute start delay), and
+     *  - it must need neither a JavaScript player nor a GVS PO token, so the download starts
+     *    within a few seconds.
+     *
+     * The order matters: yt-dlp tries the clients from the END of the list to the start
+     * (`clients = clients[::-1]` in `_extract_player_responses`), so the client written LAST is
+     * tried FIRST. The fastest client is therefore placed last.
+     */
+    private fun fastPlayerClients(): String {
+        val version = YoutubeDLManager.runtimeVersion(this)
+        // "visionos" was added to yt-dlp in 2026.01. It needs no JavaScript player and no PO
+        // token, and it is yt-dlp's own FIRST default client in the newer runtimes — so on a
+        // freshly updated engine it is the fastest way in.
+        val hasVisionOs = versionSupportsVisionOs(version)
+        return buildList {
+            // Tried LAST (slowest but most reliable fallback, token-free in both generations).
+            add("web_embedded")
+            if (hasVisionOs) {
+                // Tried FIRST on new runtimes: no JS player, no token, full quality.
+                add("visionos")
+                add("tv_downgraded")
+            } else {
+                // The bundled runtime (yt-dlp 2025.11.12) has no "visionos"; "tv" is the
+                // fastest token-free client there.
+                add("tv")
+                add("android_sdkless")
+            }
+        }.joinToString(",")
+    }
+
+    /** True when the given yt-dlp release (e.g. "2026.12.02") is new enough to know "visionos". */
+    private fun versionSupportsVisionOs(version: String): Boolean {
+        val parts = version.split('.').mapNotNull { it.toIntOrNull() }
+        if (parts.size < 2) return false
+        val year = parts[0]
+        val month = parts[1]
+        return year > 2026 || (year == 2026 && month >= 1)
+    }
+
     private fun buildRequest(url: String, quality: String, workDir: File, mode: String = "normal"): YoutubeDLRequest {
         val request = YoutubeDLRequest(url)
         val fast = mode == "fast"
@@ -592,24 +637,31 @@ class DownloadService : Service() {
             request.addOption("--merge-output-format", "mp4/mkv")
         }
         if (platform == "YouTube" && fast) {
-            // FAST ROUTE (root cause of the 2-3 minute start delay was here):
-            // The old value was "player_client=visionos,android_vr". The bundled yt-dlp
-            // (2025.11.12) has NO "visionos" client — yt-dlp prints
-            //   'Skipping unsupported client "visionos"'
-            // and silently continues with the DEFAULT clients ('tv', 'android_sdkless', 'web').
-            // The 'web' client needs the full JS challenge + the ~3 MB player download, which is
-            // exactly the 2-3 minute delay that was reported.
-            // The clients below all exist in yt-dlp 2025.11.12 and need NO JavaScript player
-            // (REQUIRE_JS_PLAYER = False), so the download starts in a few seconds:
-            //   tv             -> plain INNERTUBE, no JS player, no challenge
-            //   android_sdkless-> js-less Android client (in yt-dlp's own default no-JS list)
-            //   web_safari     -> returns pre-merged HLS streams (audio and video already together)
-            //   web_embedded   -> WEB_EMBEDDED_PLAYER, very light request
-            // "player_skip=webpage,configs" skips the heavy webpage + ytcfg downloads that the
-            // slow route needs (the full route below still fetches them and solves the challenge).
+            // FAST ROUTE (root cause of the 2-3 minute start delay was here).
+            //
+            // The client list must match the yt-dlp runtime that is actually installed, because
+            // the set of YouTube clients changes between releases:
+            //  - The bundled runtime is yt-dlp 2025.11.12. It has NO "visionos" client, so asking
+            //    for it prints 'Skipping unsupported client "visionos"' and yt-dlp silently falls
+            //    back to its default clients ('tv', 'android_sdkless', 'web') — and 'web' needs the
+            //    full JS challenge plus the ~3 MB player download. That was the 2-3 minute delay.
+            //  - A newer runtime (installed with the in-app update button) DOES have "visionos",
+            //    which is JS-free and is yt-dlp's own first default client there.
+            //
+            // Only clients that need NEITHER a JavaScript player NOR a GVS PO token are used, so
+            // the download starts in seconds on every runtime version:
+            //   tv / tv_downgraded -> plain INNERTUBE, no JS player, no token
+            //   web_embedded       -> WEB_EMBEDDED_PLAYER, very light request
+            //   android_sdkless    -> js-less Android client (bundled runtime only)
+            //   visionos           -> JS-free, yt-dlp's default on newer runtimes
+            // "web_safari" is deliberately NOT used: on newer runtimes it inherits the web PO-token
+            // policy, and without a token its formats are dropped (leaving only a low-quality
+            // fallback).
+            // "player_skip=webpage,configs" skips the heavy watch-page and per-client ytcfg
+            // downloads; the full cookie route below still fetches them and solves the challenge.
             request.addOption(
                 "--extractor-args",
-                "youtube:player_client=tv,android_sdkless,web_safari,web_embedded;player_skip=webpage,configs"
+                "youtube:player_client=${fastPlayerClients()};player_skip=webpage,configs"
             )
         } else if (platform == "YouTube") {
             // Real browser cookies = signed-in session. This is the most

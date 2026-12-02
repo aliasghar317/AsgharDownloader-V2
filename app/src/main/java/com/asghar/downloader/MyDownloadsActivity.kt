@@ -60,15 +60,18 @@ class MyDownloadsActivity : AppCompatActivity() {
         updateExecutor.execute {
             val result = YoutubeDLManager.updateToLatest(this)
             val version = YoutubeDLManager.installedVersion(this)
+            val display = if (version == "Version unavailable") {
+                YoutubeDLManager.runtimeVersion(this).let { "yt-dlp $it" }
+            } else version
             runOnUiThread {
                 binding.btnUpdateYtDlp.isEnabled = true
                 val msg = when (result) {
-                    YoutubeDLManager.UpdateResult.UPDATED -> "yt-dlp updated successfully. Latest version: $version"
-                    YoutubeDLManager.UpdateResult.ALREADY_LATEST -> "Your yt-dlp is already up to date ($version)."
+                    YoutubeDLManager.UpdateResult.UPDATED -> "yt-dlp updated successfully. Latest version: $display"
+                    YoutubeDLManager.UpdateResult.ALREADY_LATEST -> "Your yt-dlp is already up to date ($display)."
                     YoutubeDLManager.UpdateResult.NO_INTERNET -> "No internet connection. Connect and try again."
                     YoutubeDLManager.UpdateResult.FAILED -> "Update could not be completed. Please try again."
                 }
-                binding.tvYtDlpVersion.text = "Installed yt-dlp version: $version"
+                binding.tvYtDlpVersion.text = "Installed yt-dlp version: $display"
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             }
         }
@@ -79,9 +82,15 @@ class MyDownloadsActivity : AppCompatActivity() {
         binding.tvYtDlpVersion.text = "Installed yt-dlp version: Checking…"
         updateExecutor.execute {
             val version = YoutubeDLManager.installedVersion(this)
+            // "Version unavailable" is shown when the library has no stored version, which is
+            // the case until the update button has been used once. The runtime that ships
+            // with the APK is a known release, so show that instead of an empty label.
+            val display = if (version == "Version unavailable") {
+                YoutubeDLManager.runtimeVersion(this).let { "yt-dlp $it (bundled)" }
+            } else version
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
-                    binding.tvYtDlpVersion.text = "Installed yt-dlp version: $version"
+                    binding.tvYtDlpVersion.text = "Installed yt-dlp version: $display"
                 }
             }
         }

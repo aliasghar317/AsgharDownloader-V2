@@ -682,3 +682,67 @@ The content frame of the player is private in Media3 1.3.1, so it is found
 with the id of the library (`androidx.media3.ui.R.id.exo_content_frame`).
 
 The chosen mode is kept when the screen is turned.
+
+## 10. The yt-dlp update button
+
+### Where the update comes from and how it happens
+
+The button uses the **nightly build** of yt-dlp (`UpdateChannel._NIGHTLY`):
+
+```
+https://api.github.com/repos/yt-dlp/yt-dlp-nightly-builds/releases/latest
+```
+
+1. The API is asked which release is the latest (`tag_name` + the `yt-dlp`
+   asset, about 3 MB).
+2. The asset is downloaded.
+3. It is put into `app_noBackupFilesDir/youtubedl-android/yt-dlp/yt-dlp`,
+   which is the file that the library runs.
+
+The release tag is also kept in the settings of the library
+(`youtubedl-android` preferences, key `dlpVersion`), because that is what the
+library compares against.
+
+### The three problems that were found
+
+1. **The download timed out on a slow connection.** The library downloads the
+   release with a connect timeout of **5 seconds** and a read timeout of
+   **10 seconds**. The file is about 3 MB, so on a slow mobile connection the
+   download always ran into the timeout and the update failed after two tries -
+   the button looked like it had done nothing.
+2. **"You are already up to date" without an update.** The library compares
+   the tag from GitHub with the value in its settings, not with the version of
+   the file that is really installed. When that value could not be read, the
+   comparison said "already up to date" and **nothing was downloaded at all**.
+3. **The version that was shown was stale.** It also came from the settings.
+   After an app update the bundled runtime replaces the installed file, but
+   the settings still named the old version - so the app and the file
+   disagreed about which engine was running.
+
+### What the updater does now
+
+* GitHub is asked directly, with 20 s / 30 s timeouts and three tries.
+* The release is downloaded with a 30 s connect and a 120 s read timeout, with
+  three tries.
+* The comparison uses the version that is read out of the **installed file**,
+  and a date that cannot be read means "please update" instead of "already up
+  to date".
+* The downloaded file is checked (it has to be a real yt-dlp zipapp and at
+  least 1 MB) **before** it replaces the running one, so a half downloaded
+  file can never break the downloads.
+* The old file is kept as a backup and is put back when the install fails.
+* The new tag is written into the settings of the library, so the library and
+  the app always name the same version.
+
+The file that is installed is exactly the same one that the library installs:
+the `yt-dlp` asset of the nightly release.
+
+### The check script
+
+```
+python3 tools/ytdlp_update_check.py
+```
+
+It reads the real source and checks the timeouts, the retries, the strict
+comparison, the check of the downloaded file, the backup and the settings. It
+runs in CI before the Gradle build.

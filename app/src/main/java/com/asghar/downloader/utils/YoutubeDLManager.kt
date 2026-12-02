@@ -6,6 +6,7 @@ import com.asghar.downloader.R
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
+import java.io.File
 
 /**
  * Owns the youtubedl-android runtime lifecycle.

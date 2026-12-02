@@ -85,11 +85,17 @@ jobs:
             log = 'Could not read build-log.txt: ' + e.message;
           }
           const lines = log.split('\n');
+          const interesting = lines.filter((l) =>
+            /^e: |error:|FAILURE:|What went wrong|^\* /i.test(l.trim()),
+          );
+          const excerpt = (interesting.length ? interesting : lines.slice(-120))
+            .slice(0, 200)
+            .join('\n');
           const body = [
             '### Build failed',
             '',
             '```',
-            lines.slice(-120).join('\n'),
+            excerpt,
             '```',
           ].join('\n');
           const { owner, repo } = context.repo;

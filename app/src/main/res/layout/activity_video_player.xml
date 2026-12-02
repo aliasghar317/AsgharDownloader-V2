@@ -261,10 +261,15 @@
                     android:layout_height="1dp"
                     android:layout_weight="1" />
 
-                <!-- Spacer that keeps the transport group optically centred -->
-                <View
+                <!-- The resize / zoom button. It opens the list of the display
+                     modes (Fit, Fill, Zoom 100%, Stretch, 16:9, 4:3). -->
+                <ImageButton
+                    android:id="@+id/btnResize"
                     android:layout_width="44dp"
-                    android:layout_height="44dp" />
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Change the size of the video"
+                    android:src="@drawable/ic_player_resize" />
             </LinearLayout>
 
             <!-- Progress line, below the transport row -->

@@ -140,6 +140,39 @@ def main():
     missing = [d for d in re.findall(r"@drawable/(\w+)", layout) if d not in drawables]
     check("every drawable of the layout exists", not missing, missing)
 
+    print("7) the display modes of the video")
+    menu_path = os.path.join(SRC, "res", "menu", "player_resize.xml")
+    check("the menu of the display modes exists", os.path.exists(menu_path))
+    if os.path.exists(menu_path):
+        menu = read(menu_path)
+        for item, name in (
+            ("resize_fit", "Fit"),
+            ("resize_fill", "Fill - crop"),
+            ("resize_zoom", "Zoom 100%"),
+            ("resize_stretch", "Stretch"),
+            ("resize_169", "16:9"),
+            ("resize_43", "4:3"),
+        ):
+            check(f"the menu has {name}", f'@+id/{item}' in menu)
+    check("the resize button is in the layout", "@+id/btnResize" in layout)
+    check("the resize button is after the next button",
+          layout.find("@+id/btnNext") < layout.find("@+id/btnResize"))
+    check("the resize icon exists", os.path.exists(os.path.join(SRC, "res", "drawable", "ic_player_resize.xml")))
+    check("the resize button is handled", "btnResize.setOnClickListener" in activity)
+    check("the menu is opened", "showResizeMenu" in activity)
+    check("the menu is inflated", "R.menu.player_resize" in activity)
+    for mode in ("RESIZE_FIT", "RESIZE_FILL", "RESIZE_ZOOM", "RESIZE_STRETCH", "RESIZE_16_9", "RESIZE_4_3"):
+        check(f"{mode} exists", f"const val {mode}" in activity)
+    check("the mode is applied to the frame", "setResizeMode" in activity)
+    check("the aspect ratio can be forced", "setAspectRatio" in activity)
+    # Fill and Stretch need a TextureView, because a SurfaceView cannot be
+    # scaled or cropped.
+    check("the texture surface layout exists",
+          os.path.exists(os.path.join(SRC, "res", "layout", "view_player_surface_texture.xml")))
+    check("the texture surface is used", "view_player_surface_texture" in activity)
+    check("the matrix is put on the surface", "setTransform" in activity)
+    check("the mode survives the rotation", "KEY_RESIZE_MODE" in activity)
+
     print()
     if FAILURES:
         print(f"FAILED: {len(FAILURES)} check(s): {', '.join(FAILURES)}")

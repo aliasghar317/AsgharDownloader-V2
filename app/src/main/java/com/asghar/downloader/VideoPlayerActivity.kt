@@ -5,6 +5,7 @@ import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Matrix
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -14,9 +15,12 @@ import android.os.Looper
 import android.provider.Settings
 import android.util.Rational
 import android.view.GestureDetector
+import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.TextureView
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -36,8 +40,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.views.AudioVisualizerView
@@ -64,7 +70,33 @@ class VideoPlayerActivity : AppCompatActivity() {
         const val G_VOLUME = 2
         const val G_SEEK = 3
         val AUDIO_EXT = setOf("mp3", "m4a", "aac", "wav", "ogg", "opus", "flac", "wma")
+
+        /** The ways the video can be shown on the screen. */
+        const val RESIZE_FIT = 0
+        const val RESIZE_FILL = 1
+        const val RESIZE_ZOOM = 2
+        const val RESIZE_STRETCH = 3
+        const val RESIZE_16_9 = 4
+        const val RESIZE_4_3 = 5
+
+        /** The key under which the display mode is kept when the screen turns. */
+        const val KEY_RESIZE_MODE = "resize_mode"
     }
+
+    /**
+     * The display mode of the video.
+     *
+     * 0 = Fit, 1 = Fill (crop), 2 = Zoom 100%, 3 = Stretch, 4 = 16:9, 5 = 4:3.
+     */
+    private var resizeMode = RESIZE_FIT
+
+    /**
+     * True while the player shows the video in a TextureView.
+     *
+     * A TextureView is needed for the "Fill" and "Stretch" modes, because a
+     * SurfaceView is drawn in its own layer and cannot be scaled or cropped.
+     */
+    private var usingTextureSurface = false
 
     private var player: ExoPlayer? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -86,6 +118,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     private lateinit var btnLock: ImageButton
     private lateinit var btnUnlock: ImageButton
     private lateinit var btnSpeed: TextView
+    private lateinit var btnResize: ImageButton
     private lateinit var indicator: View
     private lateinit var indIcon: ImageView
     private lateinit var indText: TextView
@@ -134,6 +167,8 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The display mode survives a rotation of the screen.
+        resizeMode = savedInstanceState?.getInt(KEY_RESIZE_MODE, RESIZE_FIT) ?: RESIZE_FIT
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(R.layout.activity_video_player)
         enterImmersive()
@@ -155,6 +190,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         btnLock = findViewById(R.id.btnLock)
         btnUnlock = findViewById(R.id.btnUnlock)
         btnSpeed = findViewById(R.id.btnSpeed)
+        btnResize = findViewById(R.id.btnResize)
         indicator = findViewById(R.id.indicator)
         indIcon = findViewById(R.id.indIcon)
         indText = findViewById(R.id.indText)
@@ -214,6 +250,9 @@ class VideoPlayerActivity : AppCompatActivity() {
 
         refreshForCurrentItem()
         updatePlayIcon()
+        // The display mode that was picked before the screen was turned is
+        // applied again.
+        applyResizeMode()
         handler.removeCallbacks(ticker)
         handler.post(ticker)
     }
@@ -224,6 +263,13 @@ class VideoPlayerActivity : AppCompatActivity() {
             updatePlayIcon()
             audioVisual.setPlaying(isPlaying)
             if (isPlaying) scheduleHide() else handler.removeCallbacks(hideControlsRunnable)
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            // The size of the video is only known once it starts, and the
+            // "Fill" and "Stretch" modes need it for their matrix.
+            if (videoSize.width <= 0 || videoSize.height <= 0) return
+            applyResizeMode()
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = updatePlayIcon()
@@ -326,6 +372,196 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
     }
 
+    // ------------------------------------------------------------------ display mode
+    /**
+     * Applies the display mode of the video.
+     *
+     * Media3's `AspectRatioFrameLayout` has three modes that are used here:
+     *   RESIZE_MODE_FIT  - the whole video is visible, black bars above/below
+     *   RESIZE_MODE_ZOOM - the video is 1:1, so the long side is cut off
+     *   RESIZE_MODE_FILL - the frame ignores the aspect ratio
+     *
+     * "Fill" and "Stretch" both need the frame to be scaled and cropped, and
+     * a SurfaceView cannot do that - so for those two modes the player view is
+     * built again with a TextureView, and a matrix is put on it:
+     *   Fill    - the video keeps its shape, the screen is full and the
+     *              overflow is cut off
+     *   Stretch - the video is pulled over the whole screen and looks
+     *              distorted
+     *
+     * 16:9 and 4:3 simply give the frame that aspect ratio.
+     */
+    private fun applyResizeMode() {
+        val frame = playerView.contentFrame as? AspectRatioFrameLayout
+        if (frame == null) {
+            Toast.makeText(this, "This video cannot be resized", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // Fill and Stretch need a TextureView, and the type of the surface
+        // cannot be changed while the player runs - so the player view is
+        // built again when the type has to change.
+        val needsTexture = resizeMode == RESIZE_FILL || resizeMode == RESIZE_STRETCH
+        if (needsTexture != usingTextureSurface) {
+            rebuildPlayerView(needsTexture)
+            return
+        }
+        when (resizeMode) {
+            RESIZE_FIT -> {
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                frame.setAspectRatio(-1f)          // -1 = use the ratio of the video
+                clearSurfaceMatrix()
+            }
+            RESIZE_ZOOM -> {
+                // The video is shown at its own size (1:1), so the long side
+                // is cut off.
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
+                frame.setAspectRatio(-1f)
+                clearSurfaceMatrix()
+            }
+            RESIZE_FILL -> {
+                // The screen is full and the video keeps its shape - the
+                // overflow is cut off.
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                frame.setAspectRatio(-1f)
+                applySurfaceMatrix(stretch = false)
+            }
+            RESIZE_STRETCH -> {
+                // The video is pulled over the whole screen, so it looks
+                // distorted.
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                frame.setAspectRatio(-1f)
+                applySurfaceMatrix(stretch = true)
+            }
+            RESIZE_16_9 -> {
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                frame.setAspectRatio(16f / 9f)
+                clearSurfaceMatrix()
+            }
+            RESIZE_4_3 -> {
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                frame.setAspectRatio(4f / 3f)
+                clearSurfaceMatrix()
+            }
+        }
+    }
+
+    /**
+     * The TextureView that shows the video, or null when the player uses a
+     * SurfaceView.
+     */
+    private fun videoTexture(): TextureView? {
+        val view = playerView
+        // The TextureView lives inside the PlayerView, below the frame.
+        val group = view as? ViewGroup ?: return null
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i)
+            if (child is TextureView) return child
+            (child as? ViewGroup)?.let { nested ->
+                for (j in 0 until nested.childCount) {
+                    val n = nested.getChildAt(j)
+                    if (n is TextureView) return n
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Puts a matrix on the video surface.
+     *
+     * With `stretch` the video is pulled over the whole surface, so it looks
+     * distorted. Without it the video keeps its shape and is cut off on the
+     * long side (that is the "Fill" mode).
+     */
+    private fun applySurfaceMatrix(stretch: Boolean) {
+        val texture = videoTexture() ?: return
+        val size = player?.videoSize ?: return
+        if (size.width <= 0 || size.height <= 0) return
+        val viewW = texture.width
+        val viewH = texture.height
+        if (viewW <= 0 || viewH <= 0) {
+            texture.post { applySurfaceMatrix(stretch) }
+            return
+        }
+        val videoRatio = size.width.toFloat() / size.height.toFloat()
+        val viewRatio = viewW.toFloat() / viewH.toFloat()
+        val matrix = Matrix()
+        if (stretch) {
+            // Pull the video over the whole surface in both directions.
+            matrix.setScale(viewRatio / videoRatio, viewRatio / videoRatio)
+        } else if (videoRatio > viewRatio) {
+            // The video is wider than the surface: keep the height and cut
+            // the sides off.
+            matrix.setScale(viewRatio / videoRatio, 1f)
+        } else {
+            // The video is taller than the surface: keep the width and cut
+            // the top and the bottom off.
+            matrix.setScale(1f, videoRatio / viewRatio)
+        }
+        texture.setTransform(matrix)
+    }
+
+    private fun clearSurfaceMatrix() {
+        videoTexture()?.setTransform(Matrix())
+    }
+
+    /**
+     * Builds the player view again with the other kind of surface.
+     *
+     * A SurfaceView is fast but it cannot be scaled or cropped, so the
+     * "Fill" and "Stretch" modes need a TextureView. The type of the surface
+     * cannot be changed while the player runs, so the view is replaced.
+     */
+    private fun rebuildPlayerView(texture: Boolean) {
+        val parent = playerView.parent as? ViewGroup ?: return
+        val index = parent.indexOfChild(playerView)
+        val layoutParams = playerView.layoutParams
+        playerView.player = null
+        parent.removeView(playerView)
+        val newView = LayoutInflater.from(this)
+            .inflate(
+                if (texture) R.layout.view_player_surface_texture else R.layout.view_player_surface,
+                parent, false
+            ) as PlayerView
+        newView.layoutParams = layoutParams
+        parent.addView(newView, index)
+        playerView = newView
+        usingTextureSurface = texture
+        newView.player = player
+        // The size of the video is only known after the player is attached, so
+        // the mode is applied once more.
+        newView.post { applyResizeMode() }
+    }
+
+    private fun showResizeMenu(anchor: View) {
+        val popup = android.widget.PopupMenu(this, anchor)
+        popup.menuInflater.inflate(R.menu.player_resize, popup.menu)
+        val checked = when (resizeMode) {
+            RESIZE_FIT -> R.id.resize_fit
+            RESIZE_FILL -> R.id.resize_fill
+            RESIZE_ZOOM -> R.id.resize_zoom
+            RESIZE_STRETCH -> R.id.resize_stretch
+            RESIZE_16_9 -> R.id.resize_169
+            else -> R.id.resize_43
+        }
+        popup.menu.findItem(checked)?.isChecked = true
+        popup.setOnMenuItemClickListener { item ->
+            resizeMode = when (item.itemId) {
+                R.id.resize_fit -> RESIZE_FIT
+                R.id.resize_fill -> RESIZE_FILL
+                R.id.resize_zoom -> RESIZE_ZOOM
+                R.id.resize_stretch -> RESIZE_STRETCH
+                R.id.resize_169 -> RESIZE_16_9
+                R.id.resize_43 -> RESIZE_4_3
+                else -> RESIZE_FIT
+            }
+            applyResizeMode()
+            scheduleHide()
+            true
+        }
+        popup.show()
+    }
+
     // ------------------------------------------------------------------ controls
     private fun setupControls() {
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finishAndSave() }
@@ -359,6 +595,10 @@ class VideoPlayerActivity : AppCompatActivity() {
             player?.setPlaybackSpeed(speeds[speedIndex])
             val s = speeds[speedIndex]
             btnSpeed.text = if (s == s.toInt().toFloat()) "${s.toInt()}x" else "${s}x"
+            scheduleHide()
+        }
+        btnResize.setOnClickListener {
+            showResizeMenu(it)
             scheduleHide()
         }
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -640,6 +880,12 @@ class VideoPlayerActivity : AppCompatActivity() {
     override fun onPause() {
         savePlayback()
         super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // The display mode is kept when the screen is turned.
+        outState.putInt(KEY_RESIZE_MODE, resizeMode)
     }
 
     override fun onStop() {

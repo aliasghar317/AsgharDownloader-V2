@@ -411,18 +411,30 @@ def main():
         # The clients that are used WITH cookies have to be the ones that work
         # with a signed-in session. yt-dlp's own authenticated list is
         #   web_embedded, tv_downgraded, web
-        # The old code used the plain TV client instead of "web", and that
-        # client refuses a signed-in session - which is why every download with
-        # cookies failed.
+        # but "tv_downgraded" is the client that is broken: the yt-dlp
+        # maintainers report that it "has been dead for some time" and answers
+        # with "The page needs to be reloaded". "web_creator" is the client
+        # yt-dlp uses for an authenticated account instead, and it needs neither
+        # the JavaScript player nor a PO token.
         src = read_source("DownloadService.kt")
         auth = added_clients(src, "if (withCookies)")
         check("the cookie clients contain web_embedded", "web_embedded" in auth, auth)
-        check("the cookie clients contain tv_downgraded", "tv_downgraded" in auth, auth)
+        check("the cookie clients contain web_creator", "web_creator" in auth, auth)
+        check("the cookie clients contain tv", "tv" in auth, auth)
         check("the cookie clients contain web", "web" in auth, auth)
-        check("the cookie clients do NOT contain the plain tv", "tv" not in auth, auth)
+        check(
+            "the cookie clients do NOT contain the broken tv_downgraded",
+            "tv_downgraded" not in auth,
+            auth,
+        )
         anon = added_clients(src, "} else if (hasVisionOs)")
         check("the anonymous clients contain visionos", "visionos" in anon, anon)
-        check("the anonymous clients contain tv_downgraded", "tv_downgraded" in anon, anon)
+        check("the anonymous clients contain tv", "tv" in anon, anon)
+        check(
+            "the anonymous clients do NOT contain the broken tv_downgraded",
+            "tv_downgraded" not in anon,
+            anon,
+        )
         old = added_clients(src, "} else {")
         check("the old-runtime clients contain tv", "tv" in old, old)
 
@@ -432,7 +444,17 @@ def main():
         # what keeps the data use low.
         check("initial_data is skipped", "initial_data" in src)
         check("the fast route skips the initial data", "webpage,configs,initial_data" in src)
-        check("the cookie route skips the initial data", '"configs,initial_data"' in src)
+        # The watch page is 1-2 MB of HTML and the per-client configs are
+        # another big request. The fast route skips all three, so a pending
+        # download uses a few hundred kilobytes instead of 4-8 MB.
+        check(
+            "the fast route skips the watch page even with cookies",
+            'val playerSkip = "webpage,configs,initial_data"' in src,
+        )
+        check(
+            "the fast route does NOT fetch the watch page with cookies",
+            '"configs,initial_data"' not in src,
+        )
 
         print("5d) the fast route does not walk through every cookie set")
         # The fast route tries: active set -> built-in -> no cookies. The other

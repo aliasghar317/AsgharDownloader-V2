@@ -746,3 +746,103 @@ python3 tools/ytdlp_update_check.py
 It reads the real source and checks the timeouts, the retries, the strict
 comparison, the check of the downloaded file, the backup and the settings. It
 runs in CI before the Gradle build.
+
+## 11. Round 6: the built-in cookies, the 5-minute hang, the small APK and the new build
+
+### What was reported
+
+* The built-in (bundled) cookies do not work, while a cookie set that was pasted
+  by hand does work - also behind a VPN.
+* A download with the built-in cookies stays on "Starting" for four or five
+  minutes and then fails without ever saying why.
+* The player still shows the old layout and there is no resize button, so the
+  installed APK is an old build.
+* The APK is much bigger than the other downloader apps.
+
+### The built-in cookie file was checked, and it is fine
+
+`app/src/main/assets/cookies/default_youtube_cookies.txt` holds 22 cookies in
+the strict Netscape format (7 tab separated columns). 21 of them are alive
+(the expiry dates run into 2027 and 2028), only `GPS` has expired, and that one
+is not a sign-in cookie. The file carries the full sign-in set (`SID`,
+`__Secure-1PSID`, `__Secure-3PSID`, `SAPISID`, `LOGIN_INFO`, ...).
+
+So the file is **not** corrupt. What goes wrong is that YouTube can end the
+session behind the cookies at any time, and the expiry date in the file does
+not change when that happens. The app saw a valid expiry, called the set
+"healthy", sent the cookies, YouTube refused them, and the app waited.
+
+### What was changed
+
+1. **The built-in set is repaired like a pasted set.** The copy that is written
+   into internal storage now goes through the same normalising as a set that
+   the person pasted, and an old copy on disk is repaired as well. This removes
+   any difference in the shape of the two kinds of file.
+
+2. **A new check asks YouTube whether the session is still signed in.**
+   `CookieSessionCheck` sends one small request to the YouTube account page
+   with the cookies of the set. When YouTube answers with a redirect to the
+   sign-in page, the session has ended. The answer is cached (1 day for a live
+   set, 6 hours for a dead one) and it is only used to **skip** a set that is
+   known to be dead - an unknown answer never holds a download up, and the
+   check itself runs in the background.
+
+3. **The download now says what is wrong.** When every set of a route is known
+   to be dead, the download stops at once with "The built-in cookies are no
+   longer accepted by YouTube - that sign-in session has ended. Add your own
+   cookies in YouTube Sign-in (fresh export), then retry." The same message
+   exists for a hand-made set, and the Downloads screen shows the state of the
+   set that is in use.
+
+4. **The hang is much shorter.** The full route was allowed 240 seconds before
+   it gave up, which is exactly the "four or five minutes on Starting". It now
+   gives up after 110 seconds, and the fast route after 60 seconds. The fast
+   route has no per-cookie wait at all - it tries the set in use, then the
+   built-in set, then no cookies, and moves on to the full route.
+
+5. **The broken YouTube client was removed.** With cookies, yt-dlp used the
+   clients `web_embedded, tv_downgraded, web`. The yt-dlp maintainers report
+   that **`tv_downgraded` has been dead for some time** - it answers with
+   "The page needs to be reloaded", which is the refusal that made a signed-in
+   download sit on "Starting" and then fail. The cookie route now uses
+   **`web_creator`** (the client yt-dlp itself uses for an authenticated
+   account, and it needs neither the JavaScript player nor a PO token) and
+   `web`, with `web_embedded` as the last resort. The anonymous route uses
+   `visionos` and `tv`.
+
+### The APK is much smaller now
+
+The 65 MB APK was a **debug** build: the code was not minified and the
+resources were not shrunk. The release build was already configured for that,
+but CI only ever built the debug variant, so the big APK was the only one that
+was ever produced.
+
+* CI now builds `assembleRelease` as well, and uploads it as `app-release`.
+* The release build is signed with the debug key, so it can be installed
+  straight from the phone.
+* The APK sizes are written into the summary of the CI run.
+
+Nothing was cut: FFmpeg is still there (the MP3 extraction, the merging and
+the conversion need it), the Python runtime is still there and the bundled
+yt-dlp is still there. Only the unused code and the unused resources go away.
+
+The native part of the APK is the floor that cannot be avoided: FFmpeg is
+about 34 MB, the Python runtime about 14 MB and the QuickJS engine about
+900 KB for the arm64 build.
+
+### The app can be told apart from the old build
+
+The Downloads screen now shows a line such as
+`App build: 1.7 (8, release)`. If that line is missing, the old APK is still
+installed. The version was raised to 1.7 (8) for this round.
+
+### The check script
+
+```
+python3 tools/cookie_session_check.py
+```
+
+It reads the real sources and checks the repair of the built-in set, the
+session check, the skip of a dead set, the shortened watchdog, the messages,
+the build marker and the release build in CI. It runs in CI before the Gradle
+build.

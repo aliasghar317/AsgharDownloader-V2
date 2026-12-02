@@ -312,16 +312,32 @@ object CookieStore {
      * first time it is needed, so it has a real file path for --cookies.
      * Returns the file, or null if the asset is missing, unreadable, or
      * has been retired via Clear.
+     *
+     * The file is put through the same repair as a set that the person
+     * pasted. That way the built-in set and a custom set are handed to
+     * yt-dlp in exactly the same shape - a set that was exported by another
+     * tool sometimes has a slightly different layout, and yt-dlp would then
+     * read the wrong values.
      */
     private fun materializeDefaultCookies(ctx: Context): File? {
         if (isDefaultRetired(ctx)) return null
         val target = defaultCookiesFile(ctx)
-        if (target.exists() && target.length() > 50) return target
+        if (target.exists() && target.length() > 50) {
+            // The file on disk is repaired as well, so an old copy that was
+            // written by an earlier build is put in the right shape.
+            repairUserCookiesFile(target)
+            return target
+        }
         return runCatching {
             ctx.assets.open(DEFAULT_COOKIES_ASSET).use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             }
-            target.takeIf { it.length() > 50 }
+            if (target.length() > 50) {
+                repairUserCookiesFile(target)
+                target
+            } else {
+                null
+            }
         }.getOrNull()
     }
 
@@ -582,4 +598,36 @@ object CookieStore {
 
     /** True when the bundled default set has expired. */
     fun defaultExpired(ctx: Context): Boolean = defaultHealth(ctx).expired
+
+    /**
+     * True when YouTube has stopped accepting the session behind the built-in
+     * cookies, even though their expiry date is still in the future.
+     *
+     * The answer comes from [CookieSessionCheck], which asks YouTube once and
+     * caches the reply. When it is not known yet the answer is false, so the
+     * built-in set is still used - a download is never held up by this check.
+     */
+    fun defaultSessionDead(ctx: Context): Boolean =
+        CookieSessionCheck.cachedState(ctx, materializeDefaultCookies(ctx)) ==
+            CookieSessionCheck.State.DEAD
+
+    /**
+     * True when YouTube has stopped accepting the session behind a custom set.
+     */
+    fun customSessionDead(ctx: Context, name: String): Boolean {
+        if (name.isEmpty()) return defaultSessionDead(ctx)
+        val f = customFilePath(ctx, name)
+        if (!f.exists() || f.length() <= 50) return false
+        return CookieSessionCheck.cachedState(ctx, f) == CookieSessionCheck.State.DEAD
+    }
+
+    /**
+     * Starts a background check of a set so the next download already knows
+     * whether the session is still good. This never blocks anything.
+     */
+    fun scheduleSessionCheck(ctx: Context, name: String) {
+        val f = if (name.isEmpty()) materializeDefaultCookies(ctx) else customFilePath(ctx, name)
+        if (f == null || !f.exists() || f.length() <= 50) return
+        CookieSessionCheck.refreshInBackground(ctx, f)
+    }
 }

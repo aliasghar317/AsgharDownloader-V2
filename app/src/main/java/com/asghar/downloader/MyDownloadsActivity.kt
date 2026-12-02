@@ -51,6 +51,7 @@ class MyDownloadsActivity : AppCompatActivity() {
         binding.rvMain.itemAnimator = null
         binding.rvMain.setHasFixedSize(true)
         binding.rvMain.setItemViewCacheSize(6)
+        showAppBuild()
         binding.btnBack.setOnClickListener { finish() }
         binding.btnUpdateYtDlp.setOnClickListener { onUpdateYtDlpClicked() }
         loadYtDlpVersion()
@@ -58,6 +59,24 @@ class MyDownloadsActivity : AppCompatActivity() {
     }
 
     private val updateExecutor = Executors.newSingleThreadExecutor()
+
+    /**
+     * Shows which build of the app is running. This is the quickest way to see
+     * that the freshly installed APK really is the new one and not an old copy
+     * that was still on the phone.
+     */
+    private fun showAppBuild() {
+        val version = runCatching {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrDefault("?")
+        val code = runCatching {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0).versionCode
+        }.getOrDefault(0)
+        val kind = if (BuildConfig.DEBUG) "debug" else "release"
+        binding.tvAppBuild.text = "App build: $version ($code, $kind)"
+    }
 
     private fun onUpdateYtDlpClicked() {
         binding.btnUpdateYtDlp.isEnabled = false
@@ -114,8 +133,10 @@ class MyDownloadsActivity : AppCompatActivity() {
             val color: Int
             if (active.isNotEmpty()) {
                 val health = CookieStore.customHealth(this, active)
+                val dead = CookieStore.customSessionDead(this, active)
                 text = when {
                     health.expired -> "Cookies: \"$active\" - EXPIRED, export a fresh set"
+                    dead -> "Cookies: \"$active\" - YouTube no longer accepts it, export a fresh set"
                     !health.signedIn -> "Cookies: \"$active\" - not signed in"
                     health.signInExpiry > 0L -> {
                         val until = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
@@ -124,15 +145,17 @@ class MyDownloadsActivity : AppCompatActivity() {
                     }
                     else -> "Cookies: \"$active\" - ready"
                 }
-                color = if (health.expired || !health.signedIn) 0xFFF59E0B.toInt() else 0xFFB9A5F4.toInt()
+                color = if (health.expired || dead || !health.signedIn) 0xFFF59E0B.toInt() else 0xFFB9A5F4.toInt()
             } else {
                 val health = CookieStore.defaultHealth(this)
+                val dead = CookieStore.defaultSessionDead(this)
                 text = when {
                     !health.exists -> "Cookies: none - tap YouTube Sign-in to add your own"
                     health.expired -> "Cookies: built-in - EXPIRED, add your own set"
+                    dead -> "Cookies: built-in - YouTube no longer accepts it, add your own set"
                     else -> "Cookies: built-in"
                 }
-                color = if (health.expired) 0xFFF59E0B.toInt() else 0xFFB9A5F4.toInt()
+                color = if (health.expired || dead) 0xFFF59E0B.toInt() else 0xFFB9A5F4.toInt()
             }
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {

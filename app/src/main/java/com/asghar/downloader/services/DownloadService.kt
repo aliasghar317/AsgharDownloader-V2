@@ -246,6 +246,18 @@ class DownloadService : Service() {
             // "" means "the built-in cookies", NO_COOKIES means "no cookies".
             val fastAttempts = (listOf(activeSet) + "" + NO_COOKIES).distinct()
             val fullAttempts = (listOf(activeSet) + otherSets + "").distinct()
+            // A set whose session YouTube no longer accepts is skipped, but only
+            // when that is already known. An unknown set is still used, so the
+            // check never holds a download up. The check itself runs in the
+            // background and answers for the next download.
+            val deadSets = HashSet<String>()
+            for (name in fastAttempts + fullAttempts) {
+                if (name == NO_COOKIES) continue
+                CookieStore.scheduleSessionCheck(this@DownloadService, name)
+                if (CookieStore.customSessionDead(this@DownloadService, name)) deadSets += name
+            }
+            val fastAttemptsLive = fastAttempts.filter { it !in deadSets }
+            val fullAttemptsLive = fullAttempts.filter { it !in deadSets }
             // Two attempts that would send exactly the same cookies are the
             // same attempt - for example when the built-in cookies were
             // removed, the built-in attempt and the no-cookie attempt both go
@@ -268,13 +280,24 @@ class DownloadService : Service() {
                 }
                 return result
             }
-            val fastAttemptsFinal = withoutDuplicates(fastAttempts)
-            val fullAttemptsFinal = withoutDuplicates(fullAttempts)
+            val fastAttemptsFinal = withoutDuplicates(fastAttemptsLive)
+            val fullAttemptsFinal = withoutDuplicates(fullAttemptsLive)
 
             outer@ for ((index, mode) in plan.withIndex()) {
                 if (!current()) return
                 runCatching { modeFile.writeText(mode) }
                 val cookieAttempts = if (mode == "fast") fastAttemptsFinal else fullAttemptsFinal
+                // Every cookie set of this route is known to be dead. Waiting for
+                // requests that YouTube will refuse only delays the answer, so the
+                // download is stopped right away with the reason.
+                if (cookieAttempts.none { it == NO_COOKIES } && deadSets.isNotEmpty()) {
+                    val allDead = cookieAttempts.all { it in deadSets }
+                    if (allDead) {
+                        throw IllegalStateException(
+                            if (deadSets.contains("")) "asghar_dead_builtin" else "asghar_dead_custom"
+                        )
+                    }
+                }
                 for ((cookieIndex, cookieSet) in cookieAttempts.withIndex()) {
                     if (!current()) return
                     // The first attempt of every route uses the set that is active
@@ -402,8 +425,10 @@ class DownloadService : Service() {
         //  - fast route: 60 s, then the full route takes over. The fast route now uses real,
         //    JS-free YouTube clients and normally answers within a few seconds; 60 s leaves room
         //    for a slow mobile network without giving up on the quick route too early.
-        //  - full route: after 30 s a helpful note appears, after 240 s it stops with a clear reason.
-        val limitMs = if (mode == "fast") 60_000L else 240_000L
+        //  - full route: after 30 s a helpful note appears, after 110 s it stops with a clear reason.
+        //    The full route was previously allowed 240 s, which meant a stuck download looked like
+        //    it was "Starting" for four or five minutes with nothing to show for it.
+        val limitMs = if (mode == "fast") 60_000L else 110_000L
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -584,10 +609,18 @@ class DownloadService : Service() {
      * The last rule matters a lot. In yt-dlp's INNERTUBE_CLIENTS table the client "visionos" has
      * NO 'SUPPORTS_COOKIES' flag, so when the request is authenticated yt-dlp drops it with
      *   "Skipping client \"visionos\" since it does not support cookies"
-     * and the fast route quietly degrades. "web_embedded", "tv" and "tv_downgraded" all have
+     * and the fast route quietly degrades. "web_embedded", "tv" and "web_creator" all have
      * 'SUPPORTS_COOKIES: True' and no PO-token requirement, so they are the right clients
      * whenever a signed-in session is being used (which is exactly the VPN case, where the
      * signed-in cookies are what makes YouTube answer at all).
+     *
+     * "tv_downgraded" is deliberately NOT used. It used to be yt-dlp's own default
+     * for a signed-in account, but the maintainers report that it "has been dead
+     * for some time": it answers with "The page needs to be reloaded" or
+     * "Sign in to confirm you're not a bot", and that refusal is what made a
+     * signed-in download sit on "Starting" and then fail. "web_creator" is the
+     * client yt-dlp uses for an authenticated account instead, and it needs
+     * neither the JavaScript player nor a PO token.
      *
      * The order matters: yt-dlp tries the clients from the END of the list to the start
      * (`clients = clients[::-1]` in `_extract_player_responses`), so the client written LAST is
@@ -603,25 +636,38 @@ class DownloadService : Service() {
             add("web_embedded")
             if (withCookies) {
                 // ROOT CAUSE OF "the cookies do not work":
-                // yt-dlp's own authenticated client list is
-                //   _DEFAULT_AUTHED_CLIENTS = ('web_embedded', 'tv_downgraded', 'web')
-                // The old code used the plain TV client instead of "web". That
-                // client does not work with a signed-in session - it answers
-                // with an error, so every download that sent cookies failed.
+                // the old list was
+                //   web_embedded, tv_downgraded, web
+                // and "tv_downgraded" is the client that fails. The yt-dlp
+                // maintainers say it "has been dead for some time" - it answers
+                // with "The page needs to be reloaded", which is exactly the
+                // error that made a signed-in download sit on "Starting" and
+                // then fail.
                 //
-                // "web" does need the JavaScript player, but the library always
-                // appends "--js-runtimes quickjs", and it is the client that
-                // works with a signed-in session.
+                // yt-dlp's own authenticated list today is
+                //   web_creator, tv
+                // "web_creator" is the client that carries the signed-in account,
+                // and "tv" is the token-free client whose formats are always
+                // downloadable. Both support cookies.
+                //
+                // "tv" is written LAST, which means it is tried FIRST. It is a
+                // plain INNERTUBE API request, so it needs neither the watch
+                // page nor the JavaScript player - that is what makes the fast
+                // route start in seconds and use very little data.
+                //
+                // "web_creator" and "web" need the watch page, so they are only
+                // useful on the full route. They are kept here as a safety net:
+                // if "tv" is refused, yt-dlp moves on to them.
                 //
                 // The order matters: yt-dlp tries the clients from the END of the
                 // list to the start, so the client written LAST is tried FIRST.
-                // This is exactly yt-dlp's own order.
-                add("tv_downgraded")
+                add("web_creator")
+                add("tv")
                 add("web")
             } else if (hasVisionOs) {
                 // Tried FIRST on new runtimes: no JS player, no token, full quality.
                 add("visionos")
-                add("tv_downgraded")
+                add("tv")
             } else {
                 // The bundled runtime (yt-dlp 2025.11.12) has no "visionos"; "tv" is the
                 // fastest token-free client there.
@@ -806,7 +852,7 @@ class DownloadService : Service() {
             //
             // Only clients that need NEITHER a JavaScript player NOR a GVS PO token are used, so
             // the download starts in seconds on every runtime version:
-            //   tv / tv_downgraded -> plain INNERTUBE, no JS player, no token
+            //   tv                 -> plain INNERTUBE, no JS player, no token
             //   web_embedded       -> WEB_EMBEDDED_PLAYER, very light request
             //   android_sdkless    -> js-less Android client (bundled runtime only)
             //   visionos           -> JS-free, yt-dlp's default on newer runtimes
@@ -818,11 +864,12 @@ class DownloadService : Service() {
             //  - WITHOUT cookies the watch page is useless (it only carries the visitor data
             //    of an anonymous session), so it is skipped together with the per-client
             //    ytcfg downloads. That is what keeps the start in seconds.
-            //  - WITH cookies the watch page IS fetched, because it is where yt-dlp finds
-            //    LOGGED_IN, the visitor data and the session index of the signed-in
-            //    session. Without them the request goes out unsigned and YouTube refuses
-            //    the download - which is exactly what happens behind a VPN. The page is a
-            //    single light HTML request, so the start is still fast.
+            //  - WITH cookies the FAST route also skips the watch page. The reason is
+            //    that the fast route uses the "tv" client, which is a plain INNERTUBE
+            //    API request: it does not need the watch page at all, but the watch page
+            //    is 1-2 MB of HTML that has to be downloaded and parsed first. The
+            //    signed-in session is carried by the cookies themselves, so nothing is
+            //    lost by skipping the page.
             // The per-client ytcfg downloads are skipped in both cases: those are the big
             // requests, and the defaults are enough for the token-free clients.
             //
@@ -831,7 +878,11 @@ class DownloadService : Service() {
             // JSON, which is 1-2 MB of useless information (it is only used to
             // find out whether the account is a premium subscriber). Skipping it
             // saves those megabytes on every single attempt.
-            val playerSkip = if (cookieFile != null) "configs,initial_data" else "webpage,configs,initial_data"
+            //
+            // Together the three skips ("webpage", "configs", "initial_data") are
+            // what keeps the pending download at a few hundred kilobytes instead of
+            // the 4-8 MB it used to use before the download even started.
+            val playerSkip = "webpage,configs,initial_data"
             request.addOption(
                 "--extractor-args",
                 "youtube:player_client=${fastPlayerClients(cookieFile != null)};player_skip=$playerSkip"
@@ -860,7 +911,7 @@ class DownloadService : Service() {
             // Custom cookies are normalised to strict Netscape format by CookieStore before use.
             //
             // The cookies are added on BOTH routes (fast and full). The fast route
-            // also uses them, because "web_embedded" / "tv" / "tv_downgraded" all
+            // also uses them, because "web_embedded" / "tv" / "web_creator" all
             // support cookies and need no PO token — that is what keeps the fast
             // start fast even behind a VPN. ("visionos" is deliberately NOT used
             // when cookies are sent: yt-dlp skips clients that do not support
@@ -903,6 +954,12 @@ class DownloadService : Service() {
         val setName = CookieStore.activeCustomNamePublic(this)
         val vpnHint = if (isVpnActive()) " A VPN is connected - turn it off and retry." else ""
         return when {
+            l.contains("asghar_dead_builtin") ->
+                "The built-in cookies are no longer accepted by YouTube - that sign-in session has ended." +
+                    "$vpnHint Add your own cookies in YouTube Sign-in (fresh export), then retry."
+            l.contains("asghar_dead_custom") ->
+                "Your cookie set \"$setName\" is no longer accepted by YouTube - that sign-in session has ended." +
+                    "$vpnHint Export fresh cookies in YouTube Sign-in, then retry."
             l.contains("__main__") || l.contains("libpython.so") ->
                 "Downloader engine setup failed. Update the engine and try again."
             l.contains("yt-dlp version") && l.contains("warning") && !l.contains("error") ->
@@ -910,11 +967,13 @@ class DownloadService : Service() {
             l.contains("asghar_timeout") ->
                 if (youtube && CookieStore.activeCustomExpired(this))
                     "Could not start: your cookies \"$setName\" have expired.$vpnHint Export fresh cookies in YouTube Sign-in."
+                else if (youtube && CookieStore.defaultSessionDead(this))
+                    "Could not start: the built-in cookies are no longer accepted by YouTube.$vpnHint Add your own cookies in YouTube Sign-in (fresh export), then retry."
                 else if (youtube && !hasCookies) "Could not start: YouTube did not respond.$vpnHint Add cookies in YouTube Sign-in or tap Retry."
                 else if (youtube && ownCookies)
                     "Could not start: YouTube did not respond in time.$vpnHint Your cookies \"$setName\" may be blocked - try another set or refresh them in YouTube Sign-in."
                 else if (youtube)
-                    "Could not start: YouTube did not respond in time.$vpnHint Refresh your cookies (YouTube Sign-in) or tap Retry."
+                    "Could not start: YouTube did not respond in time.$vpnHint The built-in cookies may be blocked - add your own cookies in YouTube Sign-in, then retry."
                 else "Could not start: the site did not respond in time. Check your internet connection and tap Retry."
             youtube && (l.contains("cookies are no longer valid") || l.contains("cookies have expired") ||
                 l.contains("account cookies")) ->

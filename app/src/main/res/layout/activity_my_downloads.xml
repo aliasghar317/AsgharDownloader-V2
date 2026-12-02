@@ -60,10 +60,22 @@
         android:paddingStart="18dp"
         android:paddingEnd="18dp"
         android:paddingTop="0dp"
-        android:paddingBottom="9dp"
+        android:paddingBottom="4dp"
         android:text="Cookies: Checking…"
         android:textColor="#B9A5F4"
         android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tvAppBuild"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="0dp"
+        android:paddingBottom="9dp"
+        android:text="App: …"
+        android:textColor="#7E7E7E"
+        android:textSize="11sp" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvMain"

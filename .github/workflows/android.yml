@@ -57,6 +57,9 @@ jobs:
     - name: Check the cookie flow
       run: python3 tools/cookie_flow_check.py
 
+    - name: Check the cookie session and the download watchdog
+      run: python3 tools/cookie_session_check.py
+
     - name: Check the player layout
       run: python3 tools/player_layout_check.py
 
@@ -66,7 +69,7 @@ jobs:
     - name: Build with Gradle
       run: |
         set -o pipefail
-        ./gradlew assembleDebug --stacktrace 2>&1 | tee build-log.txt
+        ./gradlew assembleDebug assembleRelease --stacktrace 2>&1 | tee build-log.txt
         status=${PIPESTATUS[0]}
         {
           echo "### Gradle build output"
@@ -135,3 +138,29 @@ jobs:
       with:
         name: app-debug
         path: app/build/outputs/apk/debug/app-debug.apk
+
+    # The release build is minified and resource-shrunk, so it is much smaller
+    # than the debug one. It is signed with the debug key, which means it can
+    # be installed straight from the phone without any extra step.
+    - name: Upload the small release APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: app-release
+        path: app/build/outputs/apk/release/app-release.apk
+
+    # Write the APK sizes into the run summary, so it is easy to see how much
+    # the release build saves.
+    - name: Report the APK sizes
+      run: |
+        {
+          echo "### APK sizes"
+          echo '```'
+          for f in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
+            if [ -f "$f" ]; then
+              printf '%s : %s bytes\n' "$f" "$(stat -c%s "$f")"
+            else
+              printf '%s : missing\n' "$f"
+            fi
+          done
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"

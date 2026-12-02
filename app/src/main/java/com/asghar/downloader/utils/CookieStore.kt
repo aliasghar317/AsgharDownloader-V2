@@ -394,12 +394,19 @@ object CookieStore {
         // Make the name safe for a file name and keep it unique.
         finalName = finalName.replace(Regex("[^A-Za-z0-9 _\\-]"), " ").replace(Regex("\\s+"), " ").trim()
         if (finalName.isEmpty()) finalName = "Set ${names.size + 1}"
-        var candidate = finalName
-        var counter = 2
-        while (names.contains(candidate)) {
-            candidate = "$finalName ($counter)"; counter++
+        // Saving under the name of the set that is already active REPLACES that
+        // set instead of creating a second one with a " (2)" suffix. That is
+        // what a person expects when they refresh an expired set.
+        val activeName = activeCustomName(ctx)
+        val replacesActive = activeName.isNotEmpty() && activeName == finalName
+        if (!replacesActive) {
+            var candidate = finalName
+            var counter = 2
+            while (names.contains(candidate)) {
+                candidate = "$finalName ($counter)"; counter++
+            }
+            finalName = candidate
         }
-        finalName = candidate
 
         if (names.size >= MAX_CUSTOM_SETS && !names.contains(finalName)) {
             return SaveResult(
@@ -492,6 +499,26 @@ object CookieStore {
     fun retireDefaultCookies(ctx: Context) {
         prefs(ctx).edit().putBoolean(KEY_DEFAULT_RETIRED, true).apply()
         defaultCookiesFile(ctx).delete()
+    }
+
+    /**
+     * Removes every cookie the app has: the bundled default set AND every
+     * custom set, and forgets which one was active.
+     *
+     * This is the "Clear" action of the cookies screen in its original form:
+     * after it, the app has no cookies at all, the paste box opens again and
+     * a freshly pasted set can be saved as a new custom set.
+     */
+    fun clearAllCookies(ctx: Context) {
+        // The bundled default set is retired, but it can still be brought back
+        // with "Restore built-in" - the built-in file itself is never lost.
+        prefs(ctx).edit().putBoolean(KEY_DEFAULT_RETIRED, true).apply()
+        defaultCookiesFile(ctx).delete()
+
+        // Every custom set goes away.
+        customDir(ctx).listFiles()?.forEach { runCatching { it.delete() } }
+        saveCustomNames(ctx, emptyList())
+        setActiveCustomName(ctx, "")
     }
 
     // ---------------------------------------------------------------------

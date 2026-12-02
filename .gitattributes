@@ -1,0 +1,7 @@
+# Keep the source files readable as text in git, even when a byte sequence
+# that git would treat as binary slips into a file.
+*.kt   text
+*.xml  text
+*.java text
+*.gradle text
+*.pro  text

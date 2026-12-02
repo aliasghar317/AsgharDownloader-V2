@@ -287,7 +287,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
 
         val delete = Button(this).apply {
             text = "Remove"
-            textAllCaps = false
+            setAllCaps(false)
             textSize = 11f
             setTextColor(0xFFFFFFFF.toInt())
             setBackgroundResource(R.drawable.pause_button_bg)

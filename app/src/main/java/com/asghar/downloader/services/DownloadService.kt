@@ -604,6 +604,11 @@ class DownloadService : Service() {
             }
         }
         request.addOption("--no-playlist")
+        // yt-dlp prints "Your yt-dlp version (...) is older than 90 days!" on every run when
+        // it thinks it can update itself. That warning showed up as a confusing message in
+        // the app, and checking for an update costs an extra network request per download.
+        // The engine is kept current by the in-app update button instead.
+        request.addOption("--no-update")
         request.addOption("--cache-dir", File(filesDir, "ytdlp-cache").apply { mkdirs() }.absolutePath)
         request.addOption("--newline")
         request.addOption("--no-colors")
@@ -709,7 +714,7 @@ class DownloadService : Service() {
             l.contains("__main__") || l.contains("libpython.so") ->
                 "Downloader engine setup failed. Update the engine and try again."
             l.contains("yt-dlp version") && l.contains("warning") && !l.contains("error") ->
-                "yt-dlp is outdated. Open Downloads and tap the update button, then retry."
+                "The download engine is outdated. Open Downloads and tap the update button, then retry."
             l.contains("asghar_timeout") ->
                 if (youtube && !hasCookies) "Could not start: YouTube did not respond.$vpnHint Add cookies in YouTube Sign-in or tap Retry."
                 else if (youtube) "Could not start: YouTube did not respond in time.$vpnHint Refresh your cookies (YouTube Sign-in) or tap Retry."

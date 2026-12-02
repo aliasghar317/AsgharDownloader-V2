@@ -2,6 +2,7 @@ package com.asghar.downloader.utils
 
 import android.content.Context
 import android.util.Log
+import com.asghar.downloader.R
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
@@ -18,8 +19,20 @@ import com.yausername.youtubedl_android.YoutubeDLException
 object YoutubeDLManager {
     private const val TAG = "YoutubeDLManager"
 
-    /** The yt-dlp release that ships inside the APK (youtubedl-android 0.18.1). */
-    private const val BUNDLED_VERSION = "2025.11.12"
+    /**
+     * The yt-dlp release that ships inside the APK. This is the file in
+     * app/src/main/res/raw/ytdlp — a recent yt-dlp release, NOT the very old one that the
+     * youtubedl-android library itself bundles.
+     */
+    private const val BUNDLED_VERSION = "2026.08.30"
+
+    /** The runtime folder layout that youtubedl-android uses (see YoutubeDL.init()). */
+    private const val RUNTIME_BASE_DIR = "youtubedl-android"
+    private const val RUNTIME_YTDLP_DIR = "yt-dlp"
+    private const val RUNTIME_YTDLP_FILE = "yt-dlp"
+
+    /** A real yt-dlp zipapp is around 3 MB; anything smaller is a broken copy. */
+    private const val MIN_RUNTIME_SIZE = 1_000_000L
 
     /**
      * Matches a yt-dlp release date inside a version string, e.g.
@@ -45,6 +58,11 @@ object YoutubeDLManager {
         if (ready) return true
         val app = context.applicationContext
         return try {
+            // Install the yt-dlp that ships with this app BEFORE the library initialises.
+            // The library's init_ytdlp() only unpacks its own (very old) bundled copy when
+            // the runtime file does not exist yet, so pre-seeding the file makes the
+            // library use ours and skip the outdated one completely.
+            installBundledYtDlp(app)
             YoutubeDL.getInstance().init(app)
             runCatching { FFmpeg.getInstance().init(app) }
                 .onFailure { Log.w(TAG, "FFmpeg initialization failed", it) }
@@ -63,15 +81,102 @@ object YoutubeDLManager {
     }
 
     /**
+     * Copies the yt-dlp that is bundled in this APK (res/raw/ytdlp) into the runtime
+     * folder that youtubedl-android uses, so it is used instead of the very old
+     * yt-dlp 2025.11.12 that the library itself ships with.
+     *
+     * Why this matters:
+     *  - The library's bundled yt-dlp (2025.11.12) is more than 90 days old, so
+     *    yt-dlp prints "Your yt-dlp version (2025.11.12) is older than 90 days!" and
+     *    YouTube's extractor no longer works with it — YouTube downloads simply fail
+     *    until the user presses the update button.
+     *  - The library only copies its own bundled file when the runtime file is
+     *    missing (YoutubeDL.init_ytdlp(): `if (!ytdlpBinary.exists())`), so writing
+     *    the file first is enough to take over.
+     *
+     * An already installed runtime is only kept when it is at least as new as the one this
+     * app bundles. That way:
+     *  - a yt-dlp installed by the in-app update button always wins, and
+     *  - the OUTDATED runtime that older builds of this app left behind is replaced, so
+     *    people who never pressed the update button stop seeing the "old version" error.
+     */
+    private fun installBundledYtDlp(app: Context): Boolean {
+        return try {
+            val runtimeDir = File(File(app.noBackupFilesDir, RUNTIME_BASE_DIR), RUNTIME_YTDLP_DIR)
+            val runtimeFile = File(runtimeDir, RUNTIME_YTDLP_FILE)
+
+            if (runtimeFile.exists() && runtimeFile.length() > MIN_RUNTIME_SIZE) {
+                val installed = readVersionFromZipApp(runtimeFile)
+                if (installed != null && isAtLeastAsNew(installed, BUNDLED_VERSION)) {
+                    Log.i(TAG, "yt-dlp runtime already present ($installed, ${runtimeFile.length()} bytes)")
+                    return true
+                }
+                // The installed runtime is older than the one this app ships (this happens
+                // after an app update, when the previous build left the library's own
+                // 2025.11.12 behind). Replace it.
+                Log.i(TAG, "Replacing outdated yt-dlp runtime (${installed ?: "unknown"})")
+                runCatching { runtimeFile.delete() }
+            }
+
+            runtimeDir.mkdirs()
+            val bundled = app.resources.openRawResource(R.raw.ytdlp)
+            bundled.use { input ->
+                runtimeFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            val size = runtimeFile.length()
+            if (size < MIN_RUNTIME_SIZE) {
+                // Should never happen; if the copy failed the library will fall back to
+                // its own bundled copy, which still works for the non-YouTube sites.
+                Log.w(TAG, "Bundled yt-dlp looks incomplete ($size bytes)")
+                return false
+            }
+            Log.i(TAG, "Installed bundled yt-dlp into runtime folder ($size bytes)")
+            true
+        } catch (e: Throwable) {
+            Log.w(TAG, "Could not install the bundled yt-dlp; the library copy will be used", e)
+            false
+        }
+    }
+
+    /**
+     * Reads the yt-dlp release date straight out of an installed zipapp by looking at its
+     * `yt_dlp/version.py` entry. No process is started and no network is used.
+     * Returns e.g. "2025.11.12", or null when it cannot be read.
+     */
+    private fun readVersionFromZipApp(file: File): String? {
+        return try {
+            java.util.zip.ZipFile(file).use { zip ->
+                val entry = zip.getEntry("yt_dlp/version.py") ?: return null
+                val text = zip.getInputStream(entry).bufferedReader().use { it.readText() }
+                VERSION_RE.find(text)?.groupValues?.get(1)
+            }
+        } catch (e: Throwable) {
+            Log.w(TAG, "Could not read the version of the installed yt-dlp", e)
+            null
+        }
+    }
+
+    /** Compares two "YYYY.MM.DD" release dates. */
+    private fun isAtLeastAsNew(candidate: String, minimum: String): Boolean {
+        fun parts(v: String) = v.split('.').mapNotNull { it.toIntOrNull() }
+        val c = parts(candidate)
+        val m = parts(minimum)
+        if (c.size < 3 || m.size < 3) return true // unknown -> keep what is there
+        for (i in 0..2) {
+            if (c[i] != m[i]) return c[i] > m[i]
+        }
+        return true
+    }
+
+    /**
      * The yt-dlp release date of the runtime that is actually installed on this phone,
      * e.g. "2026.12.02" — or an empty string when it cannot be determined.
      *
      * Why this matters: the set of YouTube player clients changes between yt-dlp
-     * releases, and some of them only exist in newer versions. The bundled runtime
-     * is yt-dlp 2025.11.12 (no "visionos" client), while the in-app updater can
-     * install a much newer one (which does have "visionos" and drops it from the
-     * default list). The download service uses this to pick a fast client list
-     * that is valid for whatever runtime is installed.
+     * releases, and some of them only exist in newer versions. The download service
+     * uses this to pick a fast client list that is valid for whatever runtime is
+     * installed (the app now bundles a 2026 release, and the in-app update button can
+     * install an even newer one).
      */
     fun runtimeVersion(context: Context): String {
         cachedRuntimeVersion.takeIf { it.isNotBlank() }?.let { return it }
@@ -93,7 +198,7 @@ object YoutubeDLManager {
             return fromStored
         }
 
-        // 2) The runtime that ships inside the APK is a known value for this build, so
+        // 2) The runtime that ships inside this APK is a known value for this build, so
         //    nothing has to be launched to find out. (Asking yt-dlp itself would start a
         //    second Python process on every app start for no benefit.)
         cachedRuntimeVersion = BUNDLED_VERSION

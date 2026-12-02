@@ -1,0 +1,605 @@
+package com.asghar.downloader
+
+import android.annotation.SuppressLint
+import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.util.Rational
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.ProgressBar
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.annotation.OptIn
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import com.asghar.downloader.utils.DownloadStore
+import com.asghar.downloader.views.AudioVisualizerView
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Full featured in-app player (Media3 / ExoPlayer) with its own controls:
+ *  - screen lock, rotate, playback speed
+ *  - floating window (picture-in-picture) - only while a video is really playing
+ *  - swipe up/down on the left side = brightness, right side = volume, swipe sideways = seek,
+ *    double tap left/right = -10 s / +10 s
+ *  - next / previous buttons that move through the videos of the opened folder
+ *  - animated visualizer for audio files (no black screen)
+ */
+@OptIn(UnstableApi::class)
+class VideoPlayerActivity : AppCompatActivity() {
+
+    private companion object {
+        const val G_NONE = 0
+        const val G_BRIGHT = 1
+        const val G_VOLUME = 2
+        const val G_SEEK = 3
+        val AUDIO_EXT = setOf("mp3", "m4a", "aac", "wav", "ogg", "opus", "flac", "wma")
+    }
+
+    private var player: ExoPlayer? = null
+    private val handler = Handler(Looper.getMainLooper())
+
+    private lateinit var playerView: PlayerView
+    private lateinit var controls: View
+    private lateinit var gestureLayer: View
+    private lateinit var audioPanel: View
+    private lateinit var audioVisual: AudioVisualizerView
+    private lateinit var audioTitle: TextView
+    private lateinit var tvTitle: TextView
+    private lateinit var tvPosition: TextView
+    private lateinit var tvDuration: TextView
+    private lateinit var seekBar: SeekBar
+    private lateinit var btnPlay: ImageButton
+    private lateinit var btnPrev: ImageButton
+    private lateinit var btnNext: ImageButton
+    private lateinit var btnLock: ImageButton
+    private lateinit var btnUnlock: ImageButton
+    private lateinit var btnSpeed: TextView
+    private lateinit var indicator: View
+    private lateinit var indIcon: ImageView
+    private lateinit var indText: TextView
+    private lateinit var spinner: ProgressBar
+    private lateinit var audioManager: AudioManager
+
+    private var uris: List<String> = emptyList()
+    private var titles: List<String> = emptyList()
+    private var ids: List<String> = emptyList()
+
+    private var locked = false
+    private var inPip = false
+    private var audioMode = false
+    private var userSeeking = false
+    private var speedIndex = 1
+    private val speeds = floatArrayOf(0.5f, 1f, 1.25f, 1.5f, 2f)
+    private var saveTick = 0
+
+    // gesture state
+    private var gMode = G_NONE
+    private var startBrightness = 0.5f
+    private var startVolume = 0
+    private var seekStartPos = 0L
+    private var seekTarget = 0L
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            updateProgressUi()
+            if (++saveTick % 2 == 0) savePlayback()
+            handler.postDelayed(this, 500L)
+        }
+    }
+    private val hideControlsRunnable = Runnable { hideControls() }
+    private val hideIndicatorRunnable = Runnable { indicator.visibility = View.GONE }
+    private val hideUnlockRunnable = Runnable { if (locked) btnUnlock.visibility = View.GONE }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setContentView(R.layout.activity_video_player)
+        enterImmersive()
+
+        playerView = findViewById(R.id.playerView)
+        controls = findViewById(R.id.controls)
+        gestureLayer = findViewById(R.id.gestureLayer)
+        audioPanel = findViewById(R.id.audioPanel)
+        audioVisual = findViewById(R.id.audioVisual)
+        audioTitle = findViewById(R.id.audioTitle)
+        tvTitle = findViewById(R.id.tvTitle)
+        tvPosition = findViewById(R.id.tvPosition)
+        tvDuration = findViewById(R.id.tvDuration)
+        seekBar = findViewById(R.id.seekBar)
+        btnPlay = findViewById(R.id.btnPlay)
+        btnPrev = findViewById(R.id.btnPrev)
+        btnNext = findViewById(R.id.btnNext)
+        btnLock = findViewById(R.id.btnLock)
+        btnUnlock = findViewById(R.id.btnUnlock)
+        btnSpeed = findViewById(R.id.btnSpeed)
+        indicator = findViewById(R.id.indicator)
+        indIcon = findViewById(R.id.indIcon)
+        indText = findViewById(R.id.indText)
+        spinner = findViewById(R.id.bufferingSpinner)
+        audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+
+        // ---- what to play: a whole folder (URIS + INDEX) or one file (URI) ----
+        var startIndex = 0
+        val listUris = intent.getStringArrayListExtra("URIS")
+        if (!listUris.isNullOrEmpty()) {
+            uris = listUris
+            titles = intent.getStringArrayListExtra("TITLES") ?: arrayListOf()
+            ids = intent.getStringArrayListExtra("TASK_IDS") ?: arrayListOf()
+            startIndex = intent.getIntExtra("INDEX", 0).coerceIn(0, uris.size - 1)
+        } else {
+            val raw = intent.getStringExtra("URI") ?: run { finish(); return }
+            uris = listOf(raw)
+            titles = listOf(intent.getStringExtra("TITLE").orEmpty())
+            ids = listOf(intent.getStringExtra("TASK_ID").orEmpty())
+        }
+
+        val items = uris.mapIndexed { i, raw ->
+            val uri = if (raw.contains("://")) Uri.parse(raw) else Uri.fromFile(File(raw))
+            MediaItem.Builder().setUri(uri).setMediaId(ids.getOrNull(i).orEmpty().ifBlank { "item-$i" }).build()
+        }
+
+        val exo = ExoPlayer.Builder(this)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(), true
+            )
+            .build()
+        player = exo
+        playerView.player = exo
+        exo.addListener(playerListener)
+
+        var startPos = 0L
+        DownloadStore.get(this, ids.getOrNull(startIndex).orEmpty())?.let { t ->
+            if (t.playbackPositionMs > 0 && t.playbackPositionMs < t.durationMs - 1500) startPos = t.playbackPositionMs
+        }
+        exo.setMediaItems(items, startIndex, startPos)
+        exo.prepare()
+        exo.playWhenReady = true
+
+        setupControls()
+        setupGestures()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (locked) {
+                    Toast.makeText(this@VideoPlayerActivity, "Screen is locked. Tap the lock icon to unlock.", Toast.LENGTH_SHORT).show()
+                    showUnlockTemporarily()
+                } else finishAndSave()
+            }
+        })
+
+        refreshForCurrentItem()
+        updatePlayIcon()
+        handler.removeCallbacks(ticker)
+        handler.post(ticker)
+    }
+
+    // ------------------------------------------------------------------ player events
+    private val playerListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            updatePlayIcon()
+            audioVisual.setPlaying(isPlaying)
+            if (isPlaying) scheduleHide() else handler.removeCallbacks(hideControlsRunnable)
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = updatePlayIcon()
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            refreshForCurrentItem()
+            showControls()
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            if (tracks.groups.isEmpty()) return
+            val hasVideo = tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
+            val hasAudio = tracks.isTypeSelected(C.TRACK_TYPE_AUDIO)
+            if (hasVideo) setAudioMode(false) else if (hasAudio) setAudioMode(true)
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            spinner.visibility = if (playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
+            updatePlayIcon()
+            if (playbackState == Player.STATE_ENDED) {
+                val id = player?.currentMediaItem?.mediaId.orEmpty()
+                DownloadStore.get(this@VideoPlayerActivity, id)?.let { task ->
+                    val dur = player?.duration?.takeIf { it > 0 } ?: task.durationMs
+                    DownloadStore.upsert(
+                        this@VideoPlayerActivity,
+                        task.copy(watchedPercent = 100, playbackPositionMs = dur, durationMs = dur)
+                    )
+                }
+                showControls()
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            spinner.visibility = View.GONE
+            Toast.makeText(this@VideoPlayerActivity, "This file cannot be played.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun refreshForCurrentItem() {
+        val p = player ?: return
+        val index = p.currentMediaItemIndex.coerceIn(0, (uris.size - 1).coerceAtLeast(0))
+        val title = titles.getOrNull(index).orEmpty().ifBlank {
+            File(uris.getOrNull(index).orEmpty()).nameWithoutExtension
+        }
+        tvTitle.text = title
+        audioTitle.text = title
+        btnPrev.alpha = if (uris.size > 1) 1f else 0.35f
+        btnNext.alpha = if (p.hasNextMediaItem()) 1f else 0.35f
+
+        // First guess for audio files; confirmed later from the real tracks.
+        val id = ids.getOrNull(index).orEmpty()
+        val ext = uris.getOrNull(index).orEmpty().substringBefore('?').substringAfterLast('.', "").lowercase()
+        val quality = DownloadStore.get(this, id)?.quality.orEmpty()
+        setAudioMode(quality == "mp3" || ext in AUDIO_EXT)
+    }
+
+    private fun setAudioMode(on: Boolean) {
+        audioMode = on
+        audioPanel.visibility = if (on) View.VISIBLE else View.GONE
+        audioVisual.setPlaying(player?.isPlaying == true)
+        if (on) showControls()
+    }
+
+    // ------------------------------------------------------------------ controls
+    private fun setupControls() {
+        findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finishAndSave() }
+        btnPlay.setOnClickListener { togglePlay(); scheduleHide() }
+        btnNext.setOnClickListener {
+            val p = player ?: return@setOnClickListener
+            if (p.hasNextMediaItem()) { p.seekToNextMediaItem(); p.play() }
+            else Toast.makeText(this, "This is the last video", Toast.LENGTH_SHORT).show()
+        }
+        btnPrev.setOnClickListener {
+            val p = player ?: return@setOnClickListener
+            when {
+                p.currentPosition > 3000L -> p.seekTo(0L)
+                p.hasPreviousMediaItem() -> { p.seekToPreviousMediaItem(); p.play() }
+                else -> p.seekTo(0L)
+            }
+        }
+        btnLock.setOnClickListener { setLocked(true) }
+        btnUnlock.setOnClickListener { setLocked(false) }
+        findViewById<ImageButton>(R.id.btnRotate).setOnClickListener {
+            val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+        findViewById<ImageButton>(R.id.btnPip).setOnClickListener {
+            if (canEnterPip()) enterPip()
+            else Toast.makeText(this, "Floating window works while a video is playing.", Toast.LENGTH_SHORT).show()
+        }
+        btnSpeed.setOnClickListener {
+            speedIndex = (speedIndex + 1) % speeds.size
+            player?.setPlaybackSpeed(speeds[speedIndex])
+            val s = speeds[speedIndex]
+            btnSpeed.text = if (s == s.toInt().toFloat()) "${s.toInt()}x" else "${s}x"
+            scheduleHide()
+        }
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val dur = player?.duration ?: return
+                if (dur > 0) tvPosition.text = fmt(dur * progress / 1000L)
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) {
+                userSeeking = true
+                handler.removeCallbacks(hideControlsRunnable)
+            }
+
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                val p = player
+                val dur = p?.duration ?: 0L
+                if (p != null && dur > 0) p.seekTo(dur * (sb?.progress ?: 0) / 1000L)
+                userSeeking = false
+                scheduleHide()
+            }
+        })
+    }
+
+    private fun togglePlay() {
+        val p = player ?: return
+        if (p.playWhenReady && p.playbackState != Player.STATE_ENDED) p.pause()
+        else {
+            if (p.playbackState == Player.STATE_ENDED) p.seekTo(0L)
+            p.play()
+        }
+    }
+
+    private fun updatePlayIcon() {
+        val p = player ?: return
+        val playing = p.playWhenReady && p.playbackState != Player.STATE_ENDED
+        btnPlay.setImageResource(if (playing) R.drawable.ic_player_pause else R.drawable.ic_player_play)
+    }
+
+    private fun updateProgressUi() {
+        val p = player ?: return
+        if (userSeeking) return
+        val dur = p.duration
+        val pos = p.currentPosition
+        if (dur > 0) {
+            seekBar.progress = (pos * 1000L / dur).toInt().coerceIn(0, 1000)
+            tvDuration.text = fmt(dur)
+        }
+        tvPosition.text = fmt(pos)
+        seekBar.secondaryProgress = if (dur > 0) (p.bufferedPosition * 1000L / dur).toInt().coerceIn(0, 1000) else 0
+    }
+
+    private fun fmt(ms: Long): String {
+        val total = (ms / 1000L).coerceAtLeast(0L)
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val s = total % 60
+        return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
+    }
+
+    private fun showControls() {
+        if (locked || inPip) return
+        controls.visibility = View.VISIBLE
+        scheduleHide()
+    }
+
+    private fun hideControls() {
+        if (audioMode) return            // nothing else to look at, keep controls on screen
+        controls.visibility = View.GONE
+    }
+
+    private fun scheduleHide() {
+        handler.removeCallbacks(hideControlsRunnable)
+        if (player?.isPlaying == true && !audioMode && !locked) handler.postDelayed(hideControlsRunnable, 3500L)
+    }
+
+    // ------------------------------------------------------------------ screen lock
+    private fun setLocked(value: Boolean) {
+        locked = value
+        handler.removeCallbacks(hideControlsRunnable)
+        if (value) {
+            controls.visibility = View.GONE
+            indicator.visibility = View.GONE
+            Toast.makeText(this, "Screen locked", Toast.LENGTH_SHORT).show()
+            showUnlockTemporarily()
+        } else {
+            btnUnlock.visibility = View.GONE
+            controls.visibility = View.VISIBLE
+            scheduleHide()
+        }
+    }
+
+    private fun showUnlockTemporarily() {
+        btnUnlock.visibility = View.VISIBLE
+        handler.removeCallbacks(hideUnlockRunnable)
+        handler.postDelayed(hideUnlockRunnable, 3000L)
+    }
+
+    // ------------------------------------------------------------------ gestures
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupGestures() {
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (locked) showUnlockTemporarily()
+                else if (controls.visibility == View.VISIBLE && !audioMode) hideControls()
+                else showControls()
+                return true
+            }
+
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (locked || inPip) return true
+                val w = gestureLayer.width.toFloat()
+                when {
+                    e.x < w / 3f -> seekBy(-10_000L)
+                    e.x > w * 2f / 3f -> seekBy(10_000L)
+                    else -> togglePlay()
+                }
+                return true
+            }
+
+            override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+                if (locked || inPip || e1 == null) return false
+                val dx = e2.x - e1.x
+                val dy = e2.y - e1.y
+                if (gMode == G_NONE) {
+                    if (abs(dy) > abs(dx) && abs(dy) > slop) {
+                        gMode = if (e1.x < gestureLayer.width / 2f) G_BRIGHT else G_VOLUME
+                        startBrightness = currentBrightness()
+                        startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    } else if (abs(dx) > abs(dy) && abs(dx) > slop * 2 && (player?.duration ?: 0L) > 0L) {
+                        gMode = G_SEEK
+                        seekStartPos = player?.currentPosition ?: 0L
+                    } else return true
+                }
+                val height = gestureLayer.height.toFloat().coerceAtLeast(1f)
+                val fraction = (e1.y - e2.y) / (height * 0.75f)
+                when (gMode) {
+                    G_BRIGHT -> {
+                        val b = (startBrightness + fraction).coerceIn(0.02f, 1f)
+                        val lp = window.attributes
+                        lp.screenBrightness = b
+                        window.attributes = lp
+                        showIndicator(R.drawable.ic_player_brightness, "${(b * 100).roundToInt()}%")
+                    }
+                    G_VOLUME -> {
+                        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                        val v = (startVolume + fraction * max).roundToInt().coerceIn(0, max)
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0)
+                        showIndicator(R.drawable.ic_player_volume, "${v * 100 / max}%")
+                    }
+                    G_SEEK -> {
+                        val dur = player?.duration ?: 0L
+                        val w = gestureLayer.width.toFloat().coerceAtLeast(1f)
+                        seekTarget = (seekStartPos + dx / w * 90_000f).toLong().coerceIn(0L, dur.coerceAtLeast(0L))
+                        showIndicator(R.drawable.ic_player_seek, "${fmt(seekTarget)} / ${fmt(dur)}")
+                    }
+                }
+                return true
+            }
+        })
+        gestureLayer.setOnTouchListener { _, ev ->
+            detector.onTouchEvent(ev)
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) endGesture()
+            true
+        }
+    }
+
+    private fun endGesture() {
+        if (gMode == G_SEEK) player?.seekTo(seekTarget)
+        if (gMode != G_NONE) {
+            handler.removeCallbacks(hideIndicatorRunnable)
+            handler.postDelayed(hideIndicatorRunnable, 700L)
+        }
+        gMode = G_NONE
+    }
+
+    private fun seekBy(deltaMs: Long) {
+        val p = player ?: return
+        val dur = p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        p.seekTo((p.currentPosition + deltaMs).coerceIn(0L, dur))
+        showIndicator(R.drawable.ic_player_seek, if (deltaMs > 0) "+10s" else "-10s")
+        handler.removeCallbacks(hideIndicatorRunnable)
+        handler.postDelayed(hideIndicatorRunnable, 700L)
+    }
+
+    private fun showIndicator(iconRes: Int, text: String) {
+        indIcon.setImageResource(iconRes)
+        indText.text = text
+        indicator.visibility = View.VISIBLE
+        handler.removeCallbacks(hideIndicatorRunnable)
+    }
+
+    private fun currentBrightness(): Float {
+        val set = window.attributes.screenBrightness
+        if (set >= 0f) return set
+        return runCatching {
+            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
+        }.getOrDefault(0.5f)
+    }
+
+    // ------------------------------------------------------------------ floating window (PiP)
+    private fun canEnterPip(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
+            !audioMode && player?.isPlaying == true
+
+    private fun enterPip() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val size = player?.videoSize
+        var num = size?.width ?: 16
+        var den = size?.height ?: 9
+        if (num <= 0 || den <= 0) { num = 16; den = 9 }
+        val ratio = num.toFloat() / den
+        if (ratio > 2.39f || ratio < 0.4184f) { num = 16; den = 9 }
+        runCatching {
+            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(num, den)).build())
+        }
+    }
+
+    // Pressing Home while a video is playing opens the floating window; paused video does not.
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (canEnterPip()) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(inPipMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(inPipMode, newConfig)
+        inPip = inPipMode
+        if (inPipMode) {
+            controls.visibility = View.GONE
+            btnUnlock.visibility = View.GONE
+            indicator.visibility = View.GONE
+        } else if (!locked) {
+            controls.visibility = View.VISIBLE
+            scheduleHide()
+        }
+    }
+
+    // ------------------------------------------------------------------ lifecycle
+    private fun enterImmersive() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        val c = WindowInsetsControllerCompat(window, window.decorView)
+        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        c.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enterImmersive()
+    }
+
+    private fun finishAndSave() {
+        savePlayback()
+        finish()
+    }
+
+    override fun onPause() {
+        savePlayback()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        // Also reached when the floating window is closed: stop playback then.
+        player?.pause()
+        savePlayback()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        player?.removeListener(playerListener)
+        player?.release()
+        player = null
+        super.onDestroy()
+    }
+
+    private fun savePlayback() {
+        val p = player ?: return
+        val id = p.currentMediaItem?.mediaId ?: return
+        if (id.startsWith("item-")) return
+        val pos = p.currentPosition
+        val dur = p.duration
+        if (dur <= 0) return
+        val percent = ((pos * 100L) / dur).toInt().coerceIn(0, 100)
+        DownloadStore.get(this, id)?.let { task ->
+            DownloadStore.upsert(this, task.copy(watchedPercent = percent, playbackPositionMs = pos, durationMs = dur))
+        }
+    }
+}

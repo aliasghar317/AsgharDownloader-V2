@@ -66,6 +66,38 @@ jobs:
     - name: Check the yt-dlp update button
       run: python3 tools/ytdlp_update_check.py
 
+    # The FFmpeg of the youtubedl-android library is 34 MB big and contains
+    # every video encoder there is, but the app never encodes a video: it only
+    # merges the two streams of a download (a remux, nothing is decoded),
+    # writes the audio as MP3 and fixes up HLS/DASH. The minimal FFmpeg below
+    # does exactly that in 4.28 MB, and it is aligned to 16 KiB memory pages,
+    # which the one of the library is not.
+    #
+    # The download is checked with the SHA-256 of the release and the file is
+    # checked to be the arm64 program it is supposed to be, so nothing broken
+    # can end up inside the APK.
+    - name: Fetch the minimal FFmpeg
+      run: |
+        python3 tools/fetch_minimal_ffmpeg.py app/src/main/jniLibs/arm64-v8a
+        ls -l app/src/main/jniLibs/arm64-v8a/libffmpeg.so
+
+    # The library's own FFmpeg (34 MB) is not used any more, so it must not be
+    # pulled in. The library's init() is tolerant here: it only warns when the
+    # archive is missing, and the app runs the minimal binary instead.
+    - name: Check that the big FFmpeg is really gone
+      run: python3 tools/minimal_ffmpeg_check.py
+
+    # The APK must not carry the big FFmpeg of the library any more.
+    - name: Check the size of the FFmpeg in the APK
+      run: |
+        set -o pipefail
+        ./gradlew :app:dependencies --configuration releaseRuntimeClasspath 2>&1 | tee deps-log.txt
+        if grep -q "youtubedl-android:ffmpeg" deps-log.txt; then
+          echo "::error::the big FFmpeg of the library is still in the APK"
+          exit 1
+        fi
+        echo "the big FFmpeg is not in the APK"
+
     - name: Build with Gradle
       run: |
         set -o pipefail

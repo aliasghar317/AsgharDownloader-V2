@@ -2,26 +2,21 @@
  * Removes the dead weight out of the native libraries that come with the
  * youtubedl-android runtime, so the APK is smaller without losing anything.
  *
- * The runtime ships two native packages as ZIP archives that are unpacked on
+ * The runtime ships the Python 3.12 tree as a ZIP archive that is unpacked on
  * the first run:
  *
  *   libpython.zip.so  -> the Python 3.12 tree
- *   libffmpeg.zip.so  -> the FFmpeg 7 shared libraries
  *
- * Both archives also carry files that nothing ever reads:
+ * That archive also carries a file that nothing ever reads:
  *
  *   usr/lib/quickjs/libquickjs.a  (5.9 MB)
  *       The QuickJS engine is loaded from "libqjs.so", which sits next to the
- *       archives as its own file. The static archive is the leftover of the
+ *       archive as its own file. The static archive is the leftover of the
  *       build that produced that shared library. Nothing in the Python tree,
  *       in the .so files or in the configuration refers to it, and the app
  *       passes "--js-runtimes quickjs:<libqjs.so>" to yt-dlp.
  *
- *   usr/lib/libOpenCL.a  (0.34 MB)
- *       A static archive of the OpenCL loader. FFmpeg links the shared
- *       libraries, not a static archive, so this file is never opened.
- *
- * Together that is about 6.3 MB of the APK, and not one feature is touched.
+ * That is about 5.9 MB of the APK, and not one feature is touched.
  *
  * The task runs after the APK has been built and rewrites the ZIP archives
  * inside it. The archives stay valid ZIP files, so the runtime unpacks them
@@ -33,13 +28,15 @@ import java.util.zip.ZipOutputStream
 // The files that are removed from the archives, by their name inside the ZIP.
 def DEAD_ENTRIES = [
         'usr/lib/quickjs/libquickjs.a',
-        'usr/lib/libOpenCL.a',
 ]
 
 // The archives that are rewritten.
+//
+// Only the Python runtime is listed here. The FFmpeg of the library is not
+// shipped any more: the app carries a small FFmpeg (4.28 MB) under the name
+// "libffmpeg.so", which is a program and not an archive.
 def TARGET_ARCHIVES = [
         'lib/libpython.zip.so',
-        'lib/libffmpeg.zip.so',
 ]
 
 /**

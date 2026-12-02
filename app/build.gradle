@@ -76,5 +76,17 @@ dependencies {
 
     // The library owns its Android-compatible Python + yt-dlp runtime and updater.
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
-    implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
+    // The FFmpeg artifact of the library is NOT used. It is 34 MB big and
+    // carries every video encoder there is (x264, x265, AV1 through aom,
+    // rav1e and SvtAv1), but the app never encodes a video: it only merges
+    // the video and the audio stream into one file (a remux - the streams are
+    // copied, nothing is decoded), writes the audio as MP3 and fixes up
+    // HLS/DASH. The small FFmpeg in app/src/main/jniLibs/arm64-v8a does
+    // exactly that in 4.28 MB, and it is aligned to 16 KiB memory pages, which
+    // the one of the library is not.
+    //
+    // The library passes "--ffmpeg-location <nativeLibraryDir>/libffmpeg.so"
+    // to yt-dlp, so the small binary has to sit under exactly that name. It is
+    // fetched during the build by tools/fetch_minimal_ffmpeg.py, which checks
+    // the SHA-256 of the release and the ELF header.
 }

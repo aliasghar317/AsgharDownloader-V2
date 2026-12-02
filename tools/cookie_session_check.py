@@ -154,16 +154,8 @@ def main():
         "usr/lib/quickjs/libquickjs.a" in strip,
     )
     check(
-        "the unused OpenCL archive is removed",
-        "usr/lib/libOpenCL.a" in strip,
-    )
-    check(
         "the Python runtime archive is rewritten",
         "lib/libpython.zip.so" in strip,
-    )
-    check(
-        "the FFmpeg runtime archive is rewritten",
-        "lib/libffmpeg.zip.so" in strip,
     )
     check(
         "the task runs after the build",

@@ -62,6 +62,48 @@ object YoutubeDLManager {
     var ready: Boolean = false
         private set
 
+    /**
+     * True when the FFmpeg that is in the app really runs on this phone.
+     *
+     * The app carries a small FFmpeg instead of the 34 MB one of the library.
+     * It is checked once at the start with a real command, so a download never
+     * waits for minutes and then fails with "ffmpeg not found". When it does
+     * not run, the person is told right away that the MP3 conversion and the
+     * merging are not available.
+     */
+    @Volatile
+    var ffmpegReady: Boolean = false
+        private set
+
+    /**
+     * Runs the FFmpeg of the app once and looks at the answer.
+     *
+     * The check is a real run of the program ("-version"), because a file that
+     * is there can still refuse to start on a phone with an unusual kernel.
+     * It is quick and it never touches the network.
+     */
+    private fun checkFfmpeg(app: Context): Boolean {
+        return try {
+            val binary = File(File(app.applicationInfo.nativeLibraryDir, "lib"), "libffmpeg.so")
+            if (!binary.exists() || binary.length() < 1_000_000L) {
+                Log.w(TAG, "No FFmpeg in the native library folder")
+                return false
+            }
+            val process = ProcessBuilder(binary.absolutePath, "-version")
+                .redirectErrorStream(true)
+                .start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)
+            val ok = output.contains("ffmpeg version") || output.contains("ffmpeg version ")
+            if (ok) Log.i(TAG, "FFmpeg is ready: ${output.lineSequence().firstOrNull()}")
+            else Log.w(TAG, "The FFmpeg did not answer: ${output.take(120)}")
+            ok
+        } catch (e: Throwable) {
+            Log.w(TAG, "The FFmpeg could not be started", e)
+            false
+        }
+    }
+
     enum class UpdateResult { UPDATED, ALREADY_LATEST, NO_INTERNET, FAILED }
 
     @Synchronized
@@ -75,8 +117,14 @@ object YoutubeDLManager {
             // library use ours and skip the outdated one completely.
             installBundledYtDlp(app)
             YoutubeDL.getInstance().init(app)
+            // The library's own FFmpeg archive is not shipped any more - the app
+            // carries a small FFmpeg (4.28 MB instead of 34 MB) that sits in the
+            // native library folder under the name the library looks for. The
+            // library's init() only unpacks its own archive, so it has nothing
+            // to do now and only writes a warning. That is expected and safe.
             runCatching { FFmpeg.getInstance().init(app) }
-                .onFailure { Log.w(TAG, "FFmpeg initialization failed", it) }
+                .onFailure { Log.w(TAG, "The library has no FFmpeg archive - the small one is used", it) }
+            ffmpegReady = checkFfmpeg(app)
             ready = true
             Log.i(TAG, "youtubedl-android initialized; yt-dlp=${installedVersion(app)}")
             true

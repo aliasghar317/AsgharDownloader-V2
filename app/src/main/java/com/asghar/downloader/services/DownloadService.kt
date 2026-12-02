@@ -717,6 +717,14 @@ class DownloadService : Service() {
         } else null
         when (quality) {
             "mp3" -> {
+                // The MP3 conversion needs FFmpeg. The app carries a small
+                // FFmpeg (it replaces the 34 MB one of the library) and it is
+                // checked once when the app starts. When it is not there, the
+                // download stops right now with a clear reason instead of
+                // running for minutes and then failing with "ffmpeg not found".
+                if (!YoutubeDLManager.ffmpegReady) {
+                    throw IllegalStateException("asghar_ffmpeg_missing")
+                }
                 // Audio-only download.
                 // Root cause of the old "postprocessing audio codec" error: the format string was plain
                 // "ba/b". "ba" can resolve to a VIDEO-ONLY stream on some sites (Facebook serves the
@@ -954,6 +962,9 @@ class DownloadService : Service() {
         val setName = CookieStore.activeCustomNamePublic(this)
         val vpnHint = if (isVpnActive()) " A VPN is connected - turn it off and retry." else ""
         return when {
+            l.contains("asghar_ffmpeg_missing") ->
+                "The audio converter (FFmpeg) is not ready on this phone, so an MP3 cannot be made. " +
+                    "Download the video instead, or update the app from the Downloads screen."
             l.contains("asghar_dead_builtin") ->
                 "The built-in cookies are no longer accepted by YouTube - that sign-in session has ended." +
                     "$vpnHint Add your own cookies in YouTube Sign-in (fresh export), then retry."

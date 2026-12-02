@@ -677,11 +677,22 @@ class DownloadService : Service() {
             // "web_safari" is deliberately NOT used: on newer runtimes it inherits the web PO-token
             // policy, and without a token its formats are dropped (leaving only a low-quality
             // fallback).
-            // "player_skip=webpage,configs" skips the heavy watch-page and per-client ytcfg
-            // downloads; the full cookie route below still fetches them and solves the challenge.
+            //
+            // "player_skip" is chosen depending on whether cookies are being sent:
+            //  - WITHOUT cookies the watch page is useless (it only carries the visitor data
+            //    of an anonymous session), so it is skipped together with the per-client
+            //    ytcfg downloads. That is what keeps the start in seconds.
+            //  - WITH cookies the watch page IS fetched, because it is where yt-dlp finds
+            //    LOGGED_IN, the visitor data and the session index of the signed-in
+            //    session. Without them the request goes out unsigned and YouTube refuses
+            //    the download - which is exactly what happens behind a VPN. The page is a
+            //    single light HTML request, so the start is still fast.
+            // The per-client ytcfg downloads are skipped in both cases: those are the big
+            // requests, and the defaults are enough for the token-free clients.
+            val playerSkip = if (CookieStore.hasCookies(this)) "configs" else "webpage,configs"
             request.addOption(
                 "--extractor-args",
-                "youtube:player_client=${fastPlayerClients()};player_skip=webpage,configs"
+                "youtube:player_client=${fastPlayerClients()};player_skip=$playerSkip"
             )
         }
         if (platform == "YouTube") {

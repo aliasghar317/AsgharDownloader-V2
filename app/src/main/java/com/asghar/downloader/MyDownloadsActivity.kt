@@ -80,7 +80,7 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     private fun onUpdateYtDlpClicked() {
         binding.btnUpdateYtDlp.isEnabled = false
-        Toast.makeText(this, "Checking for the latest YouTube engine…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Latest YouTube engine dhoondha ja raha hai…", Toast.LENGTH_SHORT).show()
         updateExecutor.execute {
             val result = YoutubeDLManager.updateToLatest(this)
             val version = YoutubeDLManager.installedVersion(this)
@@ -90,11 +90,14 @@ class MyDownloadsActivity : AppCompatActivity() {
             runOnUiThread {
                 binding.btnUpdateYtDlp.isEnabled = true
                 val msg = when (result) {
-                    YoutubeDLManager.UpdateResult.UPDATED -> "yt-dlp updated successfully. Latest version: $display"
-                    YoutubeDLManager.UpdateResult.ALREADY_LATEST -> "Your yt-dlp is already up to date ($display)."
-                    YoutubeDLManager.UpdateResult.NO_INTERNET -> "No internet connection. Connect and try again."
+                    YoutubeDLManager.UpdateResult.UPDATED ->
+                        "yt-dlp update ho gaya. Jo chal raha hai woh hai: $display"
+                    YoutubeDLManager.UpdateResult.ALREADY_LATEST ->
+                        "Aap ka yt-dlp pehle se hi latest hai ($display)."
+                    YoutubeDLManager.UpdateResult.NO_INTERNET ->
+                        "Internet nahi chal raha. Connect karke dobara dabayein."
                     YoutubeDLManager.UpdateResult.FAILED ->
-                        "The update did not go through. Check the connection and try again - it needs about 3 MB."
+                        "Update nahi hua. Ye lagbhag 3 MB ka file hai - connection check karke dobara dabayein."
                 }
                 binding.tvYtDlpVersion.text = "Installed yt-dlp version: $display"
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()

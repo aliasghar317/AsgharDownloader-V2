@@ -117,6 +117,9 @@ class VideoPlayerActivity : AppCompatActivity() {
     private lateinit var btnNext: ImageButton
     private lateinit var btnLock: ImageButton
     private lateinit var btnUnlock: ImageButton
+    // The unlock button that lives outside the hidden "controls" frame, so it
+    // stays on the screen while the screen is locked.
+    private lateinit var btnUnlockOverlay: ImageButton
     private lateinit var btnSpeed: TextView
     private lateinit var btnResize: ImageButton
     private lateinit var indicator: View
@@ -159,12 +162,6 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
     private val hideControlsRunnable = Runnable { hideControls() }
     private val hideIndicatorRunnable = Runnable { indicator.visibility = View.GONE }
-    private val hideUnlockRunnable = Runnable {
-        // After a few seconds the unlock button hides again; the lock button
-        // stays hidden because the screen is still locked.
-        if (locked) btnUnlock.visibility = View.GONE
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The display mode survives a rotation of the screen.
@@ -189,6 +186,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         btnNext = findViewById(R.id.btnNext)
         btnLock = findViewById(R.id.btnLock)
         btnUnlock = findViewById(R.id.btnUnlock)
+        btnUnlockOverlay = findViewById(R.id.btnUnlockOverlay)
         btnSpeed = findViewById(R.id.btnSpeed)
         btnResize = findViewById(R.id.btnResize)
         indicator = findViewById(R.id.indicator)
@@ -537,6 +535,39 @@ class VideoPlayerActivity : AppCompatActivity() {
         newView.post { applyResizeMode() }
     }
 
+    /**
+     * Moves to the next display mode.
+     *
+     * The six modes go in a fixed order and the list starts again at the
+     * beginning, so a long press on the resize button walks through all of
+     * them: Fit -> Fill - crop -> Zoom 100% -> Stretch -> 16:9 -> 4:3 -> Fit.
+     * The name of the mode that is now active is shown for a moment, so it is
+     * clear what happened.
+     */
+    private fun cycleResizeMode() {
+        resizeMode = when (resizeMode) {
+            RESIZE_FIT -> RESIZE_FILL
+            RESIZE_FILL -> RESIZE_ZOOM
+            RESIZE_ZOOM -> RESIZE_STRETCH
+            RESIZE_STRETCH -> RESIZE_16_9
+            RESIZE_16_9 -> RESIZE_4_3
+            else -> RESIZE_FIT
+        }
+        applyResizeMode()
+        Toast.makeText(this, resizeModeName(resizeMode), Toast.LENGTH_SHORT).show()
+        scheduleHide()
+    }
+
+    /** The name of a display mode, for the message after a long press. */
+    private fun resizeModeName(mode: Int): String = when (mode) {
+        RESIZE_FILL -> "Fill - crop"
+        RESIZE_ZOOM -> "Zoom 100%"
+        RESIZE_STRETCH -> "Stretch"
+        RESIZE_16_9 -> "16:9"
+        RESIZE_4_3 -> "4:3"
+        else -> "Fit (default)"
+    }
+
     private fun showResizeMenu(anchor: View) {
         val popup = android.widget.PopupMenu(this, anchor)
         popup.menuInflater.inflate(R.menu.player_resize, popup.menu)
@@ -585,6 +616,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         btnLock.setOnClickListener { setLocked(true) }
         btnUnlock.setOnClickListener { setLocked(false) }
+        btnUnlockOverlay.setOnClickListener { setLocked(false) }
         findViewById<ImageButton>(R.id.btnRotate).setOnClickListener {
             val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -604,6 +636,13 @@ class VideoPlayerActivity : AppCompatActivity() {
         btnResize.setOnClickListener {
             showResizeMenu(it)
             scheduleHide()
+        }
+        // A long press moves straight to the next mode. That way the size can
+        // be changed with one tap on the button, without the list of the six
+        // modes being opened every time.
+        btnResize.setOnLongClickListener {
+            cycleResizeMode()
+            true
         }
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -686,13 +725,17 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (value) {
             controls.visibility = View.GONE
             indicator.visibility = View.GONE
-            Toast.makeText(this, "Screen locked", Toast.LENGTH_SHORT).show()
+            // The unlock button outside the hidden controls frame appears, so
+            // there is always something to tap to unlock the phone.
+            btnUnlockOverlay.visibility = View.VISIBLE
+            Toast.makeText(this, "Screen locked. Tap the padlock to unlock.", Toast.LENGTH_SHORT).show()
             showUnlockTemporarily()
         } else {
             // The unlock button disappears and the lock button takes its place
             // again - both live in the same slot of the bottom bar, so the
             // player never shows a button in one place and its counterpart in
             // another.
+            btnUnlockOverlay.visibility = View.GONE
             btnUnlock.visibility = View.GONE
             btnLock.visibility = View.VISIBLE
             controls.visibility = View.VISIBLE
@@ -701,14 +744,23 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     /**
-     * Shows the unlock button in the place of the lock button for a moment, so
-     * the person can undo the lock without hunting for it.
+     * Makes sure that the way to unlock the screen is there.
+     *
+     * There are two unlock buttons. The one in the bottom bar takes the
+     * place of the lock button, and the one outside the controls frame is
+     * the one that can really be seen while the screen is locked, because
+     * the whole controls frame is hidden then.
+     *
+     * The button used to disappear again after three seconds, which meant
+     * that the lock could not be undone: the button was gone and the lock
+     * icon was gone as well, so there was nothing left to tap.
      */
     private fun showUnlockTemporarily() {
         btnLock.visibility = View.GONE
         btnUnlock.visibility = View.VISIBLE
-        handler.removeCallbacks(hideUnlockRunnable)
-        handler.postDelayed(hideUnlockRunnable, 3000L)
+        // The frame with the buttons is hidden while the screen is locked,
+        // so the unlock button outside of it is the one that shows.
+        if (locked) btnUnlockOverlay.visibility = View.VISIBLE
     }
 
     // ------------------------------------------------------------------ gestures
@@ -852,6 +904,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (inPipMode) {
             controls.visibility = View.GONE
             btnUnlock.visibility = View.GONE
+            btnUnlockOverlay.visibility = View.GONE
             indicator.visibility = View.GONE
         } else if (!locked) {
             controls.visibility = View.VISIBLE

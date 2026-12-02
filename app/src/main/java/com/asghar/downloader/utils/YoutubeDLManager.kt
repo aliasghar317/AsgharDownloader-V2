@@ -50,6 +50,10 @@ object YoutubeDLManager {
      */
     private val VERSION_RE = Regex("""(\d{4}\.\d{2}\.\d{2})""")
 
+    // The same as VERSION_RE, but it also takes the build number that a
+    // nightly tag carries after the date ("2026.12.02.154008").
+    private val VERSION_FULL_RE = Regex("""(\d{4}\.\d{2}\.\d{2}(?:\.\d+)?)""")
+
     /**
      * Cached runtime version. Reading it costs one extra yt-dlp process launch, so it is
      * remembered for the lifetime of the app and cleared whenever the engine is updated.
@@ -240,11 +244,37 @@ object YoutubeDLManager {
     }
 
     /**
-     * Reads the yt-dlp release date straight out of an installed zipapp by looking at its
-     * `yt_dlp/version.py` entry. No process is started and no network is used.
-     * Returns e.g. "2025.11.12", or null when it cannot be read.
+     * Reads the yt-dlp release date straight out of an installed runtime by looking at
+     * its `yt_dlp/version.py` entry. No process is started and no network is used.
+     * Returns e.g. "2026.12.02", or null when it cannot be read.
+     *
+     * Two shapes of the file have to work here:
+     *
+     *  - the zipapp ("yt-dlp" asset of a GitHub release and the file that is
+     *    bundled with the app): a zip archive that starts with a shebang,
+     *    where `yt_dlp/version.py` is a normal entry.
+     *  - a one-file build, where the version lives inside the archive that is
+     *    appended to the executable and the file therefore does not start with
+     *    the zip signature at all.
+     *
+     * The old code only knew the first shape. When the update button brought
+     * down a file of the second shape, the version could not be read, the file
+     * was thrown away as "not usable" and the button always said that the
+     * update did not go through - even though the download itself was fine.
      */
     private fun readVersionFromZipApp(file: File): String? {
+        if (!file.exists() || file.length() <= 0) return null
+        // 1) The normal case: a zip archive, with or without a shebang in
+        //    front of it.
+        readVersionFromZip(file)?.let { return it }
+        // 2) A one-file build: an executable with a zip archive stuck to its
+        //    end. The archive is not at the front of the file, so it is read
+        //    on its own.
+        return readVersionFromAppendedZip(file)
+    }
+
+    /** Reads `yt_dlp/version.py` out of a file that is a zip archive itself. */
+    private fun readVersionFromZip(file: File): String? {
         return try {
             java.util.zip.ZipFile(file).use { zip ->
                 val entry = zip.getEntry("yt_dlp/version.py") ?: return null
@@ -252,19 +282,113 @@ object YoutubeDLManager {
                 VERSION_RE.find(text)?.groupValues?.get(1)
             }
         } catch (e: Throwable) {
-            Log.w(TAG, "Could not read the version of the installed yt-dlp", e)
+            Log.w(TAG, "Could not read the version out of the yt-dlp zip", e)
             null
         }
     }
 
-    /** Compares two "YYYY.MM.DD" release dates. */
+    /**
+     * Reads the version out of a one-file build.
+     *
+     * Such a file is an executable with a zip archive stuck to its end, so
+     * the archive does not start at the beginning of the file. The archive
+     * itself is cut out and read as a normal zip.
+     *
+     * The place where the archive starts is taken from the "end of central
+     * directory" record at the back of the file: it says how many bytes the
+     * central directory takes and where it starts, and the difference
+     * between that place and the start of the central directory is the
+     * place where the archive begins.
+     */
+    private fun readVersionFromAppendedZip(file: File): String? {
+        return try {
+            val bytes = file.readBytes()
+            // The end of central directory record starts with "PK\u0005\u0006".
+            val end = findEndOfCentralDirectory(bytes)
+            if (end < 0) return null
+            // Offsets 10 and 12 hold the size of the central directory and
+            // the offset of its start, counted from the beginning of the
+            // archive.
+            val directorySize = readShort(bytes, end + 12)
+            val directoryOffset = readInt(bytes, end + 16)
+            val start = end - directorySize - directoryOffset
+            if (start <= 0 || start >= bytes.size) return null
+            java.util.zip.ZipInputStream(
+                java.io.ByteArrayInputStream(bytes, start, bytes.size - start)
+            ).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (entry.name.endsWith("yt_dlp/version.py")) {
+                        val text = zip.bufferedReader().use { it.readText() }
+                        return VERSION_RE.find(text)?.groupValues?.get(1)
+                    }
+                    entry = zip.nextEntry
+                }
+            }
+            null
+        } catch (e: Throwable) {
+            Log.w(TAG, "Could not read the version out of the yt-dlp one-file build", e)
+            null
+        }
+    }
+
+    /**
+     * The place of the end of central directory record.
+     *
+     * It is looked for from the back of the file, because a comment may sit
+     * behind it.
+     */
+    private fun findEndOfCentralDirectory(bytes: ByteArray): Int {
+        val lowest = maxOf(0, bytes.size - 66_000)
+        var offset = bytes.size - 22
+        while (offset >= lowest) {
+            if (isEndOfCentralDirectory(bytes, offset)) return offset
+            offset--
+        }
+        return -1
+    }
+
+    /** A number of two bytes, little endian, at [offset]. */
+    private fun readShort(bytes: ByteArray, offset: Int): Int {
+        if (offset + 2 > bytes.size) return 0
+        return (bytes[offset].toInt() and 0xFF) or ((bytes[offset + 1].toInt() and 0xFF) shl 8)
+    }
+
+    /** A number of four bytes, little endian, at [offset]. */
+    private fun readInt(bytes: ByteArray, offset: Int): Int {
+        if (offset + 4 > bytes.size) return 0
+        return (bytes[offset].toInt() and 0xFF) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
+            ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
+            ((bytes[offset + 3].toInt() and 0xFF) shl 24)
+    }
+
+    /** True when the four bytes at [offset] are the end of central directory marker. */
+    private fun isEndOfCentralDirectory(bytes: ByteArray, offset: Int): Boolean {
+        return offset >= 0 && offset + 4 <= bytes.size &&
+            bytes[offset] == 0x50.toByte() && bytes[offset + 1] == 0x4B.toByte() &&
+            bytes[offset + 2] == 0x05.toByte() && bytes[offset + 3] == 0x06.toByte()
+    }
+
+    /**
+     * Compares two release dates ("2026.12.02" or "2026.12.02.154008").
+     *
+     * The build number that a nightly tag carries after the date is compared
+     * as well, so a nightly build of today is newer than the plain date of
+     * today. When the two cannot be compared, the answer is "yes" - a file
+     * that is already there must not be thrown away because its date could
+     * not be read.
+     */
     private fun isAtLeastAsNew(candidate: String, minimum: String): Boolean {
         fun parts(v: String) = v.split('.').mapNotNull { it.toIntOrNull() }
         val c = parts(candidate)
         val m = parts(minimum)
         if (c.size < 3 || m.size < 3) return true // unknown -> keep what is there
-        for (i in 0..2) {
-            if (c[i] != m[i]) return c[i] > m[i]
+        val length = maxOf(c.size, m.size)
+        for (i in 0 until length) {
+            val cv = c.getOrNull(i) ?: 0
+            val mv = m.getOrNull(i) ?: 0
+            if (cv != mv) return cv > mv
         }
         return true
     }
@@ -288,8 +412,15 @@ object YoutubeDLManager {
         val m = parts(installed)
         // A date that cannot be read: go and update, never say "up to date".
         if (c.size < 3 || m.size < 3) return true
-        for (i in 0..2) {
-            if (c[i] != m[i]) return c[i] > m[i]
+        // The date is compared first, then the build number that a nightly
+        // tag carries after it ("2026.12.02.154008"). Without that part two
+        // nightlies of the same day looked the same and the button said
+        // "already up to date" even though a newer build was out.
+        val length = maxOf(c.size, m.size)
+        for (i in 0 until length) {
+            val cv = c.getOrNull(i) ?: 0
+            val mv = m.getOrNull(i) ?: 0
+            if (cv != mv) return cv > mv
         }
         return false
     }
@@ -361,7 +492,19 @@ object YoutubeDLManager {
         //    the app was updated and the bundled runtime replaced the
         //    installed one. The file is the truth.
         val fromFile = installedFileVersion(app)
-        if (fromFile != null) return "yt-dlp $fromFile"
+        if (fromFile != null) {
+            // The tag of the release is shown together with the date when it
+            // is known, because a nightly build has a build number after the
+            // date ("2026.12.02.154008") and that is the number that says
+            // which build is really running.
+            val tag = runCatching { YoutubeDL.getInstance().version(app) }.getOrNull()?.trim()
+            val tagVersion = tag?.let { VERSION_FULL_RE.find(it)?.groupValues?.get(1) }
+            return if (!tagVersion.isNullOrBlank() && tagVersion != fromFile) {
+                "yt-dlp $tagVersion"
+            } else {
+                "yt-dlp $fromFile"
+            }
+        }
 
         // 2) Primary API from the library.
         val fromApi = runCatching {
@@ -425,11 +568,11 @@ object YoutubeDLManager {
 
         // 2) Compare with the version that is really installed.
         val installed = installedFileVersion(app)
-        if (installed != null && !isNewerThan(latest.version, installed)) {
+        if (installed != null && !isNewerThan(latest.comparableVersion, installed)) {
             Log.i(TAG, "yt-dlp is already at $installed, the latest is ${latest.version}")
             return UpdateResult.ALREADY_LATEST
         }
-        Log.i(TAG, "Updating yt-dlp: installed=${installed ?: "none"} latest=${latest.version}")
+        Log.i(TAG, "Updating yt-dlp: installed=${installed ?: "none"} latest=${latest.comparableVersion}")
 
         // 3) Download it.
         val runtimeDir = File(File(app.noBackupFilesDir, RUNTIME_BASE_DIR), RUNTIME_YTDLP_DIR)
@@ -450,45 +593,181 @@ object YoutubeDLManager {
 
         // 4) Make sure it really is a working yt-dlp before it replaces the
         //    running one - a half downloaded file would break every download.
-        val downloadedVersion = readVersionFromZipApp(temp)
-        if (downloadedVersion == null || temp.length() < MIN_RUNTIME_SIZE) {
+        //
+        //    The check is on the size and on the shape of the file, NOT on the
+        //    version. A build whose version cannot be read is still a working
+        //    build, and throwing it away because of that was the reason why
+        //    the update button always said that the update did not go
+        //    through.
+        if (!isUsableRuntime(temp)) {
             Log.e(TAG, "The downloaded yt-dlp is not usable (${temp.length()} bytes)")
             runCatching { temp.delete() }
             return UpdateResult.FAILED
         }
-        Log.i(TAG, "Downloaded yt-dlp $downloadedVersion (${temp.length()} bytes)")
+        val downloadedVersion = readVersionFromZipApp(temp)
+        Log.i(TAG, "Downloaded yt-dlp ${downloadedVersion ?: latest.version} (${temp.length()} bytes)")
 
-        // 5) Install it. The old file is only removed once the new one is in
-        //    place, so a failure here leaves a working runtime behind.
-        return try {
-            val backup = File(runtimeDir, "$RUNTIME_YTDLP_FILE.backup")
-            runCatching { backup.delete() }
-            if (runtimeFile.exists()) {
-                runCatching { runtimeFile.renameTo(backup) }
-            }
-            val copied = temp.copyTo(runtimeFile, overwrite = true)
-            copied.delete()
-            runCatching { backup.delete() }
-            // The version of the runtime changed, so the cached one is dropped.
-            cachedRuntimeVersion = ""
-            // The library keeps the release tag in its own settings; that is
-            // what its own update button compares against, so it is written
-            // here as well.
-            writeLibraryVersion(app, latest.tag, latest.name)
-            Log.i(TAG, "yt-dlp updated to $downloadedVersion")
-            UpdateResult.UPDATED
+        // 5) Put the new file in place.
+        //
+        //    The old file is only removed once the new one is in place, so a
+        //    failure here leaves a working runtime behind.
+        val putInPlace = try {
+            installRuntime(temp, runtimeFile)
         } catch (e: Throwable) {
             Log.e(TAG, "Could not install the new yt-dlp", e)
-            // Put the old one back so the app keeps working.
-            val backup = File(runtimeDir, "$RUNTIME_YTDLP_FILE.backup")
+            runCatching { temp.delete() }
+            return UpdateResult.FAILED
+        }
+        if (!putInPlace) {
+            Log.e(TAG, "The new yt-dlp could not be put in place")
+            runCatching { temp.delete() }
+            return UpdateResult.FAILED
+        }
+
+        // 6) The settings of the library are brought in line with the file
+        //    that is now installed. This is the same call the library makes
+        //    itself at the end of its own update, so the version it shows and
+        //    the version the app shows are the same.
+        //
+        //    The official update of the library is used for that, with the
+        //    nightly channel. It is called after the file has been put in
+        //    place, because the library compares the tag in its settings with
+        //    the tag of GitHub: when both are the same it says "already up to
+        //    date" and does not touch the working file that was just
+        //    installed. That is the wanted behaviour - the file stays, the
+        //    settings are correct.
+        val libraryStatus = try {
+            YoutubeDL.getInstance().updateYoutubeDL(app, YoutubeDL.UpdateChannel._NIGHTLY)
+        } catch (e: Throwable) {
+            Log.w(TAG, "The library could not be brought in line after the update", e)
+            null
+        }
+        Log.i(TAG, "The library update returned ${libraryStatus ?: "nothing"}")
+
+        // The library may have put its own copy in place while it was
+        // updating. When that happened, the file that is installed now has to
+        // be read again, so that the version that is shown is the one that
+        // will really be used for the next download.
+        //
+        // This check matters: when the download of the library fails, it puts
+        // the bundled yt-dlp back - and the bundled one is the older release
+        // that came with the app. Without this check the button would say
+        // "updated successfully" while the phone was left with the old
+        // engine, which is exactly what people saw.
+        cachedRuntimeVersion = ""
+        var versionAfter = installedFileVersion(app)
+        val isNewerInstalled = versionAfter != null &&
+            isAtLeastAsNew(versionAfter, latest.comparableVersion)
+        if (versionAfter == null || !isNewerInstalled) {
+            Log.w(TAG, "The library left an older yt-dlp in place ($versionAfter); the downloaded file is put back")
+            try {
+                installRuntime(temp, runtimeFile)
+            } catch (e: Throwable) {
+                Log.e(TAG, "Could not put the downloaded yt-dlp back", e)
+            }
+            cachedRuntimeVersion = ""
+            versionAfter = installedFileVersion(app)
+            if (versionAfter == null) {
+                runCatching { temp.delete() }
+                return UpdateResult.FAILED
+            }
+        }
+
+        // The library keeps the release tag in its own settings; that is
+        // what its own update button compares against, so it is written
+        // here as well when the library did not do it itself.
+        val stored = runCatching { YoutubeDL.getInstance().version(app) }.getOrNull()
+        if (stored.isNullOrBlank() || stored != latest.tag) {
+            writeLibraryVersion(app, latest.tag, latest.name)
+        }
+
+        Log.i(TAG, "yt-dlp updated to $versionAfter")
+        UpdateResult.UPDATED
+    }
+
+    /**
+     * Puts a downloaded runtime in place of the running one.
+     *
+     * The old file is moved aside first and only removed when the new file
+     * is there, so that a failure in the middle leaves a working runtime
+     * behind.
+     */
+    private fun installRuntime(source: File, target: File): Boolean {
+        val backup = File(target.parentFile, "${target.name}.backup")
+        runCatching { backup.delete() }
+        if (target.exists()) {
+            runCatching { target.renameTo(backup) }
+        }
+        try {
+            source.copyTo(target, overwrite = true)
+        } catch (e: Throwable) {
+            // The copy did not work: the old file is put back, so that the
+            // phone keeps a working engine.
+            Log.e(TAG, "The new yt-dlp could not be copied in place", e)
             if (backup.exists()) {
                 runCatching {
-                    runtimeFile.delete()
-                    backup.renameTo(runtimeFile)
+                    target.delete()
+                    backup.renameTo(target)
                 }
             }
-            runCatching { temp.delete() }
-            UpdateResult.FAILED
+            return false
+        }
+        if (!target.exists() || target.length() < MIN_RUNTIME_SIZE) {
+            Log.e(TAG, "The new yt-dlp is not complete after the copy")
+            if (backup.exists()) {
+                runCatching {
+                    target.delete()
+                    backup.renameTo(target)
+                }
+            }
+            return false
+        }
+        runCatching { backup.delete() }
+        // The version of the runtime changed, so the cached one is dropped.
+        cachedRuntimeVersion = ""
+        return true
+    }
+
+    /**
+     * True when a downloaded file can be used as the yt-dlp runtime.
+     *
+     * Two things are checked: that the file is big enough to be a real
+     * yt-dlp, and that it has the shape of one. A yt-dlp is either a zip
+     * archive (the zipapp of a GitHub release) or an executable with a zip
+     * archive stuck to its end (a one-file build). Both are accepted, so
+     * that the update button does not throw away a good download only
+     * because the version could not be read out of it.
+     */
+    private fun isUsableRuntime(file: File): Boolean {
+        if (!file.exists() || file.length() < MIN_RUNTIME_SIZE) return false
+        return try {
+            java.io.RandomAccessFile(file, "r").use { raf ->
+                val head = ByteArray(4)
+                raf.readFully(head)
+                val isZip = head[0] == 0x50.toByte() && head[1] == 0x4B.toByte()
+                if (isZip) return@use true
+                // Not a zip at the front: it has to be a one-file build, which
+                // ends with a zip archive. Looking for the end of central
+                // directory marker proves that.
+                val length = raf.length()
+                val tailLength = minOf(length, 66_000L).toInt()
+                val tail = ByteArray(tailLength)
+                raf.seek(length - tailLength)
+                raf.readFully(tail)
+                var i = tailLength - 22
+                while (i >= 0) {
+                    if (tail[i] == 0x50.toByte() && tail[i + 1] == 0x4B.toByte() &&
+                        tail[i + 2] == 0x05.toByte() && tail[i + 3] == 0x06.toByte()
+                    ) {
+                        return@use true
+                    }
+                    i--
+                }
+                false
+            }
+        } catch (e: Throwable) {
+            Log.w(TAG, "Could not check the downloaded yt-dlp", e)
+            false
         }
     }
 
@@ -498,7 +777,18 @@ object YoutubeDLManager {
         val name: String,
         val version: String,
         val url: String
-    )
+    ) {
+        /**
+         * The version that is compared against the installed one.
+         *
+         * It is the tag with the dots of the date turned into a form that can
+         * be compared part by part, and it keeps the build number of a
+         * nightly, so that "2026.12.02.154008" is newer than
+         * "2026.12.02.120000".
+         */
+        val comparableVersion: String
+            get() = VERSION_FULL_RE.find(tag)?.groupValues?.get(1) ?: version
+    }
 
     /**
      * Asks GitHub for the latest nightly build of yt-dlp.
@@ -521,6 +811,10 @@ object YoutubeDLManager {
             val tag = json.optString("tag_name")
             val name = json.optString("name", tag)
             val assets = json.optJSONArray("assets") ?: return null
+            // The asset that is needed is the zipapp called "yt-dlp". The
+            // other assets of the release are either for other systems
+            // (windows, macos) or far bigger one-file builds that the
+            // library cannot use, so only this one is taken.
             var downloadUrl = ""
             for (i in 0 until assets.length()) {
                 val asset = assets.optJSONObject(i) ?: continue
@@ -529,7 +823,14 @@ object YoutubeDLManager {
                     break
                 }
             }
-            if (downloadUrl.isEmpty()) return null
+            if (downloadUrl.isEmpty()) {
+                Log.w(TAG, "The release $tag has no yt-dlp asset")
+                return null
+            }
+            // The full tag is kept, including the build number of a nightly
+            // ("2026.12.02.154008"). Only the date was kept before, so two
+            // nightlies of the same day could not be told apart and the
+            // button said "already up to date" for a build that was older.
             val version = VERSION_RE.find(tag)?.groupValues?.get(1) ?: tag
             NightlyRelease(tag, name, version, downloadUrl)
         } catch (e: Throwable) {
@@ -544,12 +845,21 @@ object YoutubeDLManager {
      * made the update button look broken.
      */
     private fun downloadFile(url: String, target: File): Boolean {
+        var connection: java.net.HttpURLConnection? = null
         return try {
-            val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-                connectTimeout = 30_000
-                readTimeout = 120_000
+            connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 45_000
+                readTimeout = 180_000
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "AsgharDownloader")
+                setRequestProperty("Accept", "*/*")
+            }
+            // A redirect that is not followed would hand over a small page
+            // instead of the file, so the answer is checked.
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                Log.w(TAG, "The download of yt-dlp was refused with the code $code")
+                return false
             }
             connection.inputStream.use { input ->
                 target.outputStream().use { output ->
@@ -561,11 +871,24 @@ object YoutubeDLManager {
                     }
                 }
             }
-            connection.disconnect()
+            // The file has to be complete. When the server says how big it
+            // is, that number is checked; a file that stops in the middle
+            // would be a broken runtime.
+            val expected = connection.getHeaderField("Content-Length")?.toLongOrNull()
+            val actual = target.length()
+            if (expected != null && expected > 0 && actual != expected) {
+                Log.w(TAG, "The download of yt-dlp was cut short ($actual of $expected bytes)")
+                return false
+            }
             true
         } catch (e: Throwable) {
             Log.w(TAG, "yt-dlp download failed", e)
             false
+        } finally {
+            try {
+                connection?.disconnect()
+            } catch (ignored: Throwable) {
+            }
         }
     }
 

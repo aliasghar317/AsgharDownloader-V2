@@ -45,7 +45,11 @@ def main():
     src = open(MANAGER, encoding="utf-8").read()
 
     print("1) the update does not use the short timeouts of the library")
-    check("the library updater is not called", "updateYoutubeDL(" not in src)
+    # The official update of the library is used, but only AFTER the file has
+    # been downloaded with the big timeouts, so that the settings of the
+    # library and the file on the phone stay in step.
+    check("the official library update is used", "updateYoutubeDL(" in src)
+    check("the nightly channel is used", "UpdateChannel._NIGHTLY" in src)
     check("the GitHub API is asked directly", "NIGHTLY_API_URL" in src)
     check("the nightly build is used", "yt-dlp-nightly-builds" in src)
     # The connect and read timeouts have to be bigger than the ones of the
@@ -72,15 +76,52 @@ def main():
     check("the cached version is dropped after an update", 'cachedRuntimeVersion = ""' in src)
 
     print("4) the new file is checked before it replaces the old one")
-    check("the download is checked", "readVersionFromZipApp(temp)" in src)
+    # The check must not depend on the version being readable: a build whose
+    # version cannot be read is still a working build. Reading the version and
+    # throwing the file away because of that was the reason why the button
+    # always said that the update did not go through.
+    check("the download is checked", "isUsableRuntime(temp)" in src)
     check("the size is checked", "MIN_RUNTIME_SIZE" in src)
+    check("the shape of the file is checked", "isUsableRuntime" in src)
+    check("a version that cannot be read does not fail the update",
+          "downloadedVersion == null" not in src)
     check("the old file is kept as a backup", ".backup" in src)
-    check("the old file is put back when it fails", "renameTo(runtimeFile)" in src)
+    # The old file is moved aside before the new one is put in place, and it
+    # is moved back when the new one cannot be installed.
+    check("the old file is moved aside", "renameTo(backup)" in src)
+    check("the old file is put back when it fails", "backup.renameTo(target)" in src)
+    # The version of a one-file build has to be readable as well.
+    check("a one-file build is understood", "readVersionFromAppendedZip" in src)
+    check("the end of the archive is looked for", "isEndOfCentralDirectory" in src)
+    # The length of the download has to be checked, so that a file that stops
+    # in the middle is not installed.
+    check("the length of the download is checked", "Content-Length" in src)
+
+    print("4b) the update is not lost when the library puts an old file back")
+    # When the download of the library fails, it puts the bundled - and
+    # older - yt-dlp back. The file that was downloaded and checked has to be
+    # put back in that case, otherwise the button says "updated" while the
+    # phone keeps the old engine.
+    check("the installed file is read again", "installedFileVersion(app)" in src)
+    check("an older file is detected", "isAtLeastAsNew" in src)
+    check("the downloaded file is put back", "installRuntime(temp, runtimeFile)" in src)
+    check("the runtime is put in place by a helper", "private fun installRuntime" in src)
 
     print("5) the settings of the library stay in step with the file")
     check("the library settings are written", "writeLibraryVersion" in src)
+    check("the tag of the library is read", "YoutubeDL.getInstance().version(app)" in src)
     check("the name of the settings file is used", "youtubedl-android" in src)
     check("the version key of the library is used", '"dlpVersion"' in src)
+
+    print("5b) the version of a nightly is compared with its build number")
+    # Two nightlies of the same day have to be told apart, otherwise the
+    # button says "already up to date" for a build that is older.
+    check("the full tag is kept", "VERSION_FULL_RE" in src)
+    check("the comparable version is used", "comparableVersion" in src)
+    strict_new = src[src.find("private fun isNewerThan"):]
+    strict_new = strict_new[:strict_new.find("\n    }")]
+    check("the build number is compared too",
+          "maxOf(c.size, m.size)" in strict_new, strict_new[-200:])
 
     print("6) the bundled runtime is still installed on a fresh install")
     check("the bundled runtime is installed", "installBundledYtDlp" in src)

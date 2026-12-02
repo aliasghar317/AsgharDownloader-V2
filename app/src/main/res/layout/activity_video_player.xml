@@ -323,4 +323,26 @@
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>
+
+    <!--
+        The unlock button.
+        It lives OUTSIDE the "controls" frame on purpose. That frame is hidden
+        when the screen is locked, so a button inside it would disappear with
+        it and there would be nothing left to tap to unlock the phone. This
+        one sits in the top right corner and stays visible for as long as the
+        screen is locked.
+    -->
+    <ImageButton
+        android:id="@+id/btnUnlockOverlay"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="42dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/player_side_btn"
+        android:contentDescription="Unlock the screen"
+        android:padding="12dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_player_unlock"
+        android:visibility="gone" />
 </FrameLayout>

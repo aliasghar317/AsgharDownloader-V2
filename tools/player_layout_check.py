@@ -87,7 +87,34 @@ def main():
     check("the lock button is in the bottom bar", layout.find("btnLock") > layout.find("bottomBar"))
     check("unlocking brings the lock button back", "btnLock.visibility = View.VISIBLE" in activity)
     check("locking hides the lock button", "btnLock.visibility = View.GONE" in activity)
-    check("the unlock button is only shown while locked", "if (locked) btnUnlock.visibility = View.GONE" in activity)
+    # The button inside the bottom bar is only shown while the screen is
+    # locked; it is hidden again when the screen is unlocked.
+    check("the unlock button is only shown while locked",
+          "btnUnlock.visibility = View.GONE" in activity and
+          "btnUnlock.visibility = View.VISIBLE" in activity)
+
+    print("3b) the unlock button stays reachable while the screen is locked")
+    # The old bug: the whole "controls" frame is hidden when the screen is
+    # locked, and the unlock button was inside that frame. So the button
+    # disappeared with the frame and there was nothing left to tap. There
+    # must be an unlock button OUTSIDE the hidden frame.
+    controls_start = layout.find('@+id/controls')
+    controls_end = layout.find("</FrameLayout>", controls_start) if controls_start >= 0 else -1
+    overlay = layout.find("@+id/btnUnlockOverlay")
+    check("there is an unlock button outside the controls frame",
+          overlay > 0 and (controls_end < 0 or overlay > controls_end),
+          (controls_start, controls_end, overlay))
+    check("the unlock button is found in the code", "findViewById(R.id.btnUnlockOverlay)" in activity)
+    check("the unlock button is shown when the screen is locked",
+          "btnUnlockOverlay.visibility = View.VISIBLE" in activity)
+    check("the unlock button is hidden when the screen is unlocked",
+          "btnUnlockOverlay.visibility = View.GONE" in activity)
+    check("the unlock button unlocks the screen",
+          "btnUnlockOverlay.setOnClickListener { setLocked(false) }" in activity)
+    # The three second timer that hid the unlock button must be gone.
+    check("there is no timer that hides the unlock button", "hideUnlockRunnable" not in activity)
+    check("the unlock button is not hidden after three seconds",
+          "showUnlockTemporarily" not in activity or "hideUnlockRunnable" not in activity)
 
     print("4) the top title bar is untouched")
     title = re.search(r'android:id="@\+id/tvTitle".*?/>', layout, re.S)
@@ -177,6 +204,26 @@ def main():
     check("the texture surface is used", "view_player_surface_texture" in activity)
     check("the matrix is put on the surface", "setTransform" in activity)
     check("the mode survives the rotation", "KEY_RESIZE_MODE" in activity)
+
+    print("7b) a long press on the resize button walks through the modes")
+    # The complaint was that the size had to be picked out of a menu every
+    # time. A long press on the button moves straight to the next mode.
+    check("the resize button has a long press", "btnResize.setOnLongClickListener" in activity)
+    check("the long press changes the mode", "cycleResizeMode()" in activity)
+    check("the cycling exists", "private fun cycleResizeMode" in activity)
+    # The order of the modes has to walk through all six of them.
+    cycle = activity[activity.find("private fun cycleResizeMode"):]
+    cycle = cycle[:cycle.find("\n    }")]
+    order = re.findall(r"RESIZE_\w+ -> RESIZE_\w+", cycle)
+    check("the cycle has five steps", len(order) == 5, order)
+    check("the cycle starts at Fit", "RESIZE_FIT -> RESIZE_FILL" in cycle, cycle[:200])
+    check("the cycle ends at 4:3", "RESIZE_16_9 -> RESIZE_4_3" in cycle, cycle[:300])
+    check("the cycle goes back to Fit", "else -> RESIZE_FIT" in cycle, cycle[:300])
+    # Every mode of the menu has to be part of the cycle.
+    for mode in ("RESIZE_FIT", "RESIZE_FILL", "RESIZE_ZOOM", "RESIZE_STRETCH", "RESIZE_16_9", "RESIZE_4_3"):
+        check(f"{mode} is in the cycle", mode in cycle)
+    check("the mode that is now active is shown", "resizeModeName" in activity)
+    check("the mode is applied after the cycle", "applyResizeMode()" in cycle)
 
     print()
     if FAILURES:

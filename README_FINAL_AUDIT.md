@@ -747,6 +747,97 @@ It reads the real source and checks the timeouts, the retries, the strict
 comparison, the check of the downloaded file, the backup and the settings. It
 runs in CI before the Gradle build.
 
+## 10b. Round 7: the lock button, the size button and the update that "did not go through"
+
+### 1. The unlock button disappeared and the screen stayed locked
+
+**What was reported:** the video was locked and the unlock button was gone
+after a few seconds, so there was nothing left to tap.
+
+**Two different reasons, both fixed:**
+
+* There was a timer that hid the unlock button again after three seconds.
+  That timer is gone; the button stays as long as the screen is locked.
+* The unlock button sat inside the frame `@+id/controls`, and that whole frame
+  is hidden when the screen is locked. A button inside a hidden frame cannot
+  be seen, no matter what the code says. The unlock button now has a second
+  copy that lives **outside** that frame, in the top right corner
+  (`@+id/btnUnlockOverlay`). It appears when the screen is locked and
+  disappears when it is unlocked. The button in the bottom bar keeps its
+  place, so the two are never in two different places.
+
+### 2. The size had to be picked out of a list every time
+
+The menu with the six modes (`Fit`, `Fill - crop`, `Zoom 100%`, `Stretch`,
+`16:9`, `4:3`) is still there and still shows which mode is active. On top of
+that a **long press** on the size button now moves straight to the next mode:
+
+```
+Fit -> Fill - crop -> Zoom 100% -> Stretch -> 16:9 -> 4:3 -> Fit
+```
+
+The name of the mode that is now active is shown for a moment, so it is clear
+what happened. The position of the video and the state of the player are not
+touched by this.
+
+### 3. The update button said "the update did not go through"
+
+**The real reason was found.** The download was never the problem - the
+**check after the download** was:
+
+```kotlin
+val downloadedVersion = readVersionFromZipApp(temp)
+if (downloadedVersion == null || temp.length() < MIN_RUNTIME_SIZE) {
+    return UpdateResult.FAILED      // "the update did not go through"
+}
+```
+
+`readVersionFromZipApp` looks for `yt_dlp/version.py` inside a **zip
+archive**. That works for the zipapp of a GitHub release, but not for a
+one-file build, where the archive sits at the end of an executable. For such a
+file the version could not be read, `null` came back and a **perfectly good
+download was thrown away**. The button then showed its failure message while
+the version on the phone stayed at the bundled release.
+
+**What was changed:**
+
+* The check no longer depends on the version. A file is accepted when it is
+  big enough and has the shape of a yt-dlp (a zip archive, or an executable
+  with a zip archive at its end). The size is also compared with the
+  `Content-Length` of the server, so a file that stops in the middle is
+  refused.
+* The version can now be read out of a one-file build as well, so the
+  version that is shown is the real one.
+* Two nightlies of the same day are told apart now: the build number of the
+  tag (`2026.12.02.154008`) is compared as well. Before, the button said "you
+  are already up to date" for a build that was older.
+* The file is put in place by `installRuntime`, which moves the old file
+  aside, checks the new one and puts the old one back when anything goes
+  wrong.
+* The official update of the library is called after that, with the nightly
+  channel, so that the settings of the library and the file on the phone name
+  the same version. The library puts the **bundled** (older) yt-dlp back when
+  its own download fails, so the version of the installed file is read again
+  afterwards and the downloaded file is put back if the library undid the
+  update. Without that check the button would say "updated successfully"
+  while the phone kept the old engine - which is exactly what was seen.
+* The download itself got more room: 45 s connect, 180 s read, three tries,
+  and the response code and the length are checked.
+
+### 4. The built-in cookies stay the first choice
+
+The file that was sent in (`cookies.txt`) is **byte for byte the same** as the
+bundled set (`app/src/main/assets/cookies/default_youtube_cookies.txt`, MD5
+`4fd707c64e1fd1d72500ea0bd3851d9e`). Both hold 22 rows, 21 of them alive and
+one expired `GPS`, which is not a sign-in cookie.
+
+So the built-in set is **not** replaced - there is nothing to replace it with.
+It stays the first and the default choice, and the custom sets that the
+person pastes stay available as the second choice for the day when the
+built-in session has been ended by YouTube or has expired. The earlier
+failure of the built-in set happened before the current route was in place,
+which is why it worked in the end.
+
 ## 11. Round 6: the built-in cookies, the 5-minute hang, the small APK and the new build
 
 ### What was reported

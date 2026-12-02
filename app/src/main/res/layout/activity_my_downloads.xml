@@ -53,6 +53,21 @@
         android:textColor="#B9A5F4"
         android:textSize="12sp" />
 
+    <!--
+        A short explanation of the update button, in Roman Urdu, so that it is
+        clear where the new engine comes from and how it is put in place.
+    -->
+    <TextView
+        android:id="@+id/tvYtDlpHelp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="6dp"
+        android:text="Update ka masla: ye button GitHub par yt-dlp ka latest nightly build (qareeb 3 MB) utaarta hai aur use app ke andar (noBackupFilesDir/youtubedl-android/yt-dlp/yt-dlp) daal deta hai - yahi file asli download chalati hai. Agar purana version phone par qarar ho to woh naya file ke saath badal diya jata hai, aur koi na koi kaam na chala to purani file wapas aa jati hai. Slow network par thoda intezaar karein."
+        android:textColor="#8E8E93"
+        android:textSize="11sp" />
+
     <TextView
         android:id="@+id/tvCookieStatus"
         android:layout_width="match_parent"

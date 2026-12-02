@@ -847,25 +847,76 @@ yt-dlp is still there. Only the unused code and the unused resources go away.
    exactly as before, and the task keeps the original APK if anything about
    the result looks wrong.
 
-3. **Nothing else was removed.** The FFmpeg encoders (AV1: `libaom`,
-   `libSvtAv1Enc`, `librav1e`, and `libx265`) add up to about 18 MB, but
-   `libavcodec.so` links against them by name, so taking them out would stop
-   FFmpeg from loading at all. They stay.
+3. **The FFmpeg of the library was replaced by a small one** - that is where
+   the big win came from. See the next section.
 
-The native part of the APK is the floor that cannot be avoided: FFmpeg is
-about 34 MB, the Python runtime about 14 MB and the QuickJS engine about
-900 KB for the arm64 build.
+### The big FFmpeg was replaced by a small one
+
+The FFmpeg artifact of the library is 34 MB big and carries **every** video
+encoder there is:
+
+| encoder | size |
+|---|---|
+| `libaom.so` (AV1) | 6.42 MB |
+| `libSvtAv1Enc.so` (AV1) | 4.19 MB |
+| `libx265.so` (H.265) | 2.46 MB |
+| `librav1e.so` (AV1) | 2.16 MB |
+| `libvpx.so` (VP8/VP9) | 2.12 MB |
+| `libx264.so` (H.264) | 1.13 MB |
+
+That is **18.8 MB** of encoders. The app never encodes a video: it only
+
+* merges the video and the audio stream into one file - that is a **remux**,
+  the streams are copied and nothing is decoded,
+* writes the audio as MP3 (AAC is decoded, MP3 is encoded), and
+* fixes up HLS/DASH.
+
+So the encoders are never used. They cannot simply be deleted either, because
+`libavcodec.so` links against them by name (`DT_NEEDED`), and a missing
+dependency stops FFmpeg from loading at all.
+
+**The solution:** the library hands yt-dlp the path
+`--ffmpeg-location <nativeLibraryDir>/libffmpeg.so`, so a small FFmpeg has to
+sit under exactly that name. A minimal LGPL FFmpeg 7.1.1 - LAME and Opus
+linked in statically, only the decoders and muxers that are needed, and every
+LOAD segment aligned to **16 KiB** so it also runs on the phones that use
+16 KiB memory pages (the one of the library is not) - does exactly the three
+jobs above in **4.28 MB**.
+
+* The `ffmpeg` artifact of the library is not a dependency any more, and CI
+  fails if it comes back (it also looks at the resolved dependency list).
+* The binary is fetched during the build by `tools/fetch_minimal_ffmpeg.py`,
+  which checks the SHA-256 of the release and the ELF header (AArch64, only
+  Android system libraries, 16 KiB LOAD alignment) before it is used.
+* The app starts the FFmpeg once (`-version`) when it starts and remembers
+  the answer. When it does not run, an MP3 download stops **right away** with
+  a clear message instead of running for minutes and failing with "ffmpeg not
+  found".
+
+What the minimal build can and cannot do:
+
+| job | needed | in the small build |
+|---|---|---|
+| remux / merge | `mp4`, `matroska`, `webm`, `mov` muxers, the `copy` filter | yes |
+| MP3 | `aac` decoder, `libmp3lame` encoder | yes |
+| M4A / Opus | `aac`, `libopus` | yes |
+| thumbnail | not FFmpeg at all - the thumbnail is a URL that yt-dlp gives | n/a |
+
+The native part of the APK is now the Python runtime (about 14 MB), the small
+FFmpeg (4.28 MB) and the QuickJS engine (about 900 KB) for the arm64 build.
 
 ### The sizes that came out of CI
 
 | APK | before | after |
 |---|---|---|
-| `app-debug` | 65,035,095 bytes (62.0 MB) | 62,011,957 bytes (59.1 MB) |
-| `app-release` | 58,945,024 bytes (56.2 MB) | 55,918,296 bytes (53.3 MB) |
+| `app-debug` | 65,035,095 bytes (62.0 MB) | 28,647,147 bytes (27.3 MB) |
+| `app-release` | 58,945,024 bytes (56.2 MB) | 22,483,469 bytes (21.4 MB) |
 
-The release APK is 8.7 MB smaller than the debug one that was the only APK
-before, and nothing was taken away that the app needs. The APK sizes are
-written into the summary of every CI run, so the number is always visible.
+The release APK is **34.8 MB smaller** than the debug one that was the only
+APK before - 62% less - and nothing was taken away that the app needs. The
+MP3 conversion, the merging and the HLS/DASH fix-up all still work, because
+they are done by the small FFmpeg. The APK sizes are written into the summary
+of every CI run, so the number is always visible.
 
 ### The app can be told apart from the old build
 

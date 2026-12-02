@@ -64,7 +64,7 @@ jobs:
         exit "$status"
 
     - name: Upload build log
-      if: always()
+      if: failure()
       uses: actions/upload-artifact@v4
       with:
         name: build-log

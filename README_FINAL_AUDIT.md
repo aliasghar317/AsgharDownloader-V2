@@ -654,3 +654,31 @@ python3 tools/player_layout_check.py   # the player screen
 
 Both scripts read the real sources, so a change that breaks one of the rules
 fails them. They run in CI before the Gradle build.
+
+## 9. The display modes of the video
+
+A new button next to the next-video button opens a menu with the ways the
+video can be shown:
+
+| mode | what it does |
+| --- | --- |
+| **Fit (default)** | the whole video is visible, black bars above and below |
+| **Fill - crop** | the screen is full, the video keeps its shape and the overflow is cut off |
+| **Zoom 100%** | the video is shown at its own size (1:1), the long side is cut off |
+| **Stretch** | the video is pulled over the whole screen, so it looks distorted |
+| **16:9** | the video is shown in a 16:9 frame |
+| **4:3** | the video is shown in a 4:3 frame |
+
+### How it is done
+
+Media3's `AspectRatioFrameLayout` has a mode for Fit and Zoom, and the frame
+can be given an aspect ratio for 16:9 and 4:3. Fill and Stretch need the video
+itself to be scaled and cropped, and a `SurfaceView` is drawn in its own layer
+and cannot do that - so for those two modes the player view is built again with
+a `TextureView` and a matrix is put on it. The type of the surface cannot be
+changed while the player runs, which is why the view is replaced instead.
+
+The content frame of the player is private in Media3 1.3.1, so it is found
+with the id of the library (`androidx.media3.ui.R.id.exo_content_frame`).
+
+The chosen mode is kept when the screen is turned.

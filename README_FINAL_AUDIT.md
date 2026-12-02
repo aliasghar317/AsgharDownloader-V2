@@ -856,6 +856,17 @@ The native part of the APK is the floor that cannot be avoided: FFmpeg is
 about 34 MB, the Python runtime about 14 MB and the QuickJS engine about
 900 KB for the arm64 build.
 
+### The sizes that came out of CI
+
+| APK | before | after |
+|---|---|---|
+| `app-debug` | 65,035,095 bytes (62.0 MB) | 62,011,957 bytes (59.1 MB) |
+| `app-release` | 58,945,024 bytes (56.2 MB) | 55,918,296 bytes (53.3 MB) |
+
+The release APK is 8.7 MB smaller than the debug one that was the only APK
+before, and nothing was taken away that the app needs. The APK sizes are
+written into the summary of every CI run, so the number is always visible.
+
 ### The app can be told apart from the old build
 
 The Downloads screen now shows a line such as

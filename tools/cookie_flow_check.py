@@ -10,6 +10,7 @@ The script re-implements the same decisions as CookieStore.kt / YouTubeCookiesAc
 so a change in one of them that breaks the flow shows up here.
 """
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -23,6 +24,66 @@ def check(name, condition, detail=""):
     else:
         print(f"  FAIL {name} {detail}")
         FAILURES.append(name)
+
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SOURCE_DIR = os.path.join(REPO_ROOT, "app", "src", "main", "java", "com", "asghar", "downloader")
+
+
+def read_source(file_name):
+    """Reads a Kotlin source file of the app."""
+    path = os.path.join(SOURCE_DIR, file_name)
+    if not os.path.exists(path):
+        path = os.path.join(SOURCE_DIR, "services", file_name)
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def fast_player_function(source):
+    """Returns the source of fastPlayerClients() without its comments."""
+    start = source.find("private fun fastPlayerClients")
+    if start < 0:
+        return ""
+    # The function ends at the next "private fun" or "fun " at the same level.
+    rest = source[start:]
+    m = re.search(r"\n    (private )?fun ", rest[10:])
+    body = rest[:m.start() + 10] if m else rest
+    body = re.sub(r"//[^\n]*", "", body)
+    body = re.sub(r"/\*(?:.|\n)*?\*/", "", body)
+    return body
+
+
+def added_clients(source, marker):
+    """
+    The client names that are added in the branch of fastPlayerClients()
+    that follows `marker`.
+
+    The clients that are added before the first branch (the common ones) are
+    part of every branch, so they are added to the result as well.
+    """
+    body = fast_player_function(source)
+    if not body:
+        return []
+    marker_pos = body.find(marker)
+    if marker_pos < 0:
+        return []
+    # The common clients: the add() calls before the first branch.
+    first_branch = body.find("if (")
+    common = re.findall(r'add\(\s*"([^"]+)"\s*\)', body[:first_branch]) if first_branch > 0 else []
+    # The branch: from the marker until the matching closing brace.
+    rest = body[marker_pos:]
+    depth = 0
+    end = len(rest)
+    for i, ch in enumerate(rest):
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                end = i
+                break
+    branch = rest[:end]
+    return common + re.findall(r'add\(\s*"([^"]+)"\s*\)', branch)
 
 
 class CookieStore:
@@ -345,6 +406,45 @@ def main():
         check("fast route has a cookie file", fast_file is not None)
         with_cookies = fast_file is not None
         check("fast route uses the cookie clients", with_cookies is True)
+
+        print("5b) the client list of DownloadService.kt")
+        # The clients that are used WITH cookies have to be the ones that work
+        # with a signed-in session. yt-dlp's own authenticated list is
+        #   web_embedded, tv_downgraded, web
+        # The old code used the plain TV client instead of "web", and that
+        # client refuses a signed-in session - which is why every download with
+        # cookies failed.
+        src = read_source("DownloadService.kt")
+        auth = added_clients(src, "if (withCookies)")
+        check("the cookie clients contain web_embedded", "web_embedded" in auth, auth)
+        check("the cookie clients contain tv_downgraded", "tv_downgraded" in auth, auth)
+        check("the cookie clients contain web", "web" in auth, auth)
+        check("the cookie clients do NOT contain the plain tv", "tv" not in auth, auth)
+        anon = added_clients(src, "} else if (hasVisionOs)")
+        check("the anonymous clients contain visionos", "visionos" in anon, anon)
+        check("the anonymous clients contain tv_downgraded", "tv_downgraded" in anon, anon)
+        old = added_clients(src, "} else {")
+        check("the old-runtime clients contain tv", "tv" in old, old)
+
+        print("5c) the big JSON requests are skipped")
+        # "initial_data" is a 1-2 MB JSON that is only used to find out whether
+        # the account is a premium subscriber. Skipping it on both routes is
+        # what keeps the data use low.
+        check("initial_data is skipped", "initial_data" in src)
+        check("the fast route skips the initial data", "webpage,configs,initial_data" in src)
+        check("the cookie route skips the initial data", '"configs,initial_data"' in src)
+
+        print("5d) the fast route does not walk through every cookie set")
+        # The fast route tries: active set -> built-in -> no cookies. The other
+        # custom sets are only tried on the full route, because every attempt
+        # costs a watch page and a player request.
+        fast_line = [l for l in src.splitlines() if "fastAttempts" in l]
+        check("the fast route has its own set list", bool(fast_line))
+        check("the fast route does not use otherSets",
+              bool(fast_line) and "otherSets" not in fast_line[0], fast_line)
+        check("the full route uses otherSets", "fullAttempts" in src)
+        check("there is a no-cookie attempt", "NO_COOKIES" in src)
+        check("two attempts with the same cookies are dropped", "withoutDuplicates" in src)
 
         print("6) Clear removes everything")
         store.clear_all()

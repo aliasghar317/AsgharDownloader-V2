@@ -246,11 +246,35 @@ class DownloadService : Service() {
             // "" means "the built-in cookies", NO_COOKIES means "no cookies".
             val fastAttempts = (listOf(activeSet) + "" + NO_COOKIES).distinct()
             val fullAttempts = (listOf(activeSet) + otherSets + "").distinct()
+            // Two attempts that would send exactly the same cookies are the
+            // same attempt - for example when the built-in cookies were
+            // removed, the built-in attempt and the no-cookie attempt both go
+            // out without a cookie file. Such a duplicate is dropped, so the
+            // download does not wait for a request that cannot work.
+            fun sameCookies(a: String, b: String): Boolean {
+                if (a == b) return true
+                val fa = if (platform == "YouTube" && a != NO_COOKIES) CookieStore.cookiesFileFor(this, a) else null
+                val fb = if (platform == "YouTube" && b != NO_COOKIES) CookieStore.cookiesFileFor(this, b) else null
+                // Two different sets are never the same file.
+                if (fa != null && fb != null) return fa.absolutePath == fb.absolutePath
+                // Both go out without a cookie file -> the same request.
+                return fa == null && fb == null
+            }
+            fun withoutDuplicates(list: List<String>): List<String> {
+                val result = mutableListOf<String>()
+                for (name in list) {
+                    if (result.any { sameCookies(it, name) }) continue
+                    result.add(name)
+                }
+                return result
+            }
+            val fastAttemptsFinal = withoutDuplicates(fastAttempts)
+            val fullAttemptsFinal = withoutDuplicates(fullAttempts)
 
             outer@ for ((index, mode) in plan.withIndex()) {
                 if (!current()) return
                 runCatching { modeFile.writeText(mode) }
-                val cookieAttempts = if (mode == "fast") fastAttempts else fullAttempts
+                val cookieAttempts = if (mode == "fast") fastAttemptsFinal else fullAttemptsFinal
                 for ((cookieIndex, cookieSet) in cookieAttempts.withIndex()) {
                     if (!current()) return
                     // The first attempt of every route uses the set that is active

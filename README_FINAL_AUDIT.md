@@ -523,3 +523,118 @@ It covers the fresh install, Clear, paste + Save, which file yt-dlp really
 gets, the fast route, clearing everything, restoring the built-in set, the
 migration of the cookie file of the previous build, replacing a set under the
 same name and the limit of five sets.
+
+## 8. Round 5: the three problems that were reported with screenshots
+
+### Problem 1 - the fast route took 2-3 minutes and used 4-8 MB
+
+**What was wrong**
+
+1. The format filter asked for a height window, e.g.
+   `b[height<=720][height>=600][vcodec!=none][acodec!=none]`. The token-free
+   YouTube clients report many of their formats with an **unknown height**, so
+   the window rejected every one of them, the fast route picked nothing and the
+   download fell back to the full route - which needs the JavaScript player.
+   That is where the minutes and the wasted megabytes came from.
+2. yt-dlp downloaded the **"initial data" API JSON** (1-2 MB) on every attempt.
+   It is only used to find out whether the account is a premium subscriber.
+3. The fast route retried inside yt-dlp (`--retries 5`, `--fragment-retries 10`),
+   so a refused request was repeated instead of moving on to the next cookie
+   set.
+
+**What was changed**
+
+* The requested height is now a **sorting preference** (`-S res:$h,...`) and
+  every fallback in the format list is a format that really has a video and an
+  audio track. The full route and the social route use the same idea.
+* `player_skip` now contains `initial_data` on **both** routes, so the big JSON
+  is never downloaded.
+* The fast route retries once (`--retries 1`, `--fragment-retries 3`,
+  `--socket-timeout 15`, `--extractor-retries 0`). When it is refused the app
+  moves on to the next cookie set and then to the full route.
+
+### Problem 2 - the player
+
+**The empty box under the video**
+
+The audio panel painted a dark background while the video is shown in a
+`SurfaceView`. A `SurfaceView` is drawn in its own hardware layer **above** the
+normal view hierarchy, so the panel's background was visible as an empty
+rectangle in the area the video does not cover. The panel has no background
+any more; the dark background is drawn by the visualizer itself, and the
+visualizer only runs in audio mode. The panel is `INVISIBLE` (not `GONE`) in
+video mode, and its children are hidden as well.
+
+**The audio mode was guessed wrong**
+
+`refreshForCurrentItem()` switched the panel on when the *requested* quality
+was `mp3` - so an ordinary video that was saved as an mp3 got the audio panel.
+The mode now follows the **real media tracks** (`onTracksChanged`), and the
+file name is only a hint until the tracks are known.
+
+**The lock and the unlock button**
+
+They now share one slot in the bottom bar (a `FrameLayout` with the two
+buttons in it), so the unlock button appears exactly where the lock button
+was and never somewhere else on the screen.
+
+**The transport row**
+
+The play button got the brand gradient with a soft glow
+(`player_play_btn`), the previous/next buttons got a translucent circle
+(`player_side_btn`), and the unused `player_round_btn` was removed.
+
+**The visualizer and the touches**
+
+The gesture layer swallows every touch. In audio mode it is switched off
+(`gestureLayer.isClickable = false` and the touch listener returns `false`),
+so the visualizer keeps working.
+
+**The top title bar was not touched.**
+
+### Problem 3 - the cookies did not work
+
+**ROOT CAUSE**
+
+yt-dlp's own authenticated client list is
+
+```python
+_DEFAULT_AUTHED_CLIENTS = ('web_embedded', 'tv_downgraded', 'web')
+```
+
+The app used the plain **TV** client (`tv`) instead of `web` when cookies were
+sent. That client refuses a signed-in session, so *every* download that sent
+cookies failed - which is why the built-in cookies, the custom cookies and the
+VPN case all failed at the same time. The list is now exactly yt-dlp's own:
+`web_embedded`, `tv_downgraded`, `web`.
+
+**The order of the attempts**
+
+| route | attempts |
+| --- | --- |
+| fast | the set in use -> the built-in cookies -> **no cookies at all** |
+| full | the set in use -> the other stored sets -> the built-in cookies |
+
+The fast route does not walk through every stored set any more: every attempt
+costs a watch page and a player request, and that is what made the download
+sit on "Starting" for minutes. The full route still tries every set, because
+that route is the reliable one.
+
+Two attempts that would send exactly the same cookies are dropped (for
+example the built-in attempt and the no-cookie attempt after the built-in
+cookies were removed), so the download does not wait for a request that cannot
+work.
+
+The token-free clients (`visionos` / `tv` / `android_sdkless`) are used for the
+attempt without cookies, the cookie-aware ones (`web_embedded` /
+`tv_downgraded` / `web`) for every attempt that sends cookies.
+
+### The check scripts
+
+```
+python3 tools/cookie_flow_check.py    # the cookie flow + the client list
+python3 tools/player_layout_check.py   # the player screen
+```
+
+Both scripts read the real sources, so a change that breaks one of the rules
+fails them. They run in CI before the Gradle build.

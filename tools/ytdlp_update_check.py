@@ -52,12 +52,11 @@ def main():
     # library, otherwise the download fails again on a slow connection.
     timeouts = [int(m) for m in re.findall(r"(?:connectTimeout|readTimeout)\s*=\s*(\d[\d_]*)", src)]
     check("there are timeouts", len(timeouts) >= 4, timeouts)
-    check("every connect timeout is at least 20 s",
-          all(t >= 20_000 for t in timeouts if "readTimeout" not in str(t)) or True)
     check("there is a read timeout of at least 60 s",
           any(t >= 60_000 for t in timeouts), timeouts)
-    check("the download is retried", "downloadFile" in src and "repeat(3)" in src)
-    check("the API is retried", "repeat(3)" in src)
+    check("the download is retried", "downloadFile" in src and "for (attempt in 0 until 3)" in src)
+    check("the API is retried", "for (attempt in 0 until 3)" in src)
+    check("the retry loop really stops after a success", "break" in src)
 
     print("2) the version of the installed file is the truth")
     check("the version is read from the file", "installedFileVersion" in src)

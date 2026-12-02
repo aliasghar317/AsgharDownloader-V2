@@ -824,6 +824,39 @@ the version on the phone stayed at the bundled release.
 * The download itself got more room: 45 s connect, 180 s read, three tries,
   and the response code and the length are checked.
 
+### 3b. The buttons of the phone follow the buttons of the player
+
+The navigation buttons of the phone (back, home, list) were hidden for the
+whole time the player was open, because the screen was made "immersive" once
+when the window got the focus and never again. They are now bound to the
+buttons of the player:
+
+* a tap on the screen brings the buttons of the player (next, previous,
+  play/pause, lock) **and** the navigation buttons of the phone,
+* when the buttons of the player go away again - after three and a half
+  seconds or by a second tap - the navigation buttons go with them,
+* the screen that fills the whole display is kept in between, so the video
+  still uses the whole screen while it plays.
+
+The call that fills the screen happens again every time the window gets the
+focus, so it looks at the buttons first: when they are visible the
+navigation buttons are shown with them, and when they are not, the
+navigation buttons stay away.
+
+### 3c. The lock button goes away and comes back with a tap
+
+Locking the screen now takes everything away: the buttons of the player, the
+lock button itself and the navigation buttons of the phone. Only the unlock
+button that lives outside the controls frame stays, so that the screen can
+be unlocked.
+
+A tap on the screen brings the buttons back for a moment - the lock icon is
+there to tap - and they go away again on their own after three and a half
+seconds. So the lock button is neither lying on the screen the whole time
+nor missing when it is needed. The back button of the phone does the same
+while the screen is locked: it does not leave the player, it brings the
+buttons back.
+
 ### 4. The built-in cookies stay the first choice
 
 The file that was sent in (`cookies.txt`) is **byte for byte the same** as the

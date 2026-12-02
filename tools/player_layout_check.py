@@ -116,6 +116,49 @@ def main():
     check("the unlock button is not hidden after three seconds",
           "showUnlockTemporarily" not in activity or "hideUnlockRunnable" not in activity)
 
+    print("3c) the buttons of the phone follow the buttons of the player")
+    # The navigation buttons of the phone (back, home, list) belong to the
+    # screen as well: a tap on the screen brings the buttons of the player
+    # and the navigation buttons together, and they go away together.
+    check("the system bars are shown", "show(WindowInsetsCompat.Type.systemBars())" in activity)
+    check("the system bars are hidden", "hide(WindowInsetsCompat.Type.systemBars())" in activity)
+    check("showing the controls shows the system bars",
+          "controls.visibility = View.VISIBLE" in activity and "showSystemBars()" in activity)
+    check("hiding the controls hides the system bars",
+          "controls.visibility = View.GONE" in activity and "hideSystemBars()" in activity)
+    check("the system bars have their own helper", "private fun showSystemBars" in activity)
+    check("the system bars have their own helper", "private fun hideSystemBars" in activity)
+    # The call that fills the screen must not hide the navigation buttons
+    # while the buttons of the player are visible.
+    immersive = activity[activity.find("private fun enterImmersive"):]
+    immersive = immersive[:immersive.find("\n    }")]
+    check("the state of the buttons is looked at before hiding",
+          "controls.visibility == View.VISIBLE" in immersive, immersive[:300])
+    # The navigation buttons are given back when the player is left.
+    check("the navigation buttons are given back on pause",
+          "override fun onPause" in activity and
+          "controller.show(WindowInsetsCompat.Type.systemBars())" in activity)
+
+    print("3d) the lock button goes away and comes back with a tap")
+    # The complaint was that the lock button was always on the screen and
+    # that it did not come back when it was needed.
+    locked_branch = activity[activity.find("private fun showControls"):]
+    locked_branch = locked_branch[:locked_branch.find("\n    private fun hideControls")]
+    check("the tap brings the controls back while locked",
+          "if (locked)" in locked_branch and "showControls()" in activity)
+    check("the buttons go away again on their own while locked",
+          "postDelayed(hideControlsRunnable" in locked_branch, locked_branch[:400])
+    # Locking hides everything, including the lock button itself.
+    set_locked = activity[activity.find("private fun setLocked"):]
+    set_locked = set_locked[:set_locked.find("\n    }")]
+    check("locking hides the lock button", "btnLock.visibility = View.GONE" in set_locked)
+    check("locking hides the unlock button in the bar", "btnUnlock.visibility = View.GONE" in set_locked)
+    check("locking hides the navigation buttons", "hideSystemBars()" in set_locked)
+    # A tap on the screen is what brings the buttons back.
+    tap = activity[activity.find("override fun onSingleTapConfirmed"):]
+    tap = tap[:tap.find("\n            }")]
+    check("a tap while locked shows the controls", "if (locked) showControls()" in tap, tap[:300])
+
     print("4) the top title bar is untouched")
     title = re.search(r'android:id="@\+id/tvTitle".*?/>', layout, re.S)
     check("the title is still in the layout", title is not None)

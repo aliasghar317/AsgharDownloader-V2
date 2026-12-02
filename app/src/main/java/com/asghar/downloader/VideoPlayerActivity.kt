@@ -241,7 +241,9 @@ class VideoPlayerActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 if (locked) {
                     Toast.makeText(this@VideoPlayerActivity, "Screen is locked. Tap the lock icon to unlock.", Toast.LENGTH_SHORT).show()
-                    showUnlockTemporarily()
+                    // The buttons come back, so that the lock icon can be
+                    // tapped to unlock the screen.
+                    showControls()
                 } else finishAndSave()
             }
         })
@@ -702,15 +704,65 @@ class VideoPlayerActivity : AppCompatActivity() {
         return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
     }
 
+    /**
+     * Shows the buttons of the player and the buttons of the phone.
+     *
+     * The navigation buttons of the phone (back, home, list) belong to the
+     * screen as well, so they are shown and hidden together with the buttons
+     * of the player: a tap on the screen brings both, and when the buttons of
+     * the player go away again the buttons of the phone go with them.
+     */
     private fun showControls() {
-        if (locked || inPip) return
+        if (inPip) return
+        if (locked) {
+            // While the screen is locked the buttons come back for a moment
+            // as well, so that the lock button is there to tap when the
+            // person wants to unlock. They go away again on their own, so
+            // the lock button is never lying on the screen the whole time.
+            showUnlockTemporarily()
+            controls.visibility = View.VISIBLE
+            showSystemBars()
+            handler.removeCallbacks(hideControlsRunnable)
+            handler.postDelayed(hideControlsRunnable, 3500L)
+            return
+        }
         controls.visibility = View.VISIBLE
+        showSystemBars()
         scheduleHide()
     }
 
+    /**
+     * Hides the buttons of the player and the buttons of the phone.
+     *
+     * The lock button goes away with the rest, so that the screen is clean
+     * while the video plays. A tap on the screen brings it back.
+     */
     private fun hideControls() {
         if (audioMode) return            // nothing else to look at, keep controls on screen
         controls.visibility = View.GONE
+        hideSystemBars()
+    }
+
+    /**
+     * Shows the navigation buttons of the phone.
+     *
+     * They are shown only for a short time, because a tap on the screen is
+     * what brings them back. When they are hidden again the player keeps
+     * running, nothing is interrupted.
+     */
+    private fun showSystemBars() {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+
+    /** Hides the navigation buttons of the phone again. */
+    private fun hideSystemBars() {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun scheduleHide() {
@@ -723,13 +775,17 @@ class VideoPlayerActivity : AppCompatActivity() {
         locked = value
         handler.removeCallbacks(hideControlsRunnable)
         if (value) {
+            // Everything goes away: the buttons of the player, the lock
+            // button and the navigation buttons of the phone. Only the unlock
+            // button outside the controls frame stays, so that the screen can
+            // be unlocked again.
             controls.visibility = View.GONE
             indicator.visibility = View.GONE
-            // The unlock button outside the hidden controls frame appears, so
-            // there is always something to tap to unlock the phone.
+            btnLock.visibility = View.GONE
+            btnUnlock.visibility = View.GONE
             btnUnlockOverlay.visibility = View.VISIBLE
+            hideSystemBars()
             Toast.makeText(this, "Screen locked. Tap the padlock to unlock.", Toast.LENGTH_SHORT).show()
-            showUnlockTemporarily()
         } else {
             // The unlock button disappears and the lock button takes its place
             // again - both live in the same slot of the bottom bar, so the
@@ -758,8 +814,8 @@ class VideoPlayerActivity : AppCompatActivity() {
     private fun showUnlockTemporarily() {
         btnLock.visibility = View.GONE
         btnUnlock.visibility = View.VISIBLE
-        // The frame with the buttons is hidden while the screen is locked,
-        // so the unlock button outside of it is the one that shows.
+        // The unlock button outside of the controls frame is the one that
+        // can be seen while the controls frame is hidden.
         if (locked) btnUnlockOverlay.visibility = View.VISIBLE
     }
 
@@ -771,7 +827,10 @@ class VideoPlayerActivity : AppCompatActivity() {
             override fun onDown(e: MotionEvent): Boolean = true
 
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                if (locked) showUnlockTemporarily()
+                // A tap on the screen brings the buttons of the player and the
+                // navigation buttons of the phone. A second tap takes them
+                // away again.
+                if (locked) showControls()
                 else if (controls.visibility == View.VISIBLE && !audioMode) hideControls()
                 else showControls()
                 return true
@@ -906,13 +965,26 @@ class VideoPlayerActivity : AppCompatActivity() {
             btnUnlock.visibility = View.GONE
             btnUnlockOverlay.visibility = View.GONE
             indicator.visibility = View.GONE
+            // The floating window has no buttons of its own, so the
+            // navigation buttons of the phone go away as well.
+            hideSystemBars()
         } else if (!locked) {
             controls.visibility = View.VISIBLE
+            showSystemBars()
             scheduleHide()
         }
     }
 
     // ------------------------------------------------------------------ lifecycle
+    /**
+     * The screen fills the whole display and the navigation buttons of the
+     * phone follow the buttons of the player: they are shown by a tap on the
+     * screen and they go away again with the buttons of the player.
+     *
+     * The call happens again every time the window gets the focus, so the
+     * state of the buttons is looked at before something is hidden that
+     * should be visible.
+     */
     private fun enterImmersive() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -921,7 +993,14 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         val c = WindowInsetsControllerCompat(window, window.decorView)
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        c.hide(WindowInsetsCompat.Type.systemBars())
+        // The buttons of the player are visible at this moment, so the
+        // navigation buttons of the phone belong to them and are shown as
+        // well.
+        if (controls.visibility == View.VISIBLE && !inPip) {
+            c.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            c.hide(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -936,6 +1015,12 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     override fun onPause() {
         savePlayback()
+        // The navigation buttons of the phone are given back, so that they
+        // are there in the app that comes next.
+        runCatching {
+            val controller = WindowInsetsControllerCompat(window, window.decorView)
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
         super.onPause()
     }
 

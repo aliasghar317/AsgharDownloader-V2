@@ -392,7 +392,9 @@ class VideoPlayerActivity : AppCompatActivity() {
      * 16:9 and 4:3 simply give the frame that aspect ratio.
      */
     private fun applyResizeMode() {
-        val frame = playerView.contentFrame as? AspectRatioFrameLayout
+        // The content frame of the player is the AspectRatioFrameLayout of the
+        // Media3 library - it is the one that carries the aspect ratio.
+        val frame = playerView.findViewById<AspectRatioFrameLayout>(androidx.media3.ui.R.id.exo_content_frame)
         if (frame == null) {
             Toast.makeText(this, "This video cannot be resized", Toast.LENGTH_SHORT).show()
             return
@@ -448,11 +450,15 @@ class VideoPlayerActivity : AppCompatActivity() {
     /**
      * The TextureView that shows the video, or null when the player uses a
      * SurfaceView.
+     *
+     * Media3 puts the surface into the content frame as its first child, so
+     * the frame is asked first and the whole player view is searched after
+     * that.
      */
     private fun videoTexture(): TextureView? {
-        val view = playerView
-        // The TextureView lives inside the PlayerView, below the frame.
-        val group = view as? ViewGroup ?: return null
+        val frame = playerView.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_content_frame)
+        (frame?.getChildAt(0) as? TextureView)?.let { return it }
+        val group = playerView as? ViewGroup ?: return null
         for (i in 0 until group.childCount) {
             val child = group.getChildAt(i)
             if (child is TextureView) return child
@@ -483,20 +489,18 @@ class VideoPlayerActivity : AppCompatActivity() {
             texture.post { applySurfaceMatrix(stretch) }
             return
         }
-        val videoRatio = size.width.toFloat() / size.height.toFloat()
-        val viewRatio = viewW.toFloat() / viewH.toFloat()
+        val videoW = size.width.toFloat()
+        val videoH = size.height.toFloat()
         val matrix = Matrix()
         if (stretch) {
-            // Pull the video over the whole surface in both directions.
-            matrix.setScale(viewRatio / videoRatio, viewRatio / videoRatio)
-        } else if (videoRatio > viewRatio) {
-            // The video is wider than the surface: keep the height and cut
-            // the sides off.
-            matrix.setScale(viewRatio / videoRatio, 1f)
+            // The video is pulled over the whole surface in both directions,
+            // so it looks distorted.
+            matrix.setScale(viewW / videoW, viewH / videoH)
         } else {
-            // The video is taller than the surface: keep the width and cut
-            // the top and the bottom off.
-            matrix.setScale(1f, videoRatio / viewRatio)
+            // "Fill": the video keeps its shape and covers the whole surface.
+            // The overflow on the long side is cut off.
+            val scale = maxOf(viewW / videoW, viewH / videoH)
+            matrix.setScale(scale, scale)
         }
         texture.setTransform(matrix)
     }

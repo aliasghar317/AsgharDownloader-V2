@@ -165,6 +165,11 @@ def main():
         check(f"{mode} exists", f"const val {mode}" in activity)
     check("the mode is applied to the frame", "setResizeMode" in activity)
     check("the aspect ratio can be forced", "setAspectRatio" in activity)
+    # The content frame of the player is private in Media3, so it has to be
+    # found by the id of the library.
+    check("the content frame of the library is used",
+          "androidx.media3.ui.R.id.exo_content_frame" in activity)
+    check("the private contentFrame is NOT used", "playerView.contentFrame" not in activity)
     # Fill and Stretch need a TextureView, because a SurfaceView cannot be
     # scaled or cropped.
     check("the texture surface layout exists",

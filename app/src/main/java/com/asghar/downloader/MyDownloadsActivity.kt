@@ -10,9 +10,13 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.asghar.downloader.adapters.DownloadsAdapter
 import com.asghar.downloader.databinding.ActivityMyDownloadsBinding
 import com.asghar.downloader.services.DownloadService
+import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.EdgeToEdge
 import com.asghar.downloader.utils.YoutubeDLManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class MyDownloadsActivity : AppCompatActivity() {
@@ -50,6 +54,7 @@ class MyDownloadsActivity : AppCompatActivity() {
         binding.btnBack.setOnClickListener { finish() }
         binding.btnUpdateYtDlp.setOnClickListener { onUpdateYtDlpClicked() }
         loadYtDlpVersion()
+        loadCookieStatus()
     }
 
     private val updateExecutor = Executors.newSingleThreadExecutor()
@@ -91,6 +96,47 @@ class MyDownloadsActivity : AppCompatActivity() {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
                     binding.tvYtDlpVersion.text = "Installed yt-dlp version: $display"
+                }
+            }
+        }
+    }
+
+    /**
+     * Shows which cookie set is used for YouTube downloads, and how long it is
+     * still valid. This is the place the person looks when YouTube refuses a
+     * download, so the answer has to be visible without opening another screen.
+     */
+    private fun loadCookieStatus() {
+        updateExecutor.execute {
+            val active = CookieStore.activeCustomNamePublic(this)
+            val text: String
+            val color: Int
+            if (active.isNotEmpty()) {
+                val health = CookieStore.customHealth(this, active)
+                text = when {
+                    health.expired -> "Cookies: \"$active\" - EXPIRED, export a fresh set"
+                    !health.signedIn -> "Cookies: \"$active\" - not signed in"
+                    health.signInExpiry > 0L -> {
+                        val until = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+                            .format(Date(health.signInExpiry * 1000L))
+                        "Cookies: \"$active\" - valid until about $until"
+                    }
+                    else -> "Cookies: \"$active\" - ready"
+                }
+                color = if (health.expired || !health.signedIn) 0xFFF59E0B.toInt() else 0xFFB9A5F4.toInt()
+            } else {
+                val health = CookieStore.defaultHealth(this)
+                text = when {
+                    !health.exists -> "Cookies: none - tap YouTube Sign-in to add your own"
+                    health.expired -> "Cookies: built-in - EXPIRED, add your own set"
+                    else -> "Cookies: built-in"
+                }
+                color = if (health.expired) 0xFFF59E0B.toInt() else 0xFFB9A5F4.toInt()
+            }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    binding.tvCookieStatus.text = text
+                    binding.tvCookieStatus.setTextColor(color)
                 }
             }
         }

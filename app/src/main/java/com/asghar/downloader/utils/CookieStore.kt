@@ -1,77 +1,162 @@
 package com.asghar.downloader.utils
 
 import android.content.Context
+import android.util.Log
 import java.io.File
 
 /**
- * Two-tier cookie store used for YouTube's --cookies flag in yt-dlp.
+ * Cookie store used for yt-dlp's --cookies flag.
  *
- * Tier 1 — user-saved cookies (highest priority): pasted by the person
- * in YouTubeCookiesActivity and written to filesDir/youtube_cookies.txt.
- * These are used whenever present.
+ * The app keeps THREE sources of YouTube cookies, and it always prefers the
+ * most personal one that still works:
  *
- * Tier 2 — bundled default cookies (fallback): shipped inside the APK at
- * assets/cookies/default_youtube_cookies.txt. These are copied into
- * filesDir/default_youtube_cookies.txt on first use (yt-dlp needs a real
- * file path, not an asset stream) and used automatically whenever no
- * custom cookies have been saved — so YouTube downloads work out of the
- * box, including while a VPN is active, with zero setup.
+ *  1. **Custom cookies** — pasted by the person in YouTubeCookiesActivity.
+ *     Up to [MAX_CUSTOM_SETS] named sets can be stored at the same time
+ *     (for example one set per account, or one set for home and one for a
+ *     VPN server). The active one is chosen by the person and can be changed
+ *     at any time.
  *
- * When the bundled default cookies eventually expire or get blocked by
- * YouTube, the person taps Clear in the cookies screen: this removes the
- * user-saved file AND marks the bundled default as "retired" so it is no
- * longer offered either, after which they can paste fresh custom cookies
- * of their own.
+ *  2. **Bundled default cookies** — shipped inside the APK at
+ *     assets/cookies/default_youtube_cookies.txt. They are copied into
+ *     filesDir/default_youtube_cookies.txt on first use (yt-dlp needs a real
+ *     file path, not an asset stream) and used automatically whenever no
+ *     custom set is selected, so YouTube downloads work out of the box.
+ *
+ *  3. **No cookies** — only when everything above is unavailable or was
+ *     explicitly retired.
+ *
+ * Why the custom set always wins:
+ * The bundled default cookies are a single shared signed-in session. YouTube
+ * rotates and blocks them over time, and a datacenter/VPN IP is exactly the
+ * kind of address YouTube rejects them on. A custom set pasted by the
+ * person is a session of their own, so it survives both the expiry of the
+ * default set and the IP change that comes with switching VPN on.
+ *
+ * Important: a custom set that has expired or become unusable is NEVER
+ * silently replaced by the default set. The person is told what happened, so
+ * they can paste a fresh set instead of wondering why their own cookies
+ * "stopped working".
  */
 object CookieStore {
-    private const val USER_COOKIES_FILE = "youtube_cookies.txt"
+    private const val TAG = "CookieStore"
+
+    /** Name of the file that holds the bundled default cookies after copying them out of assets. */
     private const val DEFAULT_COOKIES_FILE = "default_youtube_cookies.txt"
     private const val DEFAULT_COOKIES_ASSET = "cookies/default_youtube_cookies.txt"
+
+    /** Folder that holds every custom cookie set. */
+    private const val CUSTOM_DIR = "cookie_sets"
+
+    /** The single custom cookie file that older builds of the app used. */
+    private const val LEGACY_USER_COOKIES_FILE = "youtube_cookies.txt"
+
+    /** The name the migrated legacy cookie file gets. */
+    private const val LEGACY_SET_NAME = "Previous cookies"
+
     private const val PREFS = "cookie_store_prefs"
     private const val KEY_DEFAULT_RETIRED = "default_cookies_retired"
+    private const val KEY_ACTIVE_CUSTOM = "active_custom_set"
+    private const val KEY_CUSTOM_NAMES = "custom_set_names"
 
-    private fun userCookiesFile(ctx: Context): File = File(ctx.filesDir, USER_COOKIES_FILE)
+    /** How many custom cookie sets can be stored at the same time. */
+    const val MAX_CUSTOM_SETS = 5
+
+    /** File name of the custom set that is currently in use, empty when the default set is used. */
+    private const val ACTIVE_CUSTOM_FILE = "active_custom.txt"
+
+    // ---------------------------------------------------------------------
+    // Files and preferences
+    // ---------------------------------------------------------------------
+
     private fun defaultCookiesFile(ctx: Context): File = File(ctx.filesDir, DEFAULT_COOKIES_FILE)
+    private fun customDir(ctx: Context): File = File(ctx.filesDir, CUSTOM_DIR)
+
+    /** The file that records which custom set is active ("" = use the bundled default). */
+    private fun activeCustomFile(ctx: Context): File = File(ctx.filesDir, ACTIVE_CUSTOM_FILE)
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun isDefaultRetired(ctx: Context): Boolean =
         prefs(ctx).getBoolean(KEY_DEFAULT_RETIRED, false)
 
-    private fun hasUserCookies(ctx: Context): Boolean {
-        val f = userCookiesFile(ctx)
-        if (!f.exists() || f.length() <= 50) return false
-        return repairUserCookiesFile(f)
+    /** The name of the custom set in use, or an empty string when the default set is used. */
+    private fun activeCustomName(ctx: Context): String {
+        val f = activeCustomFile(ctx)
+        if (!f.exists()) return ""
+        return runCatching { f.readText().trim() }.getOrDefault("")
+    }
+
+    private fun setActiveCustomName(ctx: Context, name: String) {
+        runCatching { activeCustomFile(ctx).writeText(name) }
     }
 
     /**
-     * Makes sure the saved custom cookies are in the exact format yt-dlp reads (7 TAB-separated
-     * fields, LF line endings). Cookies pasted from a phone keyboard or a browser extension often
-     * arrive with spaces instead of tabs, Windows line endings or as JSON - yt-dlp then fails or
-     * silently ignores them. Returns false when the file holds no usable cookie line at all.
+     * Moves the cookie file of an older build of the app into the new set system.
+     *
+     * Earlier builds stored a single custom cookie file called
+     * "youtube_cookies.txt" in the files folder. Without this step those cookies
+     * would silently stop being used after the update, which would look like the
+     * person's cookies had expired.
      */
-    private fun repairUserCookiesFile(f: File): Boolean {
-        return runCatching {
-            val raw = f.readText()
-            val data = normalize(raw) ?: return@runCatching false
-            val existing = raw.replace("\r\n", "\n").replace('\r', '\n').lines()
-                .filter { it.isNotBlank() && !(it.startsWith("#") && !it.startsWith("#HttpOnly_")) }
-            if (existing != data) {
-                f.writeText(buildFile(data))
+    private fun migrateLegacyCustomSet(ctx: Context) {
+        val legacy = File(ctx.filesDir, LEGACY_USER_COOKIES_FILE)
+        if (!legacy.exists() || legacy.length() <= 50) return
+        val names = customNames(ctx)
+        if (names.contains(LEGACY_SET_NAME)) return
+        runCatching {
+            val dir = customDir(ctx)
+            dir.mkdirs()
+            val target = customFile(ctx, LEGACY_SET_NAME)
+            legacy.copyTo(target, overwrite = true)
+            legacy.delete()
+            saveCustomNames(ctx, names + LEGACY_SET_NAME)
+            // Only take it over when nothing else was active, so an already
+            // chosen set is not replaced behind the person's back.
+            if (activeCustomName(ctx).isEmpty()) {
+                setActiveCustomName(ctx, LEGACY_SET_NAME)
             }
-            true
-        }.getOrDefault(false)
+            Log.i(TAG, "Migrated the cookies of the previous app version into the set \"$LEGACY_SET_NAME\"")
+        }.onFailure { Log.w(TAG, "Could not migrate the old cookie file", it) }
     }
 
-    private fun buildFile(dataLines: List<String>): String {
-        val sb = StringBuilder()
-        sb.append("# Netscape HTTP Cookie File\n")
-        sb.append("# This is a generated file. Do not edit.\n\n")
-        dataLines.forEach { sb.append(it).append('\n') }
-        return sb.toString()
+    /** The names of every stored custom set, in the order they were added. */
+    private fun customNames(ctx: Context): List<String> {
+        val stored = prefs(ctx).getString(KEY_CUSTOM_NAMES, null)
+        if (stored != null) {
+            return stored.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        }
+        // Fall back to whatever is actually on disk (for example after a restore).
+        return runCatching {
+            customDir(ctx).listFiles { f -> f.isFile && f.extension == "txt" }
+                ?.map { it.nameWithoutExtension }
+                ?.sorted()
+                .orEmpty()
+        }.getOrDefault(emptyList())
     }
+
+    private fun saveCustomNames(ctx: Context, names: List<String>) {
+        prefs(ctx).edit().putString(KEY_CUSTOM_NAMES, names.joinToString("\n")).apply()
+    }
+
+    private fun customFile(ctx: Context, name: String): File = File(customDir(ctx), "$name.txt")
+
+    // ---------------------------------------------------------------------
+    // Parsing / normalising
+    // ---------------------------------------------------------------------
 
     private fun isBool(v: String) = v.equals("TRUE", true) || v.equals("FALSE", true)
+
+    /** One parsed cookie line: domain, includeSubdomains, path, secure, expiry, name, value. */
+    private data class CookieLine(
+        val domain: String,
+        val flag: String,
+        val path: String,
+        val secure: String,
+        val expiry: Long,
+        val name: String,
+        val value: String,
+        val httpOnly: Boolean
+    )
 
     /** Converts pasted cookie text (Netscape with tabs/spaces, or a JSON export) into clean Netscape lines. */
     private fun normalize(input: String): List<String>? {
@@ -133,8 +218,94 @@ object CookieStore {
         return sb.toString()
     }
 
-    /** Result of saving custom cookies: [ok] false means nothing was saved. */
-    data class SaveResult(val ok: Boolean, val message: String)
+    private fun buildFile(dataLines: List<String>): String {
+        val sb = StringBuilder()
+        sb.append("# Netscape HTTP Cookie File\n")
+        sb.append("# This is a generated file. Do not edit.\n\n")
+        dataLines.forEach { sb.append(it).append('\n') }
+        return sb.toString()
+    }
+
+    // ---------------------------------------------------------------------
+    // Expiry analysis
+    // ---------------------------------------------------------------------
+
+    /** The sign-in cookies that make a session actually usable by YouTube. */
+    private val SIGN_IN_NAMES = setOf(
+        "SID", "__Secure-1PSID", "__Secure-3PSID", "SAPISID", "LOGIN_INFO",
+        "__Secure-1PAPISID", "__Secure-3PAPISID", "APISID", "HSID", "SSID"
+    )
+
+    /** What we know about a cookie file: usable, expired, and whether it is a signed-in session. */
+    data class CookieHealth(
+        val exists: Boolean,
+        val usable: Boolean,
+        val expired: Boolean,
+        val signedIn: Boolean,
+        val cookieCount: Int,
+        /** The earliest expiry of a sign-in cookie, 0 when there is none. */
+        val signInExpiry: Long,
+        /** Human readable reason why the set cannot be used. */
+        val problem: String
+    )
+
+    private fun analyse(text: String): CookieHealth {
+        val lines = normalize(text)
+        if (lines.isNullOrEmpty()) {
+            return CookieHealth(
+                exists = text.isNotBlank(), usable = false, expired = false, signedIn = false,
+                cookieCount = 0, signInExpiry = 0L,
+                problem = "No usable cookie lines were found in this file."
+            )
+        }
+        val parsed = lines.map { it.removePrefix("#HttpOnly_").split('\t') }
+        val now = System.currentTimeMillis() / 1000
+        val alive = parsed.count { (it[4].toLongOrNull() ?: 0L).let { e -> e == 0L || e > now } }
+        val signIn = parsed.filter { it[5] in SIGN_IN_NAMES }
+        val signInAlive = signIn.filter { (it[4].toLongOrNull() ?: 0L).let { e -> e == 0L || e > now } }
+        val signInExpiry = signInAlive.mapNotNull { it[4].toLongOrNull() }.filter { it > 0 }.minOrNull() ?: 0L
+        val signedIn = signInAlive.isNotEmpty()
+        return when {
+            alive == 0 -> CookieHealth(
+                exists = true, usable = false, expired = true, signedIn = false,
+                cookieCount = parsed.size, signInExpiry = 0L,
+                problem = "Every cookie in this set has expired."
+            )
+            !signedIn -> CookieHealth(
+                exists = true, usable = true, expired = false, signedIn = false,
+                cookieCount = parsed.size, signInExpiry = 0L,
+                problem = "No sign-in cookie was found - these look like signed-out cookies."
+            )
+            else -> CookieHealth(
+                exists = true, usable = true, expired = false, signedIn = true,
+                cookieCount = parsed.size, signInExpiry = signInExpiry,
+                problem = ""
+            )
+        }
+    }
+
+    /** Reads the health of the currently active custom set. */
+    fun customHealth(ctx: Context, name: String): CookieHealth {
+        val f = customFile(ctx, name)
+        if (!f.exists()) {
+            return CookieHealth(false, false, false, false, 0, 0L, "This cookie set no longer exists.")
+        }
+        return analyse(runCatching { f.readText() }.getOrDefault(""))
+    }
+
+    /** Reads the health of the bundled default set. */
+    fun defaultHealth(ctx: Context): CookieHealth {
+        if (isDefaultRetired(ctx)) {
+            return CookieHealth(false, false, false, false, 0, 0L, "The built-in cookies were retired.")
+        }
+        val f = materializeDefaultCookies(ctx)
+            ?: return CookieHealth(false, false, false, false, 0, 0L, "The built-in cookies are missing from the app.")
+        return analyse(runCatching { f.readText() }.getOrDefault(""))
+    }
+
+    // ---------------------------------------------------------------------
+    // The default (bundled) set
+    // ---------------------------------------------------------------------
 
     /**
      * Copies the bundled default cookies asset into internal storage the
@@ -155,33 +326,52 @@ object CookieStore {
     }
 
     /**
-     * The actual file passed to yt-dlp's --cookies flag: user-saved
-     * cookies when present, otherwise the bundled default (unless it has
-     * been retired by Clear), otherwise null.
+     * Re-copies the bundled default cookies, replacing whatever is on disk.
+     * This is the "restore the built-in cookies" action: it undoes a retire
+     * and brings back a fresh copy of the set that ships with the app.
      */
-    fun activeCookiesFile(ctx: Context): File? {
-        if (hasUserCookies(ctx)) return userCookiesFile(ctx)
-        return materializeDefaultCookies(ctx)
+    fun restoreDefaultCookies(ctx: Context): Boolean {
+        return runCatching {
+            prefs(ctx).edit().putBoolean(KEY_DEFAULT_RETIRED, false).apply()
+            defaultCookiesFile(ctx).delete()
+            materializeDefaultCookies(ctx) != null
+        }.getOrDefault(false)
     }
 
-    /** True when yt-dlp will have cookies available (user-saved or bundled default). */
-    fun hasCookies(ctx: Context): Boolean = activeCookiesFile(ctx) != null
-
-    /** True only when the person has pasted their own custom cookies. */
-    fun hasUserSavedCookies(ctx: Context): Boolean = hasUserCookies(ctx)
+    // ---------------------------------------------------------------------
+    // The custom sets
+    // ---------------------------------------------------------------------
 
     /**
-     * Content to display in the cookies screen: the user's own pasted
-     * cookies if they saved any, otherwise empty (the bundled default is
-     * never shown back to the user — it's an internal fallback, not
-     * something they typed).
+     * Makes sure the saved custom cookies are in the exact format yt-dlp reads (7 TAB-separated
+     * fields, LF line endings). Cookies pasted from a phone keyboard or a browser extension often
+     * arrive with spaces instead of tabs, Windows line endings or as JSON - yt-dlp then fails or
+     * silently ignores them. Returns false when the file holds no usable cookie line at all.
      */
-    fun getCookies(ctx: Context): String {
-        if (!hasUserCookies(ctx)) return ""
-        return userCookiesFile(ctx).takeIf { it.exists() }?.readText().orEmpty()
+    private fun repairUserCookiesFile(f: File): Boolean {
+        return runCatching {
+            val raw = f.readText()
+            val data = normalize(raw) ?: return@runCatching false
+            val existing = raw.replace("\r\n", "\n").replace('\r', '\n').lines()
+                .filter { it.isNotBlank() && !(it.startsWith("#") && !it.startsWith("#HttpOnly_")) }
+            if (existing != data) {
+                f.writeText(buildFile(data))
+            }
+            true
+        }.getOrDefault(false)
     }
 
-    fun saveCookies(ctx: Context, text: String): SaveResult {
+    /** Result of saving custom cookies: [ok] false means nothing was saved. */
+    data class SaveResult(val ok: Boolean, val message: String)
+
+    /**
+     * Saves a custom cookie set.
+     *
+     * [name] is the label the person gave the set (for example "Home" or "VPN").
+     * When [name] is empty an automatic name is generated. The set is always
+     * made the active one, so it is used for the next download straight away.
+     */
+    fun saveCookies(ctx: Context, text: String, name: String = ""): SaveResult {
         val lines = normalize(text)
             ?: return SaveResult(
                 false,
@@ -196,22 +386,158 @@ object CookieStore {
         if (alive == 0) {
             return SaveResult(false, "These cookies have already expired. Export fresh cookies and paste again.")
         }
-        val signInNames = setOf("SID", "__Secure-1PSID", "__Secure-3PSID", "SAPISID", "LOGIN_INFO")
-        val signedIn = parsed.any { it[5] in signInNames }
-        userCookiesFile(ctx).writeText(buildFile(lines))
-        return if (signedIn) SaveResult(true, "Cookies saved! YouTube downloads will use them.")
-        else SaveResult(true, "Cookies saved, but no sign-in cookies were found. Log in to YouTube before exporting.")
+        val signedIn = parsed.any { it[5] in SIGN_IN_NAMES }
+
+        val names = customNames(ctx).toMutableList()
+        var finalName = name.trim()
+        if (finalName.isEmpty()) finalName = "Set ${names.size + 1}"
+        // Make the name safe for a file name and keep it unique.
+        finalName = finalName.replace(Regex("[^A-Za-z0-9 _\\-]"), " ").replace(Regex("\\s+"), " ").trim()
+        if (finalName.isEmpty()) finalName = "Set ${names.size + 1}"
+        var candidate = finalName
+        var counter = 2
+        while (names.contains(candidate)) {
+            candidate = "$finalName ($counter)"; counter++
+        }
+        finalName = candidate
+
+        if (names.size >= MAX_CUSTOM_SETS && !names.contains(finalName)) {
+            return SaveResult(
+                false,
+                "You can keep up to $MAX_CUSTOM_SETS cookie sets. Delete one first, then add this."
+            )
+        }
+
+        val dir = customDir(ctx)
+        dir.mkdirs()
+        val file = customFile(ctx, finalName)
+        file.writeText(buildFile(lines))
+        if (!names.contains(finalName)) names.add(finalName)
+        saveCustomNames(ctx, names)
+        setActiveCustomName(ctx, finalName)
+
+        return if (signedIn) SaveResult(true, "Saved \"$finalName\". YouTube downloads will use it from now on.")
+        else SaveResult(true, "Saved \"$finalName\", but no sign-in cookie was found. Log in to YouTube before exporting.")
+    }
+
+    /** The names of every stored custom set. */
+    fun listCustomNames(ctx: Context): List<String> {
+        migrateLegacyCustomSet(ctx)
+        return customNames(ctx)
+    }
+
+    /** The name of the custom set that is currently used, or "" when the default set is used. */
+    fun activeCustomNamePublic(ctx: Context): String {
+        migrateLegacyCustomSet(ctx)
+        return activeCustomName(ctx)
+    }
+
+    /** Makes a stored custom set the active one. Returns false when the set does not exist. */
+    fun selectCustom(ctx: Context, name: String): Boolean {
+        if (name.isEmpty()) {
+            setActiveCustomName(ctx, "")
+            return true
+        }
+        if (!customFile(ctx, name).exists()) return false
+        setActiveCustomName(ctx, name)
+        return true
+    }
+
+    /** Switches back to the bundled default cookies. */
+    fun useDefaultCookies(ctx: Context) {
+        setActiveCustomName(ctx, "")
+    }
+
+    /** Deletes one custom set. When it was the active one, the default set takes over. */
+    fun deleteCustom(ctx: Context, name: String): Boolean {
+        return runCatching {
+            val names = customNames(ctx).toMutableList()
+            if (!names.remove(name)) return@runCatching false
+            saveCustomNames(ctx, names)
+            customFile(ctx, name).delete()
+            if (activeCustomName(ctx) == name) setActiveCustomName(ctx, "")
+            true
+        }.getOrDefault(false)
     }
 
     /**
-     * Clears whichever cookies are currently active: the user's own
-     * pasted cookies, and/or the bundled default. Once cleared, the
-     * bundled default is marked retired so it is never silently reused —
-     * the person must paste fresh custom cookies afterward.
+     * Content to display in the cookies screen: the currently active custom
+     * set, otherwise empty (the bundled default is never shown back to the
+     * user - it's an internal fallback, not something they typed).
+     */
+    fun getCookies(ctx: Context): String {
+        val name = activeCustomName(ctx)
+        if (name.isEmpty()) return ""
+        return customFile(ctx, name).takeIf { it.exists() }?.readText().orEmpty()
+    }
+
+    /**
+     * Clears the currently active custom set. The bundled default set is NOT
+     * retired by this - it stays available as a fallback, which is exactly what
+     * the person wants when their own cookies expire and they want to try the
+     * built-in ones again.
      */
     fun clearCookies(ctx: Context) {
-        userCookiesFile(ctx).writeText("")
-        defaultCookiesFile(ctx).delete()
-        prefs(ctx).edit().putBoolean(KEY_DEFAULT_RETIRED, true).apply()
+        val name = activeCustomName(ctx)
+        if (name.isNotEmpty()) {
+            deleteCustom(ctx, name)
+        } else {
+            // The default set was active: retire it, but keep the ability to restore it.
+            prefs(ctx).edit().putBoolean(KEY_DEFAULT_RETIRED, true).apply()
+            defaultCookiesFile(ctx).delete()
+        }
     }
+
+    /** Removes the bundled default cookies and stops using them until they are restored. */
+    fun retireDefaultCookies(ctx: Context) {
+        prefs(ctx).edit().putBoolean(KEY_DEFAULT_RETIRED, true).apply()
+        defaultCookiesFile(ctx).delete()
+    }
+
+    // ---------------------------------------------------------------------
+    // What yt-dlp actually gets
+    // ---------------------------------------------------------------------
+
+    /**
+     * The actual file passed to yt-dlp's --cookies flag.
+     *
+     * The active custom set always wins. It is only skipped when it does not
+     * exist at all - an expired custom set is still passed to yt-dlp, because
+     * a session cookie can still be alive even when the long-lived ones are
+     * not, and silently swapping it for the default set would hide the real
+     * problem from the person.
+     */
+    fun activeCookiesFile(ctx: Context): File? {
+        migrateLegacyCustomSet(ctx)
+        val name = activeCustomName(ctx)
+        if (name.isNotEmpty()) {
+            val f = customFile(ctx, name)
+            if (f.exists() && f.length() > 50) {
+                if (repairUserCookiesFile(f)) return f
+                Log.w(TAG, "The custom cookie set \"$name\" could not be repaired")
+            }
+            // The set is gone: fall through to the default so the download can still start.
+        }
+        return materializeDefaultCookies(ctx)
+    }
+
+    /** True when yt-dlp will have cookies available (custom or bundled default). */
+    fun hasCookies(ctx: Context): Boolean = activeCookiesFile(ctx) != null
+
+    /** True only when a custom set is active. */
+    fun hasUserSavedCookies(ctx: Context): Boolean = activeCustomName(ctx).isNotEmpty()
+
+    /**
+     * True when the active custom set has expired and should be replaced.
+     * Used to give the person a precise message instead of a generic failure.
+     */
+    fun activeCustomExpired(ctx: Context): Boolean {
+        val name = activeCustomName(ctx)
+        if (name.isEmpty()) return false
+        val health = customHealth(ctx, name)
+        return health.exists && health.expired
+    }
+
+    /** True when the bundled default set has expired. */
+    fun defaultExpired(ctx: Context): Boolean = defaultHealth(ctx).expired
 }

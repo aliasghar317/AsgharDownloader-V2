@@ -487,13 +487,22 @@ class DownloadService : Service() {
 
     /**
      * The YouTube player clients used by the fast route, chosen for the yt-dlp runtime that is
-     * actually installed on this phone.
+     * actually installed on this phone AND for whether cookies are in use.
      *
      * Rules applied to every client in the list:
      *  - it must exist in that runtime (otherwise yt-dlp prints 'Skipping unsupported client' and
      *    falls back to the slow "web" client, which is what caused the 2-3 minute start delay), and
      *  - it must need neither a JavaScript player nor a GVS PO token, so the download starts
-     *    within a few seconds.
+     *    within a few seconds, and
+     *  - it must support cookies whenever cookies are being sent.
+     *
+     * The last rule matters a lot. In yt-dlp's INNERTUBE_CLIENTS table the client "visionos" has
+     * NO 'SUPPORTS_COOKIES' flag, so when the request is authenticated yt-dlp drops it with
+     *   "Skipping client \"visionos\" since it does not support cookies"
+     * and the fast route quietly degrades. "web_embedded", "tv" and "tv_downgraded" all have
+     * 'SUPPORTS_COOKIES: True' and no PO-token requirement, so they are the right clients
+     * whenever a signed-in session is being used (which is exactly the VPN case, where the
+     * signed-in cookies are what makes YouTube answer at all).
      *
      * The order matters: yt-dlp tries the clients from the END of the list to the start
      * (`clients = clients[::-1]` in `_extract_player_responses`), so the client written LAST is
@@ -501,14 +510,20 @@ class DownloadService : Service() {
      */
     private fun fastPlayerClients(): String {
         val version = YoutubeDLManager.runtimeVersion(this)
+        val withCookies = CookieStore.hasCookies(this)
         // "visionos" was added to yt-dlp in 2026.01. It needs no JavaScript player and no PO
-        // token, and it is yt-dlp's own FIRST default client in the newer runtimes — so on a
-        // freshly updated engine it is the fastest way in.
+        // token, but it does NOT support cookies, so it is only useful when no cookies are sent.
         val hasVisionOs = versionSupportsVisionOs(version)
         return buildList {
             // Tried LAST (slowest but most reliable fallback, token-free in both generations).
             add("web_embedded")
-            if (hasVisionOs) {
+            if (withCookies) {
+                // Cookies are being sent: every client here supports them and needs no token.
+                // "tv" is tried first because it answers fastest, "tv_downgraded" is the
+                // fallback for when YouTube refuses the current TV client version.
+                add("tv_downgraded")
+                add("tv")
+            } else if (hasVisionOs) {
                 // Tried FIRST on new runtimes: no JS player, no token, full quality.
                 add("visionos")
                 add("tv_downgraded")
@@ -668,13 +683,22 @@ class DownloadService : Service() {
                 "--extractor-args",
                 "youtube:player_client=${fastPlayerClients()};player_skip=webpage,configs"
             )
-        } else if (platform == "YouTube") {
+        }
+        if (platform == "YouTube") {
             // Real browser cookies = signed-in session. This is the most
-            // reliable way to pass "Sign in to confirm you're not a bot".
+            // reliable way to pass "Sign in to confirm you're not a bot", and it is
+            // what makes YouTube answer at all when a VPN (datacenter IP) is in use.
             // activeCookiesFile() returns the person's own pasted cookies
             // when saved, otherwise the bundled default cookies, otherwise
             // null — in which case no --cookies flag is added at all.
             // Custom cookies are normalised to strict Netscape format by CookieStore before use.
+            //
+            // The cookies are added on BOTH routes (fast and full). The fast route
+            // also uses them, because "web_embedded" / "tv" / "tv_downgraded" all
+            // support cookies and need no PO token — that is what keeps the fast
+            // start fast even behind a VPN. ("visionos" is deliberately NOT used
+            // when cookies are sent: yt-dlp skips clients that do not support
+            // cookies, which would break the fast route.)
             CookieStore.activeCookiesFile(this)?.let { file ->
                 request.addOption("--cookies", file.absolutePath)
             }
@@ -709,6 +733,8 @@ class DownloadService : Service() {
         val youtube = LinkParser.detectPlatform(url) == "YouTube"
         val hasCookies = CookieStore.hasCookies(this)
         val ownCookies = CookieStore.hasUserSavedCookies(this)
+        // The name of the custom set that is in use, so the message can be specific.
+        val setName = CookieStore.activeCustomNamePublic(this)
         val vpnHint = if (isVpnActive()) " A VPN is connected - turn it off and retry." else ""
         return when {
             l.contains("__main__") || l.contains("libpython.so") ->
@@ -716,19 +742,24 @@ class DownloadService : Service() {
             l.contains("yt-dlp version") && l.contains("warning") && !l.contains("error") ->
                 "The download engine is outdated. Open Downloads and tap the update button, then retry."
             l.contains("asghar_timeout") ->
-                if (youtube && !hasCookies) "Could not start: YouTube did not respond.$vpnHint Add cookies in YouTube Sign-in or tap Retry."
-                else if (youtube) "Could not start: YouTube did not respond in time.$vpnHint Refresh your cookies (YouTube Sign-in) or tap Retry."
+                if (youtube && CookieStore.activeCustomExpired(this))
+                    "Could not start: your cookies \"$setName\" have expired.$vpnHint Export fresh cookies in YouTube Sign-in."
+                else if (youtube && !hasCookies) "Could not start: YouTube did not respond.$vpnHint Add cookies in YouTube Sign-in or tap Retry."
+                else if (youtube && ownCookies)
+                    "Could not start: YouTube did not respond in time.$vpnHint Your cookies \"$setName\" may be blocked - try another set or refresh them in YouTube Sign-in."
+                else if (youtube)
+                    "Could not start: YouTube did not respond in time.$vpnHint Refresh your cookies (YouTube Sign-in) or tap Retry."
                 else "Could not start: the site did not respond in time. Check your internet connection and tap Retry."
             youtube && (l.contains("cookies are no longer valid") || l.contains("cookies have expired") ||
                 l.contains("account cookies")) ->
-                if (ownCookies) "Your cookies are expired (YouTube rotated them). Export fresh cookies from a private/incognito window, close it, then save them again."
-                else "Built-in cookies have expired. Clear them and add your own cookies."
+                if (ownCookies) "Your cookies \"$setName\" are expired (YouTube rotated them). Export fresh cookies from a private/incognito window, close it, then save them again."
+                else "The built-in cookies have expired. Add your own cookies in YouTube Sign-in, then retry."
             youtube && (l.contains("sign in to confirm you") || l.contains("not a bot") ||
                 l.contains("login_required") || l.contains("this video requires login")) ->
                 when {
                     !hasCookies -> "YouTube asked for verification and no cookies are added.$vpnHint Add cookies in YouTube Sign-in, then retry."
-                    ownCookies -> "YouTube rejected your cookies (expired or signed out).$vpnHint Export fresh cookies from a private/incognito window and save them again."
-                    else -> "Built-in cookies are blocked or expired.$vpnHint Clear them and add your own cookies, then retry."
+                    ownCookies -> "YouTube rejected your cookies \"$setName\" (expired, blocked or signed out).$vpnHint Export fresh cookies from a private/incognito window and save them again."
+                    else -> "The built-in cookies are blocked or expired.$vpnHint Add your own cookies in YouTube Sign-in, then retry."
                 }
             l.contains("netscape format") || l.contains("cookies file") || l.contains("cookiejar") ||
                 l.contains("invalid cookie") || l.contains("failed to load cookies") ->
@@ -754,7 +785,8 @@ class DownloadService : Service() {
             l.contains("could not write header") || l.contains("muxer") ->
                 "The video and audio streams could not be combined. Try another quality and retry."
             l.contains("http error 403") || l.contains("forbidden") ->
-                "The site refused the download (403). Update yt-dlp or refresh cookies, then retry."
+                if (youtube && ownCookies) "The site refused the download (403). Your cookies \"$setName\" may be blocked - add a fresh set in YouTube Sign-in and retry."
+                else "The site refused the download (403). Update yt-dlp or refresh cookies, then retry."
             l.contains("http error 429") || l.contains("too many requests") ->
                 "Too many requests. Wait a little and retry."
             l.contains("no space left") -> "Not enough storage space on the phone."

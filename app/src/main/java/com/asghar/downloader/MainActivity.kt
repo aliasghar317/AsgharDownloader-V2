@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.asghar.downloader.databinding.ActivityMainBinding
 import com.asghar.downloader.services.DownloadService
+import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.EdgeToEdge
 import com.asghar.downloader.utils.LinkParser
 import com.asghar.downloader.utils.YoutubeDLManager
@@ -35,12 +36,51 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnDownload.setOnClickListener { startSelectedDownload() }
         binding.btnYoutubeSignIn.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
+        binding.tvCookieHint.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         binding.btnWhatsapp.setOnClickListener { openUrl("https://wa.me/923093472919") }
         binding.btnTelegram.setOnClickListener { openUrl("https://t.me/FsOfFullMargin") }
         binding.btnDownloads.setOnClickListener { startActivity(Intent(this, MyDownloadsActivity::class.java)) }
 
         showOpeningMessage()
         prepareEngine()
+        refreshCookieHint()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The cookie sets can be changed on the cookies screen, so the hint on
+        // the home screen is refreshed every time the app comes back to front.
+        refreshCookieHint()
+    }
+
+    /**
+     * Shows which cookie set is used for YouTube downloads right on the home
+     * screen. YouTube blocks datacenter/VPN addresses, so the person needs to
+     * see at a glance whether a signed-in session is in use.
+     */
+    private fun refreshCookieHint() {
+        val active = CookieStore.activeCustomNamePublic(this)
+        val text: String
+        val color: Int
+        if (active.isNotEmpty()) {
+            val health = CookieStore.customHealth(this, active)
+            text = when {
+                health.expired -> "Cookies: \"$active\" expired - tap to renew"
+                !health.signedIn -> "Cookies: \"$active\" not signed in - tap to fix"
+                else -> "Cookies: \"$active\" active"
+            }
+            color = if (health.expired || !health.signedIn) 0xFFF59E0B.toInt() else 0xFF22C55E.toInt()
+        } else {
+            val health = CookieStore.defaultHealth(this)
+            text = when {
+                !health.exists -> "Cookies: none - tap to add your own (needed for VPN)"
+                health.expired -> "Cookies: built-in expired - tap to add your own"
+                else -> "Cookies: built-in active"
+            }
+            color = if (health.expired) 0xFFF59E0B.toInt() else 0xFF22C55E.toInt()
+        }
+        binding.tvCookieHint.text = text
+        binding.tvCookieHint.setTextColor(color)
     }
 
     private fun showOpeningMessage() {

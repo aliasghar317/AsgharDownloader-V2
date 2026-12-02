@@ -48,8 +48,20 @@
         android:paddingStart="18dp"
         android:paddingEnd="18dp"
         android:paddingTop="9dp"
-        android:paddingBottom="9dp"
+        android:paddingBottom="2dp"
         android:text="yt-dlp version: Checking…"
+        android:textColor="#B9A5F4"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tvCookieStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="0dp"
+        android:paddingBottom="9dp"
+        android:text="Cookies: Checking…"
         android:textColor="#B9A5F4"
         android:textSize="12sp" />
 

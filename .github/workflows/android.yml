@@ -51,6 +51,15 @@ jobs:
     # updater is called from the app's Update button; there is no Gradle
     # downloadLatestYtDlp task in this project.
 
+    # The cookie flow and the player layout are checked by small scripts that
+    # read the real sources, so a change that breaks one of the rules fails
+    # the build before an APK is produced.
+    - name: Check the cookie flow
+      run: python3 tools/cookie_flow_check.py
+
+    - name: Check the player layout
+      run: python3 tools/player_layout_check.py
+
     - name: Build with Gradle
       run: |
         set -o pipefail

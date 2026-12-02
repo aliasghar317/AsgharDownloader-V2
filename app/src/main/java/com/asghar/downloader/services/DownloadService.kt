@@ -27,6 +27,15 @@ class DownloadService : Service() {
     private val generations = ConcurrentHashMap<String, Int>()
 
     companion object {
+        /**
+         * Marker for a download attempt that is made WITHOUT any cookies.
+         *
+         * The token-free YouTube clients (visionos / tv) answer an anonymous
+         * request, and they are the quickest way in - so they are the last
+         * attempt of the fast route.
+         */
+        private const val NO_COOKIES = "__no_cookies__"
+
         private val PROGRESS_RE = Pattern.compile(
             """(\d+(?:\.\d+)?)%\s+of\s+~?\s*([\d.]+)\s*([KMGT]?i?B).*?(?:at\s+([\d.]+)\s*([KMGT]?i?B)/s)?.*?(?:ETA\s+(\d{1,2}:\d{2}(?::\d{2})?))?""",
             Pattern.CASE_INSENSITIVE
@@ -215,22 +224,33 @@ class DownloadService : Service() {
             }
 
             var finished = false
-            // The cookie sets that are tried for this download. The set that is
-            // active is tried first; when YouTube refuses it (which happens when
-            // a set was blocked or expired), the other stored sets are tried as
-            // well. That is what makes a download keep working behind a VPN even
-            // after the built-in cookies went stale.
-            val cookieSets = buildList {
-                val active = CookieStore.activeCustomNamePublic(this@DownloadService)
-                if (active.isNotEmpty()) add(active)
-                addAll(CookieStore.listCustomNames(this@DownloadService).filter { it != active })
-            }
-            // "" means "the built-in cookies" and is always the last resort.
-            val cookieAttempts = cookieSets + ""
+            // The cookie sets that are tried for this download.
+            //
+            // The set that is active is always tried first. When YouTube refuses
+            // it (which happens when a set was blocked or expired), the other
+            // sets and the built-in cookies are tried as well.
+            //
+            // The order was changed on purpose:
+            //  - FAST route: active set -> built-in cookies -> NO cookies.
+            //    The other custom sets are NOT tried here. Every attempt costs a
+            //    watch page and a player request, so walking through four sets
+            //    is exactly what made the download sit on "Starting" for
+            //    minutes. The fast route tries the set in use, the built-in set
+            //    and finally the token-free clients without any cookies - and
+            //    then the full route takes over.
+            //  - FULL route: active set -> the other custom sets -> built-in.
+            //    Here every attempt is worth its time, because this route is
+            //    the reliable one.
+            val activeSet = CookieStore.activeCustomNamePublic(this@DownloadService)
+            val otherSets = CookieStore.listCustomNames(this@DownloadService).filter { it != activeSet }
+            // "" means "the built-in cookies", NO_COOKIES means "no cookies".
+            val fastAttempts = (listOf(activeSet) + "" + NO_COOKIES).distinct()
+            val fullAttempts = (listOf(activeSet) + otherSets + "").distinct()
 
             outer@ for ((index, mode) in plan.withIndex()) {
                 if (!current()) return
                 runCatching { modeFile.writeText(mode) }
+                val cookieAttempts = if (mode == "fast") fastAttempts else fullAttempts
                 for ((cookieIndex, cookieSet) in cookieAttempts.withIndex()) {
                     if (!current()) return
                     // The first attempt of every route uses the set that is active
@@ -255,8 +275,11 @@ class DownloadService : Service() {
                             updateTask(
                                 id, progress = 0, status = "downloading", downloadedBytes = 0L, totalBytes = 0L,
                                 speed = "", eta = "",
-                                error = if (nextName.isEmpty()) "That cookie set did not work. Trying the built-in cookies…"
-                                else "Trying the cookie set \"$nextName\"…"
+                                error = when {
+                                    nextName == NO_COOKIES -> "That cookie set did not work. Trying without cookies…"
+                                    nextName.isEmpty() -> "That cookie set did not work. Trying the built-in cookies…"
+                                    else -> "Trying the cookie set \"$nextName\"…"
+                                }
                             )
                             continue
                         }
@@ -555,11 +578,22 @@ class DownloadService : Service() {
             // Tried LAST (slowest but most reliable fallback, token-free in both generations).
             add("web_embedded")
             if (withCookies) {
-                // Cookies are being sent: every client here supports them and needs no token.
-                // "tv" is tried first because it answers fastest, "tv_downgraded" is the
-                // fallback for when YouTube refuses the current TV client version.
+                // ROOT CAUSE OF "the cookies do not work":
+                // yt-dlp's own authenticated client list is
+                //   _DEFAULT_AUTHED_CLIENTS = ('web_embedded', 'tv_downgraded', 'web')
+                // The old code used the plain TV client instead of "web". That
+                // client does not work with a signed-in session - it answers
+                // with an error, so every download that sent cookies failed.
+                //
+                // "web" does need the JavaScript player, but the library always
+                // appends "--js-runtimes quickjs", and it is the client that
+                // works with a signed-in session.
+                //
+                // The order matters: yt-dlp tries the clients from the END of the
+                // list to the start, so the client written LAST is tried FIRST.
+                // This is exactly yt-dlp's own order.
                 add("tv_downgraded")
-                add("tv")
+                add("web")
             } else if (hasVisionOs) {
                 // Tried FIRST on new runtimes: no JS player, no token, full quality.
                 add("visionos")
@@ -595,14 +629,22 @@ class DownloadService : Service() {
             "4k" -> 2160; "1080p" -> 1080; "720p" -> 720;
             "480p" -> 480; "360p" -> 360; "240p" -> 240; else -> 720
         }
-        // Lowest height accepted by the fast route, so it can never silently give a much lower quality.
-        val minH = when (h) { 2160 -> 1800; 1080 -> 900; 720 -> 600; 480 -> 400; 360 -> 300; else -> 200 }
+        // The requested height is used as a SORTING PREFERENCE (-S res:...), not as a
+        // filter. A strict height window rejected every format of the token-free
+        // YouTube clients (they report an unknown height), which is why the fast
+        // route could not find a format and the download fell back to the slow
+        // full route.
         val platform = LinkParser.detectPlatform(url)
         // The cookie set that is used for THIS attempt:
         //  - a named set -> exactly that set,
         //  - an empty name -> the built-in cookies (used as the last resort when a
-        //    custom set was refused by YouTube).
-        val cookieFile = if (platform == "YouTube") CookieStore.cookiesFileFor(this, cookieSet) else null
+        //    custom set was refused by YouTube),
+        //  - NO_COOKIES -> no cookies at all. The token-free clients
+        //    (visionos / tv) work without a signed-in session and are the
+        //    quickest way in, so this attempt is the last one of the fast route.
+        val cookieFile = if (platform == "YouTube" && cookieSet != NO_COOKIES) {
+            CookieStore.cookiesFileFor(this, cookieSet)
+        } else null
         when (quality) {
             "mp3" -> {
                 // Audio-only download.
@@ -628,25 +670,40 @@ class DownloadService : Service() {
             }
             else -> {
                 if (platform == "YouTube" && fast) {
-                    // The fast route uses the tv / android_sdkless / web_safari / web_embedded clients.
-                    // Those do NOT all offer avc1 (the Safari client returns VP9/AV1 in HLS), so the
-                    // strict avc1-only filter of the old code made the fast route pick nothing.
-                    // Now: a combined stream first, then any video+audio pair, with avc1/mp4 only as
-                    // a preference. The height window keeps the requested quality.
+                    // ROOT CAUSE OF "this quality is not offered on the quick route":
+                    // the old filter asked for a height window, e.g.
+                    //   b[height<=720][height>=600][vcodec!=none][acodec!=none]
+                    // The token-free clients report many of their formats with an
+                    // UNKNOWN height (the combined formats have no height at all),
+                    // so the window rejected every one of them and the fast route
+                    // picked nothing. The download then fell back to the full
+                    // route, which needs the JavaScript player - that is the
+                    // 2-3 minute wait and the few megabytes of wasted data.
+                    //
+                    // The height is now a PREFERENCE (sorting), not a filter, and
+                    // every fallback is a format that really has both a video and
+                    // an audio track - so the download always keeps its sound.
                     request.addOption(
                         "-f",
-                        "b[height<=$h][height>=$minH][vcodec!=none][acodec!=none]/" +
-                            "bv[height<=$h][height>=$minH][vcodec!=none]+ba[acodec!=none]/" +
-                            "bv*[vcodec^=avc1][height<=$h][height>=$minH]+ba[ext=m4a]/" +
-                            "bv*[vcodec^=avc1][height<=$h][height>=$minH]+ba/" +
-                            "b[vcodec!=none][acodec!=none]/b"
+                        "b[vcodec!=none][acodec!=none]/" +
+                            "bv[vcodec!=none]+ba[acodec!=none]/" +
+                            "bv*[vcodec^=avc1]+ba[ext=m4a]/" +
+                            "bv*[vcodec^=avc1]+ba/" +
+                            "b[vcodec!=none]/b"
                     )
+                    request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                 } else if (platform == "YouTube") {
-                    // Strict mp4/avc1 preference for YouTube so merge is reliable.
+                    // The full route prefers mp4/avc1 so that the merge is
+                    // reliable, but the fallbacks are formats that really exist:
+                    // the token-free clients report many formats with an
+                    // UNKNOWN height, so a strict height filter would leave
+                    // nothing to pick. The height is a preference instead.
                     request.addOption(
                         "-f",
-                        "bv*[ext=mp4][vcodec^=avc1][height<=$h]+ba[ext=m4a]/bv*[ext=mp4][height<=$h]+ba[ext=m4a]/b[ext=mp4][height<=$h]/bv*[height<=$h]+ba/b[height<=$h]/b"
+                        "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/" +
+                            "b[ext=mp4]/bv*+ba/b"
                     )
+                    request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                 } else {
                     // Facebook / Instagram / TikTok / others.
                     // The old string started with "best[height<=H][ext=mp4]" — "best" may resolve to a
@@ -658,11 +715,12 @@ class DownloadService : Service() {
                     // [acodec!=none] / [vcodec!=none] keep the two halves from being swapped.
                     request.addOption(
                         "-f",
-                        "b[height<=$h][vcodec!=none][acodec!=none]/b[vcodec!=none][acodec!=none]/" +
-                            "bv[height<=$h][vcodec!=none]+ba[acodec!=none]/" +
+                        "b[vcodec!=none][acodec!=none]/" +
                             "bv[vcodec!=none]+ba[acodec!=none]/" +
-                            "b[vcodec!=none][acodec!=none]/b"
+                            "bv[vcodec!=none]+ba[acodec!=none]/" +
+                            "b[vcodec!=none]/b"
                     )
+                    request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                 }
             }
         }
@@ -685,9 +743,15 @@ class DownloadService : Service() {
             request.addOption("--fragment-retries", "25")
             request.addOption("--socket-timeout", "30")
         } else if (fast) {
-            request.addOption("--retries", "5")
-            request.addOption("--fragment-retries", "10")
+            // The fast route must answer quickly, so it does not retry inside
+            // yt-dlp. When it is refused the app itself moves on to the next
+            // cookie set and then to the full route, which is far more useful
+            // than yt-dlp silently retrying the same refused request (that was
+            // the wasted data and the long wait).
+            request.addOption("--retries", "1")
+            request.addOption("--fragment-retries", "3")
             request.addOption("--socket-timeout", "15")
+            request.addOption("--extractor-retries", "0")
         } else {
             request.addOption("--retries", "20")
             request.addOption("--fragment-retries", "20")
@@ -737,10 +801,32 @@ class DownloadService : Service() {
             //    single light HTML request, so the start is still fast.
             // The per-client ytcfg downloads are skipped in both cases: those are the big
             // requests, and the defaults are enough for the token-free clients.
-            val playerSkip = if (cookieFile != null) "configs" else "webpage,configs"
+            //
+            // "initial_data" is skipped as well, and that is the big one for the
+            // data use: without it yt-dlp downloads the "initial data" API
+            // JSON, which is 1-2 MB of useless information (it is only used to
+            // find out whether the account is a premium subscriber). Skipping it
+            // saves those megabytes on every single attempt.
+            val playerSkip = if (cookieFile != null) "configs,initial_data" else "webpage,configs,initial_data"
             request.addOption(
                 "--extractor-args",
                 "youtube:player_client=${fastPlayerClients(cookieFile != null)};player_skip=$playerSkip"
+            )
+        } else if (platform == "YouTube") {
+            // THE FULL ROUTE (the fallback when the fast route was refused).
+            //
+            // It solves the JavaScript challenge, so it needs the watch page and
+            // the per-client config. But the "initial data" JSON is skipped even
+            // here: it is 1-2 MB and is only used to find out whether the
+            // account is a premium subscriber.
+            //
+            // The same cookie-aware client list is used, so the full route does
+            // not fall back to the "web" client either when cookies are sent -
+            // the "web" client needs a PO token, and without one its formats
+            // are dropped.
+            request.addOption(
+                "--extractor-args",
+                "youtube:player_client=${fastPlayerClients(cookieFile != null)};player_skip=initial_data"
             )
         }
         if (platform == "YouTube") {

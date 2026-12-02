@@ -99,6 +99,12 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var locked = false
     private var inPip = false
     private var audioMode = false
+
+    /**
+     * True once the player has reported the real tracks of the current item.
+     * Until then the audio mode is only a guess from the file name.
+     */
+    private var tracksKnown = false
     private var userSeeking = false
     private var speedIndex = 1
     private val speeds = floatArrayOf(0.5f, 1f, 1.25f, 1.5f, 2f)
@@ -120,7 +126,11 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
     private val hideControlsRunnable = Runnable { hideControls() }
     private val hideIndicatorRunnable = Runnable { indicator.visibility = View.GONE }
-    private val hideUnlockRunnable = Runnable { if (locked) btnUnlock.visibility = View.GONE }
+    private val hideUnlockRunnable = Runnable {
+        // After a few seconds the unlock button hides again; the lock button
+        // stays hidden because the screen is still locked.
+        if (locked) btnUnlock.visibility = View.GONE
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -219,12 +229,18 @@ class VideoPlayerActivity : AppCompatActivity() {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = updatePlayIcon()
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // The next item has its own tracks, so the guess is reset.
+            tracksKnown = false
             refreshForCurrentItem()
             showControls()
         }
 
         override fun onTracksChanged(tracks: Tracks) {
             if (tracks.groups.isEmpty()) return
+            // The real tracks decide whether this is an audio file. A file that
+            // carries a video track is always played as a video, even when it
+            // was saved with an "mp3" quality.
+            tracksKnown = true
             val hasVideo = tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
             val hasAudio = tracks.isTypeSelected(C.TRACK_TYPE_AUDIO)
             if (hasVideo) setAudioMode(false) else if (hasAudio) setAudioMode(true)
@@ -263,17 +279,44 @@ class VideoPlayerActivity : AppCompatActivity() {
         btnPrev.alpha = if (uris.size > 1) 1f else 0.35f
         btnNext.alpha = if (p.hasNextMediaItem()) 1f else 0.35f
 
-        // First guess for audio files; confirmed later from the real tracks.
-        val id = ids.getOrNull(index).orEmpty()
-        val ext = uris.getOrNull(index).orEmpty().substringBefore('?').substringAfterLast('.', "").lowercase()
-        val quality = DownloadStore.get(this, id)?.quality.orEmpty()
-        setAudioMode(quality == "mp3" || ext in AUDIO_EXT)
+        // The audio mode is decided by the REAL media tracks (see
+        // onTracksChanged), not by the file name or the quality that was
+        // requested. Guessing from the extension switched the audio panel on
+        // for videos that were saved with an "mp3" quality, and the dark
+        // panel then showed up over the video.
+        //
+        // Until the tracks are known, the file name is only a hint: a file
+        // that really is an audio file gets the audio panel as soon as the
+        // player reports its tracks. When the new item is NOT an audio file
+        // the panel is switched off straight away, so a panel of the previous
+        // item can never stay on the screen.
+        if (!tracksKnown) {
+            val ext = uris.getOrNull(index).orEmpty().substringBefore('?').substringAfterLast('.', "").lowercase()
+            if (ext in AUDIO_EXT) setAudioMode(true) else setAudioMode(false)
+        }
     }
 
     private fun setAudioMode(on: Boolean) {
         audioMode = on
-        audioPanel.visibility = if (on) View.VISIBLE else View.GONE
-        audioVisual.setPlaying(player?.isPlaying == true)
+        // The panel is INVISIBLE and not GONE when it is not in use.
+        //
+        // The player uses a SurfaceView, and a SurfaceView renders in its own
+        // hardware layer that sits ABOVE the normal view hierarchy on some
+        // devices. A GONE parent is not enough there: the panel's dark
+        // background still showed up as a black rectangle under the video
+        // (that is the empty box that was seen in the middle of the screen).
+        // INVISIBLE keeps the panel in the hierarchy but draws nothing, so
+        // nothing can leak through the surface.
+        audioPanel.visibility = if (on) View.VISIBLE else View.INVISIBLE
+        // The children are hidden as well, so a leftover title can never show
+        // up over a video.
+        audioBrandTitle.visibility = if (on) View.VISIBLE else View.GONE
+        audioTitle.visibility = if (on) View.VISIBLE else View.GONE
+        audioVisual.visibility = if (on) View.VISIBLE else View.GONE
+        audioVisual.setPlaying(on && player?.isPlaying == true)
+        // The gesture layer swallows every touch. In audio mode it is switched
+        // off, so the visualizer and the title are not covered by it.
+        gestureLayer.isClickable = !on
         if (on) {
             // The colorful "ASGHAR DOWNLOADER" title is the same animated view the home screen
             // uses. restartAnimation() is called on every switch into audio mode because the
@@ -402,13 +445,23 @@ class VideoPlayerActivity : AppCompatActivity() {
             Toast.makeText(this, "Screen locked", Toast.LENGTH_SHORT).show()
             showUnlockTemporarily()
         } else {
+            // The unlock button disappears and the lock button takes its place
+            // again - both live in the same slot of the bottom bar, so the
+            // player never shows a button in one place and its counterpart in
+            // another.
             btnUnlock.visibility = View.GONE
+            btnLock.visibility = View.VISIBLE
             controls.visibility = View.VISIBLE
             scheduleHide()
         }
     }
 
+    /**
+     * Shows the unlock button in the place of the lock button for a moment, so
+     * the person can undo the lock without hunting for it.
+     */
     private fun showUnlockTemporarily() {
+        btnLock.visibility = View.GONE
         btnUnlock.visibility = View.VISIBLE
         handler.removeCallbacks(hideUnlockRunnable)
         handler.postDelayed(hideUnlockRunnable, 3000L)
@@ -480,6 +533,11 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
         })
         gestureLayer.setOnTouchListener { _, ev ->
+            // In audio mode the gesture layer must NOT swallow the touches: the
+            // visualizer and the audio title live under it and have to be able
+            // to receive them (the panel is above the player, the layer is
+            // above the panel).
+            if (audioMode) return@setOnTouchListener false
             detector.onTouchEvent(ev)
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) endGesture()
             true

@@ -15,12 +15,16 @@
         app:surface_type="surface_view"
         app:use_controller="false" />
 
-    <!-- Audio files: animated visualizer instead of a black screen -->
+    <!-- Audio files: animated visualizer instead of a black screen.
+         The panel itself has NO background: the player shows the video in a
+         SurfaceView, and a SurfaceView is drawn in its own layer ABOVE the
+         normal views. A background on this panel was therefore visible as an
+         empty dark box under the video. The dark background is drawn by the
+         visualizer itself, which only runs in audio mode. -->
     <FrameLayout
         android:id="@+id/audioPanel"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#0B0B14"
         android:visibility="gone">
 
         <com.asghar.downloader.views.AudioVisualizerView
@@ -234,13 +238,30 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <ImageButton
-                    android:id="@+id/btnLock"
+                <!-- The lock button. When the screen is locked this slot shows
+                     the unlock button instead, so the two never appear in
+                     different places (MI Video Player style). -->
+                <FrameLayout
                     android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Lock screen"
-                    android:src="@drawable/ic_player_lock" />
+                    android:layout_height="44dp">
+
+                    <ImageButton
+                        android:id="@+id/btnLock"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Lock screen"
+                        android:src="@drawable/ic_player_lock" />
+
+                    <ImageButton
+                        android:id="@+id/btnUnlock"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Unlock screen"
+                        android:src="@drawable/ic_player_unlock"
+                        android:visibility="gone" />
+                </FrameLayout>
 
                 <View
                     android:layout_width="0dp"
@@ -251,26 +272,32 @@
                     android:id="@+id/btnPrev"
                     android:layout_width="52dp"
                     android:layout_height="52dp"
-                    android:background="@drawable/player_round_btn"
+                    android:background="@drawable/player_side_btn"
                     android:contentDescription="Previous video"
+                    android:padding="14dp"
+                    android:scaleType="fitCenter"
                     android:src="@drawable/ic_player_prev" />
 
                 <ImageButton
                     android:id="@+id/btnPlay"
                     android:layout_width="68dp"
                     android:layout_height="68dp"
-                    android:layout_marginStart="24dp"
-                    android:layout_marginEnd="24dp"
-                    android:background="@drawable/player_round_btn"
+                    android:layout_marginStart="22dp"
+                    android:layout_marginEnd="22dp"
+                    android:background="@drawable/player_play_btn"
                     android:contentDescription="Play or pause"
+                    android:padding="18dp"
+                    android:scaleType="fitCenter"
                     android:src="@drawable/ic_player_pause" />
 
                 <ImageButton
                     android:id="@+id/btnNext"
                     android:layout_width="52dp"
                     android:layout_height="52dp"
-                    android:background="@drawable/player_round_btn"
+                    android:background="@drawable/player_side_btn"
                     android:contentDescription="Next video"
+                    android:padding="14dp"
+                    android:scaleType="fitCenter"
                     android:src="@drawable/ic_player_next" />
 
                 <View
@@ -285,15 +312,4 @@
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>
-
-    <ImageButton
-        android:id="@+id/btnUnlock"
-        android:layout_width="52dp"
-        android:layout_height="52dp"
-        android:layout_gravity="center_vertical|start"
-        android:layout_marginStart="20dp"
-        android:background="@drawable/player_round_btn"
-        android:contentDescription="Unlock screen"
-        android:src="@drawable/ic_player_unlock"
-        android:visibility="gone" />
 </FrameLayout>

@@ -375,3 +375,92 @@ imported. Adding the import fixed it.
   syntax that is incompatible with the library's Python 3.12 runtime.
 * A real device test is still needed: install the APK fresh (no update button press), download a
   public YouTube video, and confirm that no "older than 90 days" message appears.
+
+---
+
+## 6. Cookies: named sets, expiry awareness and the VPN case
+
+### What the user reported
+
+> "Default cookies lagi thi. Us ka kaam ye tha ke jab VPN connect hota he to YouTube videos
+> download nhin hoti thi. Phir mene cookies shamil ki to us ke baad YouTube videos download hoti
+> he. Aur cookies default ke ilawa mene is me custom cookies lagane wala system bhi shamil kiya
+> he. Agar kabhi bhi default wali cookies expire ya block ho jati he to ham custom cookies add
+> kr ke bhi YouTube videos VPN connected bhi download kr sakte he."
+
+The root cause is now clear from the yt-dlp source: **YouTube checks the IP address as well as
+the cookies.** The bundled cookies are one shared signed-in session; when the phone goes through
+a VPN the address changes to a datacenter IP, and YouTube refuses that session. That is why the
+built-in cookies worked at home and stopped working behind a VPN.
+
+### What was changed
+
+**Named cookie sets (up to five).**
+`CookieStore` no longer keeps a single custom file. Each pasted set is stored under a name of
+the person's choosing ("Home", "VPN", "Work") in `filesDir/cookie_sets/<name>.txt`, and the
+active set is remembered. The cookies screen lists every set with its state and lets the person
+switch between them with one tap.
+
+**The built-in set stays available.**
+The bundled cookies are listed as their own entry. They can be removed ("Remove built-in") and
+brought back at any time ("Restore built-in"), so a set that expired is not a dead end.
+
+**Expiry is detected and shown.**
+`CookieStore.analyse()` reads the expiry of every cookie line and reports
+`expired` / `not signed in` / `ready` plus the date on which the session cookies run out. That
+state is shown on the cookies screen, on the home screen and on the Downloads screen, so the
+person can renew a set before it fails instead of guessing.
+
+**The fast route now uses the cookies too.**
+This was the real reason the fast route could not work behind a VPN. Two things were wrong:
+
+1. `--cookies` was only added on the *full* route. The fast route ran without a session.
+2. The fast route asked for the `visionos` client, which **does not support cookies**. In
+   yt-dlp's `INNERTUBE_CLIENTS` table `visionos` has no `SUPPORTS_COOKIES` flag, and
+   `_video.py` drops such clients once the request is authenticated:
+   `Skipping client "visionos" since it does not support cookies`.
+   So even with cookies present the fastest client was silently thrown away.
+
+The client list is now chosen from the clients that support cookies **and** need no PO token:
+`web_embedded`, `tv` and `tv_downgraded` all have `SUPPORTS_COOKIES: True` and
+`GVS_PO_TOKEN_POLICY.required = False`. `visionos` is only used when no cookies are sent.
+
+| cookies in use | client list (the last entry is tried first) |
+|---|---|
+| yes | `web_embedded, tv_downgraded, tv` |
+| no, runtime >= 2026.01 | `web_embedded, visionos, tv_downgraded` |
+| no, older runtime | `web_embedded, tv, android_sdkless` |
+
+**The watch page is fetched when cookies are in use.**
+`player_skip=webpage,configs` skipped the watch page, but that page is where yt-dlp finds
+`LOGGED_IN`, the visitor data and the session index of the signed-in session. Without them the
+request went out unsigned and YouTube refused it. The skip list is now `configs` when cookies
+are used (one extra light HTML request) and `webpage,configs` when they are not (the fast
+anonymous start).
+
+**The other sets are tried automatically.**
+When YouTube refuses a set before any data arrives, the download continues with the next stored
+set and finally with the built-in one, and the status line says which set is being tried. A
+session that is blocked on one IP can therefore still work through another set.
+
+**The old single cookie file is migrated.**
+Earlier builds stored the custom cookies in `filesDir/youtube_cookies.txt`. That file is moved
+into the new system as the set "Previous cookies" on first use, so the cookies a person already
+saved keep working after the update.
+
+### The screens
+
+* **Home** – a line under the sign-in button shows the active set and whether it is still valid.
+* **YouTube Sign-in** – every set with its state, the built-in set, "Restore built-in",
+  "Remove built-in", and a name field for new sets.
+* **Downloads** – the same cookie line under the yt-dlp version.
+
+### Verification
+
+CI runs `46924108688`, `46925933951` and `46927314959` — all **success**, with the
+`app-debug` APK uploaded each time. The client behaviour was checked against the bundled
+yt-dlp source (`yt_dlp/extractor/youtube/_base.py::INNERTUBE_CLIENTS` and
+`_video.py::_extract_player_responses` / `_download_initial_webpage`).
+
+A real device test is still needed: turn the VPN on, add a cookie set exported while logged
+in, and confirm that a YouTube video downloads with it.

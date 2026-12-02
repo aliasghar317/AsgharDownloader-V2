@@ -47,7 +47,24 @@ jobs:
     # downloadLatestYtDlp task in this project.
 
     - name: Build with Gradle
-      run: ./gradlew assembleDebug
+      run: |
+        set -o pipefail
+        ./gradlew assembleDebug --stacktrace 2>&1 | tee build-log.txt
+        status=${PIPESTATUS[0]}
+        {
+          echo "### Gradle build output"
+          echo '```'
+          cat build-log.txt
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+        exit "$status"
+
+    - name: Upload build log
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: build-log
+        path: build-log.txt
 
     - name: Upload APK
       uses: actions/upload-artifact@v4

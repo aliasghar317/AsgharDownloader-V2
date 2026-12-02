@@ -212,6 +212,53 @@ player** (`REQUIRE_JS_PLAYER = False`, verified in `yt_dlp/extractor/youtube/_ba
   60 s is only a safety net for a slow mobile network); the "getting ready" note now also appears
   on the fast route after 30 s. The full cookie route (fallback) is unchanged.
 
+### 4b. The in-app yt-dlp update button and the fast route (added after the update button was confirmed to work)
+
+The user pointed out that the app already has an "update yt-dlp" button on the Downloads screen and
+that pressing it installs the latest yt-dlp and makes downloads work. That is correct, and it has an
+important consequence: **the yt-dlp runtime on the phone is not fixed** — it is yt-dlp **2025.11.12**
+until the button is pressed, and a 2026.x release afterwards.
+
+The YouTube player clients changed between those two releases, so a single hard-coded client list
+cannot be right for both:
+
+| client | bundled 2025.11.12 | updated 2026.x | JS player needed | GVS PO token needed |
+|---|---|---|---|---|
+| `visionos` | **does not exist** | yes | no | no |
+| `tv` | yes | yes | no | no |
+| `tv_downgraded` | yes | yes | no | no |
+| `web_embedded` | yes | yes | no | no |
+| `android_sdkless` | yes | removed | no | no |
+| `web_safari` | yes | yes | no | **yes** |
+| `web` | yes | yes | **yes** | yes |
+
+(The "JS player" and "GVS PO token" columns are read from
+`yt_dlp/extractor/youtube/_base.py::INNERTUBE_CLIENTS` and the `GvsPoTokenPolicy` of each release.)
+
+What was implemented:
+
+* `YoutubeDLManager.runtimeVersion()` — the release of the yt-dlp that is actually installed. The
+  updater stores the release tag in SharedPreferences, so the value is available as soon as the
+  button has been used; otherwise the known bundled release (`2025.11.12`) is used. The value is
+  cached and cleared after a successful update, so **no extra yt-dlp process is ever started**
+  just to read the version.
+* `DownloadService.fastPlayerClients()` — picks a client list that is valid for the installed
+  runtime **and** needs neither a JavaScript player nor a PO token:
+  * bundled runtime -> `web_embedded, tv, android_sdkless`
+  * updated runtime -> `web_embedded, tv_downgraded, visionos`
+  The order matters: `_extract_player_responses()` does `clients = clients[::-1]` and then pops
+  from the end, so **the last entry is tried first** — that is where the fastest client is put.
+* `web_safari` was deliberately **removed** from the fast route: on newer runtimes it inherits the
+  web PO-token policy, and without a token its formats are dropped, which would leave only a
+  low-quality fallback.
+* The version comparison is done on parsed year/month numbers, not on string comparison, so
+  "2026.1.5" is handled correctly too.
+* `MyDownloadsActivity` now shows the real runtime version (`yt-dlp 2025.11.12 (bundled)`) instead
+  of "Version unavailable" when the update button has never been pressed.
+
+Everything else in the fast route (the fallback to the full cookie route, the 60 s watchdog, the
+`player_skip=webpage,configs` flags) is unchanged and works with both runtime generations.
+
 ### Verification
 
 The four fixes were validated by reading the bundled yt-dlp 2025.11.12 source in

@@ -130,7 +130,12 @@ object YoutubeDLManager {
             }
 
             runtimeDir.mkdirs()
-            val bundled = app.resources.openRawResource(R.raw.yt_dlp_zipapp)
+            // The resource is called "ytdlp" on purpose: that is the name the
+            // library uses for its own copy (res/raw/ytdlp). The resource of the
+            // app replaces the one of the library during the merge, so the APK
+            // carries ONE yt-dlp instead of two - the current one, not the old
+            // 2025.11.12 of the library. That saves about 3 MB.
+            val bundled = app.resources.openRawResource(R.raw.ytdlp)
             bundled.use { input ->
                 runtimeFile.outputStream().use { output -> input.copyTo(output) }
             }
@@ -142,6 +147,17 @@ object YoutubeDLManager {
                 return false
             }
             Log.i(TAG, "Installed bundled yt-dlp into runtime folder ($size bytes)")
+            // Safety net: the resource of the app has to have replaced the one of
+            // the library during the merge. If it did not, the library would put
+            // its own old copy (2025.11.12) in place and the person would see the
+            // "your yt-dlp is older than 90 days" warning again. The version is
+            // read out of the file that was just written, so this costs nothing.
+            val writtenVersion = readVersionFromZipApp(runtimeFile)
+            if (writtenVersion == null) {
+                Log.w(TAG, "The bundled yt-dlp version could not be read")
+            } else if (!isAtLeastAsNew(writtenVersion, BUNDLED_VERSION)) {
+                Log.w(TAG, "The bundled yt-dlp is older than expected ($writtenVersion)")
+            }
             // The runtime changed, so the cached version is dropped and the
             // value that the library keeps in its settings is refreshed -
             // otherwise it would still name the version that was there

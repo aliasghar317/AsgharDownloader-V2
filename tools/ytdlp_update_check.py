@@ -86,6 +86,55 @@ def main():
     check("the bundled runtime is installed", "installBundledYtDlp" in src)
     check("the bundled runtime is current", "BUNDLED_VERSION" in src)
 
+    print("7) the APK carries ONE yt-dlp, and it is the current one")
+    # The library ships its own res/raw/ytdlp (the old 2025.11.12). The app
+    # has a resource with the SAME name, so the app's copy replaces the one of
+    # the library during the merge. That way the APK does not carry two yt-dlp
+    # files and the old one can never end up on the phone.
+    raw_dir = os.path.join(REPO_ROOT, "app", "src", "main", "res", "raw")
+    names = sorted(os.listdir(raw_dir)) if os.path.isdir(raw_dir) else []
+    check("the app ships exactly one yt-dlp resource", names == ["ytdlp"], names)
+    check("the app reads that resource", "R.raw.ytdlp" in src)
+    check(
+        "the old resource name is not used any more",
+        "R.raw.yt_dlp_zipapp" not in src,
+    )
+    if names == ["ytdlp"]:
+        path = os.path.join(raw_dir, "ytdlp")
+        size = os.path.getsize(path)
+        check("the bundled yt-dlp is a real file", size > 1_000_000, size)
+        # The version has to be read out of the file itself.
+        try:
+            import zipfile
+
+            with zipfile.ZipFile(path) as z:
+                version = ""
+                for entry in z.namelist():
+                    if entry.endswith("yt_dlp/version.py"):
+                        for line in z.read(entry).decode("utf-8", "ignore").splitlines():
+                            if line.startswith("__version__"):
+                                version = line.split("=")[1].strip().strip("'\"")
+                                break
+                        break
+        except Exception as e:  # pragma: no cover - only a broken file
+            version = ""
+            print("   (could not read the version: %s)" % e)
+        check("the version can be read out of the file", version != "", version)
+        if version:
+            check(
+                "the bundled version is not the old one of the library",
+                not version.startswith("2025.11"),
+                version,
+            )
+            m = re.search(r"(\d{4})\.(\d{2})\.(\d{2})", version)
+            if m:
+                year, month = int(m.group(1)), int(m.group(2))
+                check(
+                    "the bundled version is newer than 90 days old",
+                    year > 2026 or (year == 2026 and month >= 6),
+                    version,
+                )
+
     print()
     if FAILURES:
         print(f"FAILED: {len(FAILURES)} check(s): {', '.join(FAILURES)}")

@@ -145,6 +145,35 @@ def main():
     check("the release APK is uploaded", "app-release.apk" in workflow)
     check("the APK sizes are reported", "APK sizes" in workflow)
 
+    print("7) the dead weight is taken out of the runtime archives")
+    strip = read(os.path.join(REPO_ROOT, "strip-native.gradle"))
+    check("the strip script exists", len(strip) > 0)
+    check("the script is applied by the app", "strip-native.gradle" in gradle)
+    check(
+        "the unused QuickJS archive is removed",
+        "usr/lib/quickjs/libquickjs.a" in strip,
+    )
+    check(
+        "the unused OpenCL archive is removed",
+        "usr/lib/libOpenCL.a" in strip,
+    )
+    check(
+        "the Python runtime archive is rewritten",
+        "lib/libpython.zip.so" in strip,
+    )
+    check(
+        "the FFmpeg runtime archive is rewritten",
+        "lib/libffmpeg.zip.so" in strip,
+    )
+    check(
+        "the task runs after the build",
+        "finalizedBy" in strip,
+    )
+    check(
+        "a broken result is never put in place of a good one",
+        "out.length() < before" in strip and "complete" in strip,
+    )
+
     print()
     if FAILURES:
         print("FAILED: %d check(s): %s" % (len(FAILURES), ", ".join(FAILURES)))

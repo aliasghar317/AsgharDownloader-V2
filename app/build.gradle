@@ -56,6 +56,10 @@ android {
     }
 }
 
+// Removes the files that the yt-dlp runtime never reads out of the native
+// archives inside the APK (about 6.3 MB). No feature is touched.
+apply from: rootProject.file('strip-native.gradle')
+
 dependencies {
     implementation 'androidx.core:core-ktx:1.10.1'
     implementation 'androidx.appcompat:appcompat:1.6.1'

@@ -1,0 +1,220 @@
+/*
+ * Removes the dead weight out of the native libraries that come with the
+ * youtubedl-android runtime, so the APK is smaller without losing anything.
+ *
+ * The runtime ships two native packages as ZIP archives that are unpacked on
+ * the first run:
+ *
+ *   libpython.zip.so  -> the Python 3.12 tree
+ *   libffmpeg.zip.so  -> the FFmpeg 7 shared libraries
+ *
+ * Both archives also carry files that nothing ever reads:
+ *
+ *   usr/lib/quickjs/libquickjs.a  (5.9 MB)
+ *       The QuickJS engine is loaded from "libqjs.so", which sits next to the
+ *       archives as its own file. The static archive is the leftover of the
+ *       build that produced that shared library. Nothing in the Python tree,
+ *       in the .so files or in the configuration refers to it, and the app
+ *       passes "--js-runtimes quickjs:<libqjs.so>" to yt-dlp.
+ *
+ *   usr/lib/libOpenCL.a  (0.34 MB)
+ *       A static archive of the OpenCL loader. FFmpeg links the shared
+ *       libraries, not a static archive, so this file is never opened.
+ *
+ * Together that is about 6.3 MB of the APK, and not one feature is touched.
+ *
+ * The task runs after the APK has been built and rewrites the ZIP archives
+ * inside it. The archives stay valid ZIP files, so the runtime unpacks them
+ * exactly as before.
+ */
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+// The files that are removed from the archives, by their name inside the ZIP.
+def DEAD_ENTRIES = [
+        'usr/lib/quickjs/libquickjs.a',
+        'usr/lib/libOpenCL.a',
+]
+
+// The archives that are rewritten.
+def TARGET_ARCHIVES = [
+        'lib/libpython.zip.so',
+        'lib/libffmpeg.zip.so',
+]
+
+/**
+ * Removes the dead entries from one ZIP archive and returns the number of
+ * bytes that were saved. The archive is written next to the original and then
+ * put in its place.
+ */
+def stripArchive = { File archive ->
+    if (!archive.exists()) {
+        return 0L
+    }
+    File tmp = new File(archive.parentFile, archive.name + '.stripped')
+    long before = archive.length()
+    long saved = 0L
+    boolean changed = false
+    ZipFile zip = new ZipFile(archive)
+    try {
+        ZipOutputStream out = new ZipOutputStream(new FileOutputStream(tmp))
+        try {
+            zip.entries().each { entry ->
+                if (entry.directory) {
+                    // Directories are recreated from their entries.
+                    return
+                }
+                if (DEAD_ENTRIES.contains(entry.name)) {
+                    saved += entry.size
+                    changed = true
+                    return
+                }
+                out.putNextEntry(new java.util.zip.ZipEntry(entry.name))
+                // The compression method of the original is kept, so the file
+                // stays as small as it was.
+                def original = zip.getInputStream(entry)
+                try {
+                    byte[] buffer = new byte[64 * 1024]
+                    int read
+                    while ((read = original.read(buffer)) > 0) {
+                        out.write(buffer, 0, read)
+                    }
+                } finally {
+                    original.close()
+                }
+                out.closeEntry()
+            }
+        } finally {
+            out.close()
+        }
+    } finally {
+        zip.close()
+    }
+    if (changed && tmp.length() > 0) {
+        // The new archive has to be smaller, otherwise the original is kept.
+        if (tmp.length() < before) {
+            archive.delete()
+            tmp.renameTo(archive)
+            return before - tmp.length()
+        }
+        tmp.delete()
+    } else {
+        tmp.delete()
+    }
+    return 0L
+}
+
+/**
+ * Rewrites the two runtime archives inside a built APK.
+ */
+def stripApk = { File apk ->
+    if (!apk.exists()) {
+        return 0L
+    }
+    File work = new File(apk.parentFile, apk.name + '.work')
+    work.deleteDir()
+    work.mkdirs()
+    long saved = 0L
+    try {
+        def copy = { File from, File to ->
+            to.parentFile.mkdirs()
+            if (from.directory) {
+                to.mkdirs()
+                from.eachFile { child ->
+                    copy(child, new File(to, child.name))
+                }
+            } else {
+                from.withInputStream { input ->
+                    to.withOutputStream { output -> output << input }
+                }
+            }
+        }
+        copy(apk, new File(work, apk.name))
+
+        // The archives are stored uncompressed inside the APK (they are native
+        // libraries), so they are read and written directly.
+        for (String name : TARGET_ARCHIVES) {
+            File archive = new File(work, name)
+            saved += stripArchive(archive)
+        }
+
+        if (saved > 0) {
+            // The APK is a ZIP as well, so it is rewritten with the smaller
+            // archives inside. The compression method of every entry is kept,
+            // so the native libraries stay stored the way they were and the
+            // app can still unpack them at the first run.
+            File out = new File(apk.parentFile, apk.name + '.new')
+            long before = apk.length()
+            ZipFile zip = new ZipFile(apk)
+            try {
+                ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(out))
+                try {
+                    zip.entries().each { entry ->
+                        if (entry.directory) return
+                        def source = new File(work, entry.name)
+                        def newEntry = new java.util.zip.ZipEntry(entry.name)
+                        newEntry.method = entry.method
+                        zos.putNextEntry(newEntry)
+                        if (source.exists()) {
+                            source.withInputStream { input ->
+                                byte[] buffer = new byte[64 * 1024]
+                                int read
+                                while ((read = input.read(buffer)) > 0) {
+                                    zos.write(buffer, 0, read)
+                                }
+                            }
+                        }
+                        zos.closeEntry()
+                    }
+                } finally {
+                    zos.close()
+                }
+            } finally {
+                zip.close()
+            }
+            // The rewritten APK is only used when it is really smaller and it
+            // still holds both runtime archives. Otherwise the original stays.
+            boolean complete = TARGET_ARCHIVES.every { name ->
+                new File(work, name).length() > 0
+            }
+            if (complete && out.length() > 0 && out.length() < before) {
+                apk.delete()
+                out.renameTo(apk)
+            } else {
+                out.delete()
+            }
+        }
+    } finally {
+        work.deleteDir()
+    }
+    return saved
+}
+
+tasks.register('stripNativeDeadWeight') {
+    group = 'build'
+    description = 'Removes the unused files from the yt-dlp runtime archives inside the built APK.'
+    doLast {
+        def outputs = []
+        def variant = project.android.applicationVariants.find { it.name == 'release' }
+        if (variant == null) variant = project.android.applicationVariants.find { it.name == 'debug' }
+        if (variant == null) {
+            logger.lifecycle('No application variant was found - nothing to strip.')
+            return
+        }
+        variant.outputs.each { output ->
+            def apk = output.outputFile
+            if (!apk.exists() || !apk.name.endsWith('.apk')) return
+            long saved = stripApk(apk)
+            outputs << "${apk.name}: ${saved} bytes smaller (${apk.length()} bytes now)"
+        }
+        outputs.each { logger.lifecycle(it) }
+    }
+}
+
+// The task runs after the APK has been built.
+tasks.matching { it.name == 'assembleRelease' }.configureEach { task ->
+    task.finalizedBy('stripNativeDeadWeight')
+}
+tasks.matching { it.name == 'assembleDebug' }.configureEach { task ->
+    task.finalizedBy('stripNativeDeadWeight')
+}

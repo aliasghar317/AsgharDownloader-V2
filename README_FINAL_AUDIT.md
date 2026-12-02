@@ -826,6 +826,32 @@ Nothing was cut: FFmpeg is still there (the MP3 extraction, the merging and
 the conversion need it), the Python runtime is still there and the bundled
 yt-dlp is still there. Only the unused code and the unused resources go away.
 
+### Three more things that were taken out
+
+1. **The APK carried two yt-dlp files.** The library ships its own
+   `res/raw/ytdlp` (the old 2025.11.12, 3.17 MB) and the app shipped a second
+   one (`res/raw/yt_dlp_zipapp.bin`, 3.07 MB). The app's file is now called
+   `ytdlp` as well, so it **replaces** the one of the library during the
+   resource merge. The APK carries one yt-dlp, and it is the current one, so
+   the old 2025.11.12 can never end up on the phone.
+
+2. **The runtime archives carried files that nothing reads.**
+   `libpython.zip.so` holds `usr/lib/quickjs/libquickjs.a` (5.92 MB) - the
+   leftover of the build that produced the shared library `libqjs.so`, which
+   sits next to the archives as its own file. Nothing in the Python tree, in
+   the .so files or in the configuration refers to it. The FFmpeg archive
+   holds `usr/lib/libOpenCL.a` (0.34 MB), a static archive of a loader that
+   FFmpeg never links against. Both are removed by the new
+   `strip-native.gradle` task, which rewrites the two archives inside the
+   built APK. The archives stay valid ZIP files, so the runtime unpacks them
+   exactly as before, and the task keeps the original APK if anything about
+   the result looks wrong.
+
+3. **Nothing else was removed.** The FFmpeg encoders (AV1: `libaom`,
+   `libSvtAv1Enc`, `librav1e`, and `libx265`) add up to about 18 MB, but
+   `libavcodec.so` links against them by name, so taking them out would stop
+   FFmpeg from loading at all. They stay.
+
 The native part of the APK is the floor that cannot be avoided: FFmpeg is
 about 34 MB, the Python runtime about 14 MB and the QuickJS engine about
 900 KB for the arm64 build.

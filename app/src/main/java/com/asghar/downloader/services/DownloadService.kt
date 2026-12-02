@@ -627,54 +627,48 @@ class DownloadService : Service() {
      * tried FIRST. The fastest client is therefore placed last.
      */
     private fun fastPlayerClients(withCookies: Boolean): String {
+        // The clients are NOT pinned to a fixed list. The yt-dlp maintainers
+        // change the list with every release, and a pinned list is the reason
+        // a download suddenly stops working. The guidance of yt-dlp itself is
+        // to keep "yt-dlp's current, maintained client list" and to remove only
+        // the one client that misbehaves.
+        //
+        // The clients that are removed here:
+        //
+        //  - "tv_downgraded" - the client that yt-dlp used for a signed-in
+        //    account. The maintainers report that it "has been dead for some
+        //    time": it answers with "The page needs to be reloaded". That is
+        //    the refusal that made a signed-in download sit on "Starting" and
+        //    then fail.
+        //  - "tv" - a check of the clients on the current release shows it
+        //    answers with "The page needs to be reloaded" as well.
+        //  - "tv_samsung" - on the releases from October 2026 on it answers
+        //    with 403 straight away (the URLs only start working after a few
+        //    seconds), so it makes a download look broken.
+        //
+        // What is left is the maintained default set, which on the runtime of
+        // this app is "visionos" and "web_embedded" - both work without a PO
+        // token, and "web_embedded" is the one that carries a signed-in
+        // session.
+        //
+        // "visionos" is not used when cookies are sent: it has no
+        // SUPPORTS_COOKIES flag, so yt-dlp drops it with
+        //   "Skipping client \"visionos\" since it does not support cookies"
+        // and the route quietly degrades.
         val version = YoutubeDLManager.runtimeVersion(this)
-        // "visionos" was added to yt-dlp in 2026.01. It needs no JavaScript player and no PO
-        // token, but it does NOT support cookies, so it is only useful when no cookies are sent.
         val hasVisionOs = versionSupportsVisionOs(version)
-        return buildList {
-            // Tried LAST (slowest but most reliable fallback, token-free in both generations).
-            add("web_embedded")
-            if (withCookies) {
-                // ROOT CAUSE OF "the cookies do not work":
-                // the old list was
-                //   web_embedded, tv_downgraded, web
-                // and "tv_downgraded" is the client that fails. The yt-dlp
-                // maintainers say it "has been dead for some time" - it answers
-                // with "The page needs to be reloaded", which is exactly the
-                // error that made a signed-in download sit on "Starting" and
-                // then fail.
-                //
-                // yt-dlp's own authenticated list today is
-                //   web_creator, tv
-                // "web_creator" is the client that carries the signed-in account,
-                // and "tv" is the token-free client whose formats are always
-                // downloadable. Both support cookies.
-                //
-                // "tv" is written LAST, which means it is tried FIRST. It is a
-                // plain INNERTUBE API request, so it needs neither the watch
-                // page nor the JavaScript player - that is what makes the fast
-                // route start in seconds and use very little data.
-                //
-                // "web_creator" and "web" need the watch page, so they are only
-                // useful on the full route. They are kept here as a safety net:
-                // if "tv" is refused, yt-dlp moves on to them.
-                //
-                // The order matters: yt-dlp tries the clients from the END of the
-                // list to the start, so the client written LAST is tried FIRST.
-                add("web_creator")
-                add("tv")
-                add("web")
-            } else if (hasVisionOs) {
-                // Tried FIRST on new runtimes: no JS player, no token, full quality.
-                add("visionos")
-                add("tv")
-            } else {
-                // The bundled runtime (yt-dlp 2025.11.12) has no "visionos"; "tv" is the
-                // fastest token-free client there.
-                add("tv")
-                add("android_sdkless")
+        val clients = ArrayList<String>()
+        if (withCookies) {
+            // The signed-in session needs a client that supports cookies.
+            clients.add("web_embedded")
+            clients.add("web_creator")
+        } else {
+            if (hasVisionOs) {
+                clients.add("visionos")
             }
-        }.joinToString(",")
+            clients.add("web_embedded")
+        }
+        return clients.joinToString(",")
     }
 
     /** True when the given yt-dlp release (e.g. "2026.12.02") is new enough to know "visionos". */
@@ -719,12 +713,14 @@ class DownloadService : Service() {
             "mp3" -> {
                 // The MP3 conversion needs FFmpeg. The app carries a small
                 // FFmpeg (it replaces the 34 MB one of the library) and it is
-                // checked once when the app starts. When it is not there, the
-                // download stops right now with a clear reason instead of
-                // running for minutes and then failing with "ffmpeg not found".
-                if (!YoutubeDLManager.ffmpegReady) {
-                    throw IllegalStateException("asghar_ffmpeg_missing")
-                }
+                // checked once when the app starts.
+                //
+                // The download is NOT stopped here. The check only says that the
+                // program did not answer; yt-dlp may still be able to do the job
+                // (it runs the program with its own environment). When it
+                // really cannot, yt-dlp prints the real reason and that reason
+                // is shown, which is much more useful than a message that
+                // guesses why it failed.
                 // Audio-only download.
                 // Root cause of the old "postprocessing audio codec" error: the format string was plain
                 // "ba/b". "ba" can resolve to a VIDEO-ONLY stream on some sites (Facebook serves the
@@ -826,10 +822,15 @@ class DownloadService : Service() {
             // cookie set and then to the full route, which is far more useful
             // than yt-dlp silently retrying the same refused request (that was
             // the wasted data and the long wait).
-            request.addOption("--retries", "1")
+            request.addOption("--retries", "2")
             request.addOption("--fragment-retries", "3")
             request.addOption("--socket-timeout", "15")
-            request.addOption("--extractor-retries", "0")
+            // One extractor retry. With none, a single slow answer from
+            // YouTube (which happens on a mobile connection or behind a VPN)
+            // ends the quick route at once. One retry is still well inside the
+            // 60 s the quick route is given, and it is the difference between
+            // "YouTube did not accept it" and a download that starts.
+            request.addOption("--extractor-retries", "1")
         } else {
             request.addOption("--retries", "20")
             request.addOption("--fragment-retries", "20")
@@ -868,29 +869,32 @@ class DownloadService : Service() {
             // policy, and without a token its formats are dropped (leaving only a low-quality
             // fallback).
             //
-            // "player_skip" is chosen depending on whether cookies are being sent:
-            //  - WITHOUT cookies the watch page is useless (it only carries the visitor data
-            //    of an anonymous session), so it is skipped together with the per-client
-            //    ytcfg downloads. That is what keeps the start in seconds.
-            //  - WITH cookies the FAST route also skips the watch page. The reason is
-            //    that the fast route uses the "tv" client, which is a plain INNERTUBE
-            //    API request: it does not need the watch page at all, but the watch page
-            //    is 1-2 MB of HTML that has to be downloaded and parsed first. The
-            //    signed-in session is carried by the cookies themselves, so nothing is
-            //    lost by skipping the page.
-            // The per-client ytcfg downloads are skipped in both cases: those are the big
-            // requests, and the defaults are enough for the token-free clients.
+            // "player_skip" - what is NOT downloaded.
             //
-            // "initial_data" is skipped as well, and that is the big one for the
-            // data use: without it yt-dlp downloads the "initial data" API
-            // JSON, which is 1-2 MB of useless information (it is only used to
-            // find out whether the account is a premium subscriber). Skipping it
-            // saves those megabytes on every single attempt.
+            // The watch page is NEVER skipped. It looks like a big HTML file, but
+            // it is needed for two things:
+            //  - the LOGGED_IN flag of the signed-in session, without which the
+            //    request goes out unsigned and YouTube refuses it (the yt-dlp
+            //    documentation: "authentication for multi-channel accounts and
+            //    multi-account cookies may not work correctly if the webpage
+            //    (and any additional client configs) are not downloaded"),
+            //  - the signature timestamp of the "visionos" client. yt-dlp reads
+            //    it from the watch page, and without it that client finds no
+            //    formats at all.
+            // Skipping it was the reason the quick route was refused with
+            // "YouTube did not accept it".
             //
-            // Together the three skips ("webpage", "configs", "initial_data") are
-            // what keeps the pending download at a few hundred kilobytes instead of
-            // the 4-8 MB it used to use before the download even started.
-            val playerSkip = "webpage,configs,initial_data"
+            // What IS skipped:
+            //  - "configs" - the per-client ytcfg downloads. They are the big
+            //    requests and the defaults are enough for the token-free clients.
+            //  - "initial_data" - the "initial data" API JSON, which is 1-2 MB
+            //    and is only used to find out whether the account is a premium
+            //    subscriber. Skipping it saves those megabytes on every attempt.
+            //
+            // So the pending download uses the watch page (about 1 MB) instead of
+            // the 4-8 MB it used to use: the per-client configs and the initial
+            // data JSON are the two big requests, and both are gone.
+            val playerSkip = "configs,initial_data"
             request.addOption(
                 "--extractor-args",
                 "youtube:player_client=${fastPlayerClients(cookieFile != null)};player_skip=$playerSkip"
@@ -903,13 +907,19 @@ class DownloadService : Service() {
             // here: it is 1-2 MB and is only used to find out whether the
             // account is a premium subscriber.
             //
-            // The same cookie-aware client list is used, so the full route does
-            // not fall back to the "web" client either when cookies are sent -
-            // the "web" client needs a PO token, and without one its formats
-            // are dropped.
+            // The client list of the full route is the same as the one of the
+            // fast route, plus the "web" client. The "web" client is the one
+            // that solves the JavaScript challenge, and the library always adds
+            // "--js-runtimes quickjs", so the player is available. It is the
+            // last resort when the token-free clients are refused.
+            val fullClients = if (cookieFile != null) {
+                "web_embedded,web_creator,web"
+            } else {
+                "visionos,web_embedded,web"
+            }
             request.addOption(
                 "--extractor-args",
-                "youtube:player_client=${fastPlayerClients(cookieFile != null)};player_skip=initial_data"
+                "youtube:player_client=$fullClients;player_skip=initial_data"
             )
         }
         if (platform == "YouTube") {
@@ -928,7 +938,16 @@ class DownloadService : Service() {
                 request.addOption("--cookies", file.absolutePath)
             }
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
-            request.addOption("--geo-bypass")
+            // "--geo-bypass" tells yt-dlp to ignore the country restriction of
+            // the site. YouTube needs it behind a VPN (the country of the exit
+            // node is not the country of the video), but on Facebook it makes
+            // things worse: Facebook answers a request that comes from a
+            // datacenter address with a redirect that never ends, and the
+            // download fails with "Unable to download webpage: HTTP Error 302:
+            // Found (redirect loop detected)". So it is only used for YouTube.
+            if (platform == "YouTube") {
+                request.addOption("--geo-bypass")
+            }
             // NOTE: "--js-runtimes quickjs" is NOT added here on purpose.
             // youtubedl-android's executeImpl() already appends
             //   --js-runtimes quickjs:<path-to-libqjs.so>
@@ -962,9 +981,17 @@ class DownloadService : Service() {
         val setName = CookieStore.activeCustomNamePublic(this)
         val vpnHint = if (isVpnActive()) " A VPN is connected - turn it off and retry." else ""
         return when {
-            l.contains("asghar_ffmpeg_missing") ->
-                "The audio converter (FFmpeg) is not ready on this phone, so an MP3 cannot be made. " +
-                    "Download the video instead, or update the app from the Downloads screen."
+            l.contains("unable to download webpage") && (l.contains("302") || l.contains("redirect loop")) ->
+                "The site sent a redirect that never ends (HTTP 302). This happens with Facebook and " +
+                    "Instagram when the connection comes from a data centre address. Turn the VPN off " +
+                    "and retry, or use a residential connection."
+            l.contains("unable to download webpage") && l.contains("403") ->
+                "The site refused the request (HTTP 403). This usually means the connection is from a " +
+                    "data centre address. Turn the VPN off and retry."
+            l.contains("unable to download webpage") && l.contains("404") ->
+                "The page was not found (HTTP 404). The link may be wrong or the post may be private."
+            l.contains("unable to download webpage") ->
+                "The page could not be opened. Check the link, and turn the VPN off if one is connected."
             l.contains("asghar_dead_builtin") ->
                 "The built-in cookies are no longer accepted by YouTube - that sign-in session has ended." +
                     "$vpnHint Add your own cookies in YouTube Sign-in (fresh export), then retry."
@@ -1015,7 +1042,11 @@ class DownloadService : Service() {
             l.contains("audio conversion failed") || l.contains("audio conversion") ->
                 "The audio could not be converted to MP3. Try a different quality and retry."
             l.contains("ffmpeg") && (l.contains("not found") || l.contains("postprocessing")) ->
-                "The audio converter (FFmpeg) is not ready. Open Downloads, tap the update button, then retry."
+                "The audio converter (FFmpeg) could not run on this phone, so the MP3 could not be made. " +
+                    "Download the video instead, or reinstall the app from the Downloads screen."
+            l.contains("ffmpeg") && (l.contains("permission") || l.contains("exec") || l.contains("enoexec")) ->
+                "The audio converter (FFmpeg) could not be started on this phone. " +
+                    "Download the video instead, or reinstall the app from the Downloads screen."
             l.contains("merging formats into") && (l.contains("error") || l.contains("invalid")) ->
                 "The video and audio streams could not be combined. Try another quality and retry."
             l.contains("could not write header") || l.contains("muxer") ->

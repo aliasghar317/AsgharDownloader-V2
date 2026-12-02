@@ -416,44 +416,77 @@ def main():
         # with "The page needs to be reloaded". "web_creator" is the client
         # yt-dlp uses for an authenticated account instead, and it needs neither
         # the JavaScript player nor a PO token.
+        # The clients that yt-dlp keeps are changed with every release, so the
+        # app must not pin them. It uses the clients that work and leaves out
+        # the ones that are broken:
+        #  - "tv_downgraded" answers with "The page needs to be reloaded",
+        #  - "tv" answers with the same,
+        #  - "tv_samsung" answers with 403 straight away.
         src = read_source("DownloadService.kt")
-        auth = added_clients(src, "if (withCookies)")
-        check("the cookie clients contain web_embedded", "web_embedded" in auth, auth)
-        check("the cookie clients contain web_creator", "web_creator" in auth, auth)
-        check("the cookie clients contain tv", "tv" in auth, auth)
-        check("the cookie clients contain web", "web" in auth, auth)
+        # The names of the broken clients are still in the comments, so only
+        # the code is looked at.
+        code = re.sub(r"//[^\n]*", "", src)
+        code = re.sub(r"/\*(?:.|\n)*?\*/", "", code)
+        for broken in ("tv_downgraded", "tv_samsung"):
+            check(
+                "the broken client %s is not used" % broken,
+                '"%s"' % broken not in code,
+                broken,
+            )
         check(
-            "the cookie clients do NOT contain the broken tv_downgraded",
-            "tv_downgraded" not in auth,
-            auth,
+            "the broken tv client is not used",
+            'add("tv")' not in code,
+            'add("tv")',
         )
-        anon = added_clients(src, "} else if (hasVisionOs)")
-        check("the anonymous clients contain visionos", "visionos" in anon, anon)
-        check("the anonymous clients contain tv", "tv" in anon, anon)
         check(
-            "the anonymous clients do NOT contain the broken tv_downgraded",
-            "tv_downgraded" not in anon,
-            anon,
+            "the anonymous clients contain visionos",
+            'add("visionos")' in src,
         )
-        old = added_clients(src, "} else {")
-        check("the old-runtime clients contain tv", "tv" in old, old)
+        check(
+            "the cookie clients contain web_embedded",
+            'add("web_embedded")' in src,
+        )
+        check(
+            "the cookie clients contain web_creator",
+            'add("web_creator")' in src,
+        )
+        check(
+            "the full route adds the web client as the last resort",
+            '"web_embedded,web_creator,web"' in src,
+        )
+        check(
+            "the full route without cookies uses visionos",
+            '"visionos,web_embedded,web"' in src,
+        )
 
         print("5c) the big JSON requests are skipped")
         # "initial_data" is a 1-2 MB JSON that is only used to find out whether
         # the account is a premium subscriber. Skipping it on both routes is
         # what keeps the data use low.
         check("initial_data is skipped", "initial_data" in src)
-        check("the fast route skips the initial data", "webpage,configs,initial_data" in src)
+        check("the fast route skips the initial data", "configs,initial_data" in src)
         # The watch page is 1-2 MB of HTML and the per-client configs are
         # another big request. The fast route skips all three, so a pending
         # download uses a few hundred kilobytes instead of 4-8 MB.
+        # The watch page is where yt-dlp finds the LOGGED_IN flag of a signed-in
+        # session. The yt-dlp documentation says that the authentication of a
+        # multi-account cookie set "may not work correctly if the webpage (and
+        # any additional client configs) are not downloaded". So with cookies
+        # the page has to be fetched, and without cookies it is skipped.
+        # The watch page is NEVER skipped: it carries the LOGGED_IN flag of a
+        # signed-in session and the signature timestamp of the visionos
+        # client. Skipping it was the reason the quick route was refused.
         check(
-            "the fast route skips the watch page even with cookies",
-            'val playerSkip = "webpage,configs,initial_data"' in src,
+            "the watch page is not skipped",
+            'val playerSkip = "configs,initial_data"' in src,
         )
         check(
-            "the fast route does NOT fetch the watch page with cookies",
-            '"configs,initial_data"' not in src,
+            "the watch page is not skipped on the full route either",
+            "player_skip=initial_data" in src,
+        )
+        check(
+            "the initial data JSON is skipped",
+            src.count("initial_data") >= 3,
         )
 
         print("5d) the fast route does not walk through every cookie set")

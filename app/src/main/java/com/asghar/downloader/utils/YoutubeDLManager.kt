@@ -88,19 +88,37 @@ object YoutubeDLManager {
                 Log.w(TAG, "No FFmpeg in the native library folder")
                 return false
             }
+            // The program is started the same way the library starts Python:
+            // with the same environment, so the shared libraries of the runtime
+            // are found. Without it the program does not even start.
+            val env = mapOf(
+                "PATH" to (System.getenv("PATH") ?: "") + ":" + app.applicationInfo.nativeLibraryDir,
+                "LD_LIBRARY_PATH" to ffmpegLibraryPath(app),
+                "TMPDIR" to app.cacheDir.absolutePath
+            )
             val process = ProcessBuilder(binary.absolutePath, "-version")
                 .redirectErrorStream(true)
+                .apply { environment().putAll(env) }
                 .start()
             val output = process.inputStream.bufferedReader().use { it.readText() }
             process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)
-            val ok = output.contains("ffmpeg version") || output.contains("ffmpeg version ")
+            val ok = output.contains("ffmpeg version")
             if (ok) Log.i(TAG, "FFmpeg is ready: ${output.lineSequence().firstOrNull()}")
-            else Log.w(TAG, "The FFmpeg did not answer: ${output.take(120)}")
+            else Log.w(TAG, "The FFmpeg did not answer (${output.take(200)})")
             ok
         } catch (e: Throwable) {
-            Log.w(TAG, "The FFmpeg could not be started", e)
+            Log.w(TAG, "The FFmpeg could not be started: ${e.message}", e)
             false
         }
+    }
+
+    /** The folders the shared libraries of the runtime live in. */
+    private fun ffmpegLibraryPath(app: Context): String {
+        val packages = File(File(app.noBackupFilesDir, "youtubedl-android"), "packages")
+        return listOf(
+            File(packages, "python/usr/lib").absolutePath,
+            File(packages, "ffmpeg/usr/lib").absolutePath
+        ).joinToString(":")
     }
 
     enum class UpdateResult { UPDATED, ALREADY_LATEST, NO_INTERNET, FAILED }

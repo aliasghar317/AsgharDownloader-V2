@@ -107,12 +107,16 @@ def main():
         "-version" in manager,
     )
     check(
-        "an MP3 download stops right away when FFmpeg is missing",
-        "asghar_ffmpeg_missing" in service,
+        "the check is started with the environment of the runtime",
+        "LD_LIBRARY_PATH" in manager,
     )
     check(
-        "the person is told what happened",
-        "asghar_ffmpeg_missing" in service and "audio converter" in service,
+        "the download is NOT blocked by the check",
+        "asghar_ffmpeg_missing" not in service,
+    )
+    check(
+        "a failed FFmpeg has its own message",
+        "could not run on this phone" in service,
     )
 
     print("6) the library's FFmpeg is not called any more")

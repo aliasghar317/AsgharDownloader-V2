@@ -934,3 +934,84 @@ It reads the real sources and checks the repair of the built-in set, the
 session check, the skip of a dead set, the shortened watchdog, the messages,
 the build marker and the release build in CI. It runs in CI before the Gradle
 build.
+
+## 12. Round 7: the downloads that stopped working after the size work
+
+The smaller APK was built and installed, and three downloads failed on the
+phone. All three were found and fixed.
+
+### 1. The MP3 refused to start: "the audio converter is not ready"
+
+The check that runs the FFmpeg at the start of the app started the program
+without the environment of the runtime. The library starts Python with
+`LD_LIBRARY_PATH` set to the folders of the shared libraries of the runtime,
+and without that the program does not start at all - so the check answered
+"not ready" and the MP3 download was stopped before it began.
+
+The check now starts the program with the same environment, and - this is the
+bigger part - **the download is no longer blocked by the check**. The check
+only says that the program did not answer; yt-dlp runs it with its own
+environment and may well succeed. When it really cannot, yt-dlp prints the
+real reason, and that reason is now shown instead of a guess.
+
+### 2. YouTube: "Quick start not available (YouTube did not accept it)"
+
+Two mistakes were at work here.
+
+**The watch page was skipped.** The quick route used
+`player_skip=webpage,configs,initial_data`. The watch page looks like a big
+HTML file, but it carries two things that are needed:
+
+* the `LOGGED_IN` flag of the signed-in session - the yt-dlp documentation
+  says that "authentication for multi-channel accounts and multi-account
+  cookies may not work correctly if the webpage (and any additional client
+  configs) are not downloaded", and
+* the **signature timestamp** of the `visionos` client. yt-dlp reads it from
+  the watch page; without it that client finds no formats at all.
+
+The watch page is now never skipped. What is still skipped are the two
+requests that really cost data: the per-client configs and the "initial data"
+JSON (1-2 MB, only used to find out whether the account is a premium
+subscriber).
+
+**The client list was pinned to clients that are dead.** A check of the
+clients on the current releases shows:
+
+| client | answer |
+|---|---|
+| `tv` | "The page needs to be reloaded" |
+| `web_safari` | no video formats found |
+| `tv_downgraded` | "has been dead for some time" (yt-dlp maintainers) |
+| `tv_samsung` | 403 straight away on the releases from October 2026 |
+
+The app used `tv` and `tv_downgraded`. The clients are now:
+
+* without cookies: `visionos` and `web_embedded`
+* with cookies: `web_creator` and `web_embedded`
+
+`visionos` needs no PO token and no JavaScript player, and `web_embedded` is
+the one that carries a signed-in session. The full route adds `web`, which
+solves the JavaScript challenge (the library always adds
+`--js-runtimes quickjs`).
+
+The quick route also gets **one** extractor retry now. With none, a single
+slow answer from YouTube - which is normal on a mobile connection or behind
+a VPN - ended the quick route at once.
+
+### 3. Facebook: "Unable to download webpage: HTTP Error 302 (redirect loop)"
+
+`--geo-bypass` tells yt-dlp to ignore the country restriction of the site.
+YouTube needs it behind a VPN, but on Facebook it makes things worse:
+Facebook answers a request from a datacenter address with a redirect that
+never ends. It is now only used for YouTube.
+
+The message for that case is also readable now instead of being cut off in
+the middle of the yt-dlp output.
+
+### What is still needed
+
+The built-in cookies are signed out on the server side. The expiry date in
+the file does not change when that happens, so the app cannot tell it from
+the file alone - that is what the session check is for, and it says so on the
+Downloads screen. A fresh set of cookies makes the signed-in route work
+again.

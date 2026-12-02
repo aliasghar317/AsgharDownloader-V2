@@ -267,3 +267,111 @@ The four fixes were validated by reading the bundled yt-dlp 2025.11.12 source in
 `youtubedl-android` library itself (`YoutubeDL.executeImpl`, `YoutubeDLOptions.addOption`,
 `FFmpeg.init`). The app itself still needs a real Android build and a real-device test:
 `./gradlew assembleDebug`, then download a public YouTube video, a Facebook video and an MP3.
+
+---
+
+## 5. Replacing the outdated bundled yt-dlp with a current release
+
+### The problem the user reported
+
+> "Fresh install YouTube videos download nahi karte jab tak main app ke andar wala update
+> button nahi dabaata. Us ke baad download ho jata hai. Purana version wala message bhi aata
+> hai."
+
+So the app shipped with the yt-dlp that **youtubedl-android itself bundles**, which is
+**2025.11.12** — a release that is far older than 90 days, so yt-dlp prints
+`Your yt-dlp version (2025.11.12) is older than 90 days!` on every run, and whose YouTube
+extractor no longer works. The user had to press the in-app update button before *any* YouTube
+download worked.
+
+The user explicitly rejected keeping that runtime as the effective engine: the outdated bundled
+copy had to be **removed from use and replaced by a current yt-dlp**, so that a fresh install can
+download YouTube videos right away and the "old version" message is gone.
+
+### What was done
+
+**A current yt-dlp is now bundled in the APK.**
+`app/src/main/res/raw/yt_dlp_zipapp.bin` is the yt-dlp **`2026.08.30.232658`** zipapp
+(3,073,725 bytes, 1,053 entries, includes `yt_dlp/`, `yt_dlp_ejs/` and `__main__.py`). It is the
+same kind of Python zipapp the library itself ships, so it runs on the library's embedded
+Python 3.12 runtime. The file extension matters: an extension-less file in `res/raw` is treated
+by aapt2 as a directory resource, so it is stored as `yt_dlp_zipapp.bin` and read through
+`R.raw.yt_dlp_zipapp`.
+
+**The app installs that runtime before the library initialises.**
+`YoutubeDLManager.installBundledYtDlp()` runs *before* `YoutubeDL.getInstance().init(app)` and
+copies the bundled zipapp to the exact path the library uses:
+
+```
+<noBackupFilesDir>/youtubedl-android/yt-dlp/yt-dlp
+```
+
+This works without forking the library, because `YoutubeDL.init_ytdlp()` only unpacks the
+library's own copy when that file **does not exist yet**
+(`if (!ytdlpBinary.exists())`). Writing the file first makes the library pick ours and skip its
+own outdated copy completely.
+
+**An already installed runtime is only replaced when it is older.**
+The version of an installed runtime is read straight out of the zipapp — the `yt_dlp/version.py`
+entry is opened and the release date is parsed from it. No process is started and no network is
+used. The rules are:
+
+| installed runtime | action |
+|---|---|
+| missing / smaller than 1 MB | the bundled `2026.08.30` is installed |
+| `2025.11.12` (the library's own copy, left by earlier builds) | **replaced** by the bundled one |
+| `>= 2026.08.30` (installed by the in-app update button) | **kept** — a newer runtime always wins |
+| version cannot be read | kept |
+
+**The "older than 90 days" warning is gone.**
+`DownloadService` now passes `--no-update` to yt-dlp. That option suppresses the periodic
+version check (and with it the warning) and also saves one network round-trip per download.
+
+**The engine version is shown honestly.**
+`MyDownloadsActivity` shows the runtime that is actually installed. `YoutubeDLManager.runtimeVersion()`
+reports the release date of the installed runtime (`2026.08.30` for the bundled copy, the newer
+date after an in-app update) and `installedVersion()` reports the full version string that yt-dlp
+itself prints. The cached value is dropped after a successful update, so the fast YouTube route
+immediately switches to the client list that matches the new runtime.
+
+### Why the fast YouTube route still works with both runtimes
+
+`DownloadService.fastPlayerClients()` asks the installed runtime which release it is and then
+picks a client list that is valid for it and needs neither a JavaScript player nor a GVS PO
+token:
+
+| installed runtime | client list (last entry is tried first) |
+|---|---|
+| `>= 2026.01` (has `visionos`) | `web_embedded, tv_downgraded, visionos` |
+| older | `web_embedded, tv, android_sdkless` |
+
+Because yt-dlp does `clients = clients[::-1]` and then pops from the end, the **last** entry is
+the one that is tried first — that is where the fastest, token-free client is put.
+`player_skip=webpage,configs` stays part of the request, and the full cookie route is still the
+fallback.
+
+### How the failure was found and fixed
+
+The first CI run after adding the bundled runtime failed, but the Actions log storage was not
+reachable from the build environment, so the compiler output could not be read. To make build
+failures diagnosable, the workflow now mirrors the Gradle output into the step summary and posts
+the interesting lines to the pull request as a comment.
+
+The actual error was a single missing import:
+
+```
+e: .../utils/YoutubeDLManager.kt:105:44 Unresolved reference 'File'
+```
+
+`installBundledYtDlp()` builds the runtime paths with `File(...)`, but `java.io.File` was never
+imported. Adding the import fixed it.
+
+### Verification
+
+* CI run `46917257255` — **success**, `app-debug` APK uploaded (64,999,119 bytes; the APK grew
+  by ~3 MB because of the bundled yt-dlp).
+* The bundled zipapp was checked to contain `__main__.py`, `yt_dlp/__init__.py` and `yt_dlp_ejs`,
+  to have no `META-INF` entries that could clash with the packaging excludes, and to use no
+  syntax that is incompatible with the library's Python 3.12 runtime.
+* A real device test is still needed: install the APK fresh (no update button press), download a
+  public YouTube video, and confirm that no "older than 90 days" message appears.

@@ -3,7 +3,6 @@ package com.asghar.downloader.utils
 import android.content.Context
 import android.util.Log
 import com.asghar.downloader.R
-import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 import java.io.File
@@ -119,11 +118,10 @@ object YoutubeDLManager {
             YoutubeDL.getInstance().init(app)
             // The library's own FFmpeg archive is not shipped any more - the app
             // carries a small FFmpeg (4.28 MB instead of 34 MB) that sits in the
-            // native library folder under the name the library looks for. The
-            // library's init() only unpacks its own archive, so it has nothing
-            // to do now and only writes a warning. That is expected and safe.
-            runCatching { FFmpeg.getInstance().init(app) }
-                .onFailure { Log.w(TAG, "The library has no FFmpeg archive - the small one is used", it) }
+            // native library folder under the name the library hands to yt-dlp
+            // ("--ffmpeg-location <nativeLibraryDir>/libffmpeg.so"). The library
+            // only unpacks its own archive, so there is nothing to unpack now
+            // and its init() is not called at all.
             ffmpegReady = checkFfmpeg(app)
             ready = true
             Log.i(TAG, "youtubedl-android initialized; yt-dlp=${installedVersion(app)}")

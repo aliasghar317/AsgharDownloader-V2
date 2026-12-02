@@ -115,17 +115,21 @@ def main():
         "asghar_ffmpeg_missing" in service and "audio converter" in service,
     )
 
-    print("6) the app does not crash when the library finds no archive")
+    print("6) the library's FFmpeg is not called any more")
     # The library's FFmpeg.init() only unpacks res/raw/libffmpeg.zip.so. That
-    # archive is not there any more, so the call has to stay inside a
-    # runCatching, otherwise the app would not start.
+    # archive is not there any more, so the class is not even on the class
+    # path: the call has to be gone, otherwise the app does not compile.
     check(
-        "the FFmpeg init of the library is guarded",
-        "runCatching" in manager and "FFmpeg.getInstance().init" in manager,
+        "the class of the library's FFmpeg is not imported",
+        "com.yausername.ffmpeg" not in manager,
     )
     check(
-        "a failure of the library is only a warning",
-        "Log.w" in manager and "the small one is used" in manager,
+        "the library's FFmpeg is not initialised",
+        "FFmpeg.getInstance().init" not in manager,
+    )
+    check(
+        "the small FFmpeg is checked instead",
+        "checkFfmpeg(app)" in manager,
     )
 
     print("7) the fetcher is safe")

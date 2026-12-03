@@ -15,7 +15,6 @@ import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.CrashReporter
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.EdgeToEdge
-import com.asghar.downloader.utils.YoutubeDLManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -66,32 +65,12 @@ class MyDownloadsActivity : AppCompatActivity() {
         binding.rvMain.setItemViewCacheSize(6)
         showAppBuild()
         binding.btnBack.setOnClickListener { finish() }
-        binding.btnUpdateYtDlp.setOnClickListener { showUpdateMenu(it) }
-        loadYtDlpVersion()
         loadCookieStatus()
-        // The engine is also brought up to date when the Downloads screen is
-        // opened, not only on the home screen. The person often comes
-        // straight here, and the engine should be current either way.
-        // Nothing is said about it: the date in the version line changes by
-        // itself.
-        versionExecutor.execute {
-            runCatching { YoutubeDLManager.init(this@MyDownloadsActivity) }
-            runCatching { YoutubeDLManager.updateInBackground(this@MyDownloadsActivity) }
-        }
     }
 
     private val updateExecutor = Executors.newSingleThreadExecutor()
 
-    // The version is read on its own thread. The update thread can be busy
-    // for minutes with a download of 3 MB, and the version line must not
-    // wait for that.
-    private val versionExecutor = Executors.newSingleThreadExecutor()
 
-    // True while an update of the engine is running. Without it every tap
-    // on the button started another update, and they were done one after the
-    // other - so the person had to wait for all of them.
-    @Volatile
-    private var updateRunning = false
 
     /**
      * Shows which build of the app is running. This is the quickest way to see
@@ -138,93 +117,6 @@ class MyDownloadsActivity : AppCompatActivity() {
             }
             CrashReporter.clear(this)
             binding.tvCrashReport.visibility = View.GONE
-        }
-    }
-
-    /**
-     * Opens the small menu of the "Update" button.
-     *
-     * It works the same way as the size button of the player: a tap opens a
-     * list, and the entry in the list is the action itself.
-     */
-    private fun showUpdateMenu(anchor: View) {
-        if (updateRunning) {
-            // An update is already on its way. Starting a second one would
-            // only make the person wait longer, because the updates are done
-            // one after the other.
-            Toast.makeText(this, "An update is already running…", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val popup = android.widget.PopupMenu(this, anchor)
-        popup.menuInflater.inflate(R.menu.menu_update_ytdlp, popup.menu)
-        popup.setOnMenuItemClickListener { item ->
-            if (item.itemId == R.id.menu_update_ytdlp) {
-                // The menu is closed first, so that a tap on the button
-                // again cannot start a second update.
-                popup.dismiss()
-                onUpdateYtDlpClicked()
-            }
-            true
-        }
-        popup.show()
-    }
-
-    private fun onUpdateYtDlpClicked() {
-        if (updateRunning) return
-        updateRunning = true
-        binding.btnUpdateYtDlp.isEnabled = false
-        binding.btnUpdateYtDlp.alpha = 0.5f
-        Toast.makeText(this, "Checking for the latest YouTube engine…", Toast.LENGTH_SHORT).show()
-        updateExecutor.execute {
-            val result = YoutubeDLManager.updateToLatest(this)
-            val version = YoutubeDLManager.installedVersion(this)
-            val display = if (version == "Version unavailable") {
-                YoutubeDLManager.runtimeVersion(this).let { "yt-dlp $it" }
-            } else version
-            runOnUiThread {
-                updateRunning = false
-                binding.btnUpdateYtDlp.isEnabled = true
-                binding.btnUpdateYtDlp.alpha = 1f
-                val msg = when (result) {
-                    YoutubeDLManager.UpdateResult.UPDATED ->
-                        "yt-dlp updated successfully. Running version: $display"
-                    YoutubeDLManager.UpdateResult.ALREADY_LATEST ->
-                        "Your yt-dlp is already up to date ($display)."
-                    YoutubeDLManager.UpdateResult.NO_INTERNET ->
-                        "No internet connection. Connect and try again."
-                    YoutubeDLManager.UpdateResult.FAILED ->
-                        "The update did not go through. It needs about 3 MB - check the connection and try again."
-                }
-                binding.tvYtDlpVersion.text = "Installed yt-dlp version: $display"
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-
-    private fun loadYtDlpVersion() {
-        // The text is only cleared the first time. When it is looked at again
-        // later - for example because the engine was brought up to date in
-        // the background - the old text stays until the new one is there, so
-        // the line does not jump around.
-        if (binding.tvYtDlpVersion.text.isNullOrBlank() ||
-            binding.tvYtDlpVersion.text == "Installed yt-dlp version: Checking…"
-        ) {
-            binding.tvYtDlpVersion.text = "Installed yt-dlp version: Checking…"
-        }
-        versionExecutor.execute {
-            val version = YoutubeDLManager.installedVersion(this)
-            // "Version unavailable" is shown when the library has no stored version, which is
-            // the case until the update button has been used once. The runtime that ships
-            // with the APK is a known release, so show that instead of an empty label.
-            val display = if (version == "Version unavailable") {
-                YoutubeDLManager.runtimeVersion(this).let { "yt-dlp $it (bundled)" }
-            } else version
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed) {
-                    binding.tvYtDlpVersion.text = "Installed yt-dlp version: $display"
-                }
-            }
         }
     }
 

@@ -150,15 +150,28 @@ def main():
         REPO_ROOT, "app", "src", "main", "java", "com", "asghar", "downloader",
         "MyDownloadsActivity.kt")
     dl_src = open(downloads, encoding="utf-8").read() if os.path.exists(downloads) else ""
+    manager = os.path.join(
+        REPO_ROOT, "app", "src", "main", "java", "com", "asghar", "downloader",
+        "utils", "YoutubeDLManager.kt")
+    manager_src = open(manager, encoding="utf-8").read() if os.path.exists(manager) else ""
+    # The messages live in the home screen now, because that is where the
+    # button is.
+    home_kt = os.path.join(
+        REPO_ROOT, "app", "src", "main", "java", "com", "asghar", "downloader",
+        "MainActivity.kt")
+    home_src = open(home_kt, encoding="utf-8").read() if os.path.exists(home_kt) else ""
+    all_msgs = home_src + dl_src
     check("the success message is in English",
-          "yt-dlp updated successfully" in dl_src)
+          "yt-dlp updated" in all_msgs)
     check("the up to date message is in English",
-          "Your yt-dlp is already up to date" in dl_src)
+          "already up to date" in all_msgs)
     check("the failure message is in English",
-          "The update did not go through" in dl_src)
+          "The update did not go through" in all_msgs)
+    check("the short in progress message is in English",
+          "Update in progress" in all_msgs)
     check("there is no Roman Urdu message left",
-          "ho gaya" not in dl_src and "nahi hua" not in dl_src and
-          "Aap ka yt-dlp" not in dl_src)
+          "ho gaya" not in all_msgs and "nahi hua" not in all_msgs and
+          "Aap ka yt-dlp" not in all_msgs)
     # The long Roman Urdu paragraph about the update is gone.
     my_downloads_layout = os.path.join(
         REPO_ROOT, "app", "src", "main", "res", "layout", "activity_my_downloads.xml")
@@ -166,36 +179,63 @@ def main():
     check("the long Roman Urdu text is gone",
           "Update ka masla" not in layout_src and "tvYtDlpHelp" not in layout_src)
 
-    print("5e) the update button opens a small menu with the word Update")
-    menu_path = os.path.join(REPO_ROOT, "app", "src", "main", "res", "menu", "menu_update_ytdlp.xml")
-    check("the menu of the update button exists", os.path.exists(menu_path))
-    if os.path.exists(menu_path):
-        menu = open(menu_path, encoding="utf-8").read()
-        check("the menu says Update", 'android:title="Update"' in menu)
-        check("the menu has an id", "@+id/menu_update_ytdlp" in menu)
-    check("the button opens the menu", "showUpdateMenu" in dl_src)
-    check("the menu is inflated", "R.menu.menu_update_ytdlp" in dl_src)
-    check("the button is a small text button", 'android:text="Update"' in layout_src)
-    check("the button is called Update", "@+id/btnUpdateYtDlp" in layout_src)
+    print("5e) the update button is on the home screen and starts the update at once")
+    # The updater was moved off the Downloads screen and onto the home
+    # screen, into the box under the DOWNLOAD button.
+    main_layout = os.path.join(
+        REPO_ROOT, "app", "src", "main", "res", "layout", "activity_main.xml")
+    main_src = open(main_layout, encoding="utf-8").read() if os.path.exists(main_layout) else ""
+    main_kt = os.path.join(
+        REPO_ROOT, "app", "src", "main", "java", "com", "asghar", "downloader", "MainActivity.kt")
+    main_kt_src = open(main_kt, encoding="utf-8").read() if os.path.exists(main_kt) else ""
+
+    check("the date of the engine is on the home screen",
+          "@+id/tvYtDlpDate" in main_src)
+    check("there is a small Update button there",
+          "@+id/btnUpdateYtDlpMain" in main_src)
+    check("the button says Update", 'android:text="Update"' in main_src)
+    check("the button has the background of the DOWNLOAD button",
+          "premium_button_bg" in main_src)
+    # The date opens the cookies screen, the button does the update. Nothing
+    # else on the screen may start an update.
+    check("the date opens the cookies screen",
+          "binding.tvYtDlpDate.setOnClickListener" in main_kt_src and
+          "YouTubeCookiesActivity" in main_kt_src)
+    check("the button starts the update",
+          "binding.btnUpdateYtDlpMain.setOnClickListener" in main_kt_src)
+    check("there is no menu between the button and the update",
+          "showUpdateMenu" not in main_kt_src and
+          "PopupMenu" not in main_kt_src)
+
+    # The updater is gone from the Downloads screen.
+    check("the update button is not on the Downloads screen any more",
+          "@+id/btnUpdateYtDlp" not in layout_src)
+    check("the version line is not on the Downloads screen any more",
+          "@+id/tvYtDlpVersion" not in layout_src)
+    check("the Downloads screen does not update the engine",
+          "updateToLatest" not in dl_src)
 
     print("5f) only one update runs at a time")
     # Every tap on the button used to start another update, and they were
     # done one after the other - so the person had to wait for all of them.
-    check("there is a flag for a running update", "updateRunning" in dl_src)
+    check("there is a flag for a running update", "updateRunning" in main_kt_src)
     check("the button does not start a second update",
-          "if (updateRunning) return" in dl_src)
-    check("the menu is closed first", "popup.dismiss()" in dl_src)
-    check("the button is shown as not ready", "alpha = 0.5f" in dl_src)
-    # The version line must not wait for a download of 3 MB.
-    check("the version is read on its own thread", "versionExecutor" in dl_src)
-    check("the version does not use the update thread",
-          "versionExecutor.execute" in dl_src)
+          "if (updateRunning)" in main_kt_src)
+    check("the button is shown as not ready", "alpha = 0.5f" in main_kt_src)
+    check("the engine is read on its own thread",
+          "engineExecutor" in main_kt_src)
 
-    print("5g) the engine is brought up to date on the Downloads screen too")
-    check("the Downloads screen starts the background update",
-          "updateInBackground" in dl_src)
-    check("the engine is prepared there as well",
-          "YoutubeDLManager.init(this@MyDownloadsActivity)" in dl_src)
+    print("5g) the right answer when the engine is already the newest one")
+    # The engine carries a build number after the date
+    # ("2026.12.02.233149"). That number is read out of the file itself, so
+    # that the button can say "already up to date" instead of downloading
+    # again and then saying that the update did not go through.
+    check("the whole version is read out of the file",
+          "VERSION_EXACT_RE" in manager_src)
+    check("the build number is used for the comparison",
+          "installedFull" in manager_src)
+    check("there is an answer for the newest engine",
+          "ALREADY_LATEST" in manager_src)
 
     print("6) the bundled runtime is still installed on a fresh install")
     check("the bundled runtime is installed", "installBundledYtDlp" in src)

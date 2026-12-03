@@ -29,41 +29,8 @@
             android:textColor="#FFFFFF"
             android:textSize="30sp"
             android:textStyle="bold" />
-        <!--
-            The small "Update" button in the top bar. A tap on it opens a
-            small menu with the word "Update" in it - the same way the size
-            button of the player opens its list of the sizes.
-        -->
-        <TextView
-            android:id="@+id/btnUpdateYtDlp"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
-            android:background="@drawable/player_chip_bg"
-            android:clickable="true"
-            android:focusable="true"
-            android:paddingStart="14dp"
-            android:paddingTop="7dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="7dp"
-            android:text="Update"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
-            android:textStyle="bold" />
     </LinearLayout>
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#262626" />
-
-    <TextView
-        android:id="@+id/tvYtDlpVersion"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingStart="18dp"
-        android:paddingEnd="18dp"
-        android:paddingTop="9dp"
-        android:paddingBottom="2dp"
-        android:text="yt-dlp version: Checking…"
-        android:textColor="#B9A5F4"
-        android:textSize="12sp" />
 
     <TextView
         android:id="@+id/tvCookieStatus"

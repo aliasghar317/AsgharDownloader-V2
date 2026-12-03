@@ -90,7 +90,7 @@ class VideoPlayerActivity : AppCompatActivity() {
      *
      * 0 = Fit, 1 = Fill (crop), 2 = Zoom 100%, 3 = Stretch, 4 = 16:9, 5 = 4:3.
      */
-    private var resizeMode = RESIZE_FIT
+    private var resizeMode = RESIZE_16_9
 
     /**
      * True while the player shows the video in a TextureView.
@@ -181,7 +181,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The display mode survives a rotation of the screen.
-        resizeMode = savedInstanceState?.getInt(KEY_RESIZE_MODE, RESIZE_FIT) ?: RESIZE_FIT
+        resizeMode = savedInstanceState?.getInt(KEY_RESIZE_MODE, RESIZE_16_9) ?: RESIZE_16_9
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(R.layout.activity_video_player)
         enterImmersive()
@@ -422,7 +422,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         // Fill and Stretch need a TextureView, and the type of the surface
         // cannot be changed while the player runs - so the player view is
         // built again when the type has to change.
-        val needsTexture = resizeMode == RESIZE_FILL || resizeMode == RESIZE_STRETCH
+        val needsTexture = resizeMode == RESIZE_STRETCH
         if (needsTexture != usingTextureSurface && !rebuildingPlayerView) {
             // The player is put aside for a moment while the view is
             // replaced, and it is attached again right afterwards. The
@@ -437,6 +437,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         when (resizeMode) {
             RESIZE_FIT -> {
+                // The whole video is visible and it keeps its own shape.
+                // There are black bars above and below when the video is
+                // not as wide as the screen.
                 frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
                 frame.setAspectRatio(-1f)          // -1 = use the ratio of the video
                 clearSurfaceMatrix()
@@ -451,9 +454,14 @@ class VideoPlayerActivity : AppCompatActivity() {
             RESIZE_FILL -> {
                 // The screen is full and the video keeps its shape - the
                 // overflow is cut off.
-                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                //
+                // This is done by the frame itself and not by a matrix: a
+                // matrix cannot change the shape of the video, it can only
+                // move it and scale it. That is why this mode looked the
+                // same as "Fit" before.
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
                 frame.setAspectRatio(-1f)
-                applySurfaceMatrix(stretch = false)
+                clearSurfaceMatrix()
             }
             RESIZE_STRETCH -> {
                 // The video is pulled over the whole screen, so it looks
@@ -602,13 +610,15 @@ class VideoPlayerActivity : AppCompatActivity() {
      * clear what happened.
      */
     private fun cycleResizeMode() {
+        // The order of the list, so that a tap on the button walks through
+        // the same modes in the same order as the menu.
         resizeMode = when (resizeMode) {
+            RESIZE_16_9 -> RESIZE_4_3
+            RESIZE_4_3 -> RESIZE_FIT
             RESIZE_FIT -> RESIZE_FILL
             RESIZE_FILL -> RESIZE_ZOOM
             RESIZE_ZOOM -> RESIZE_STRETCH
-            RESIZE_STRETCH -> RESIZE_16_9
-            RESIZE_16_9 -> RESIZE_4_3
-            else -> RESIZE_FIT
+            else -> RESIZE_16_9
         }
         applyResizeMode()
         Toast.makeText(this, resizeModeName(resizeMode), Toast.LENGTH_SHORT).show()

@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.widget.RadioButton
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,11 +20,22 @@ import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.EdgeToEdge
 import com.asghar.downloader.utils.LinkParser
 import com.asghar.downloader.utils.YoutubeDLManager
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var engineReady = false
+
+    // The engine is checked and updated on its own thread, so that the home
+    // screen never waits for a download of 3 MB.
+    private val engineExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    // True while an update of the engine is running, so that a second tap
+    // does not start a second update.
+    @Volatile
+    private var updateRunning = false
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -35,7 +48,11 @@ class MainActivity : AppCompatActivity() {
         EdgeToEdge.apply(binding.root)
 
         binding.btnDownload.setOnClickListener { startSelectedDownload() }
-        binding.btnYoutubeSignIn.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
+        // The date of the engine opens the cookies screen. The Update button
+        // next to it does the update on its own - there is no menu in
+        // between, one tap is enough.
+        binding.tvYtDlpDate.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
+        binding.btnUpdateYtDlpMain.setOnClickListener { updateEngineManually() }
         binding.tvCookieHint.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         binding.btnWhatsapp.setOnClickListener { openUrl("https://wa.me/923093472919") }
         binding.btnTelegram.setOnClickListener { openUrl("https://t.me/FsOfFullMargin") }
@@ -44,6 +61,15 @@ class MainActivity : AppCompatActivity() {
         showOpeningMessage()
         prepareEngine()
         refreshCookieHint()
+        refreshEngineDate()
+    }
+
+    override fun onDestroy() {
+        // The thread that reads the engine is not needed any more when the
+        // screen is gone, and it would keep the screen alive otherwise.
+        engineExecutor.shutdownNow()
+        mainHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -51,6 +77,74 @@ class MainActivity : AppCompatActivity() {
         // The cookie sets can be changed on the cookies screen, so the hint on
         // the home screen is refreshed every time the app comes back to front.
         refreshCookieHint()
+    }
+
+    /**
+     * Shows the date of the YouTube engine that is really installed.
+     *
+     * Only the date is shown, because that is what matters: a newer date
+     * means a newer engine. The full version with the build number is
+     * shown in the log of the app and on the Downloads screen.
+     */
+    private fun refreshEngineDate() {
+        binding.tvYtDlpDate.text = "yt-dlp: checking…"
+        engineExecutor.execute {
+            val date = YoutubeDLManager.installedEngineDate(this)
+            mainHandler.post {
+                if (!isFinishing && !isDestroyed) {
+                    binding.tvYtDlpDate.text = if (date.isNullOrBlank()) {
+                        "yt-dlp: date unknown"
+                    } else {
+                        "yt-dlp: $date"
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Updates the engine when the small Update button is tapped.
+     *
+     * One tap is enough: there is no menu in between. While the update is
+     * running the button is dimmed and a second tap does nothing, so that
+     * the update is not done several times one after the other.
+     */
+    private fun updateEngineManually() {
+        if (updateRunning) {
+            Toast.makeText(this, "An update is already running…", Toast.LENGTH_SHORT).show()
+            return
+        }
+        updateRunning = true
+        binding.btnUpdateYtDlpMain.isEnabled = false
+        binding.btnUpdateYtDlpMain.alpha = 0.5f
+        Toast.makeText(this, "Update in progress…", Toast.LENGTH_SHORT).show()
+        engineExecutor.execute {
+            val result = YoutubeDLManager.updateToLatest(this)
+            val date = YoutubeDLManager.installedEngineDate(this)
+            mainHandler.post {
+                updateRunning = false
+                if (!isFinishing && !isDestroyed) {
+                    binding.btnUpdateYtDlpMain.isEnabled = true
+                    binding.btnUpdateYtDlpMain.alpha = 1f
+                    binding.tvYtDlpDate.text = if (date.isNullOrBlank()) {
+                        "yt-dlp: date unknown"
+                    } else {
+                        "yt-dlp: $date"
+                    }
+                    val msg = when (result) {
+                        YoutubeDLManager.UpdateResult.UPDATED ->
+                            "yt-dlp updated. Running version: $date"
+                        YoutubeDLManager.UpdateResult.ALREADY_LATEST ->
+                            "yt-dlp is already up to date ($date)."
+                        YoutubeDLManager.UpdateResult.NO_INTERNET ->
+                            "No internet connection. Connect and try again."
+                        YoutubeDLManager.UpdateResult.FAILED ->
+                            "The update did not go through. It needs about 3 MB - check the connection and try again."
+                    }
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     /**

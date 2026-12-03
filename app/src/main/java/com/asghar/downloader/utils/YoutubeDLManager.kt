@@ -26,6 +26,12 @@ object YoutubeDLManager {
      */
     private const val BUNDLED_VERSION = "2026.08.30"
 
+    /** The names of the months, for the short form of the date. */
+    private val MONTH_NAMES = listOf(
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+    )
+
     /** The runtime folder layout that youtubedl-android uses (see YoutubeDL.init()). */
     private const val RUNTIME_BASE_DIR = "youtubedl-android"
     private const val RUNTIME_YTDLP_DIR = "yt-dlp"
@@ -56,6 +62,17 @@ object YoutubeDLManager {
     // The same as VERSION_RE, but it also takes the build number that a
     // nightly tag carries after the date ("2026.12.02.154008").
     private val VERSION_FULL_RE = Regex("""(\d{4}\.\d{2}\.\d{2}(?:\.\d+)?)""")
+
+    /**
+     * The whole version out of the file itself.
+     *
+     * The version of a nightly build carries a build number after the date
+     * ("2026.12.02.233149"). That number is what says which build of the
+     * day is really on the phone, so it is read out of the file and not only
+     * out of the settings of the library - the settings can be empty after
+     * the app was updated.
+     */
+    private val VERSION_EXACT_RE = Regex("""['"]?(\d{4}\.\d{2}\.\d{2}\.\d+)['"]?""")
 
     // How long it is waited before the engine is looked at again in the
     // background. A new build comes out once a day, so there is no sense in
@@ -293,7 +310,11 @@ object YoutubeDLManager {
             java.util.zip.ZipFile(file).use { zip ->
                 val entry = zip.getEntry("yt_dlp/version.py") ?: return null
                 val text = zip.getInputStream(entry).bufferedReader().use { it.readText() }
-                VERSION_RE.find(text)?.groupValues?.get(1)
+                // The whole version first - it carries the build number of a
+                // nightly build. The date is only used when the file does
+                // not carry the number.
+                VERSION_EXACT_RE.find(text)?.groupValues?.get(1)
+                    ?: VERSION_RE.find(text)?.groupValues?.get(1)
             }
         } catch (e: Throwable) {
             Log.w(TAG, "Could not read the version out of the yt-dlp zip", e)
@@ -599,11 +620,19 @@ object YoutubeDLManager {
         //    as well, and it is used when it belongs to the file that is
         //    installed - otherwise a build of the same day would be
         //    downloaded again and again.
+        //
+        //    The file itself is read out fully: a nightly build carries a
+        //    build number after the date ("2026.12.02.233149"), and that
+        //    number is what says which build of the day is really on the
+        //    phone. The tag of the library is only used when the file does
+        //    not carry a number.
         val installed = installedFileVersion(app)
         val installedTag = runCatching { YoutubeDL.getInstance().version(app) }.getOrNull()
-        val installedFull = installedTag
-            ?.let { VERSION_FULL_RE.find(it)?.groupValues?.get(1) }
-            ?.takeIf { installed != null && it.startsWith(installed) }
+        val installedFull = installed
+            ?.takeIf { VERSION_EXACT_RE.matches(it) }
+            ?: installedTag
+                ?.let { VERSION_FULL_RE.find(it)?.groupValues?.get(1) }
+                ?.takeIf { installed != null && it.startsWith(installed) }
         if (installed != null && !isNewerThan(latest.comparableVersion, installedFull ?: installed)) {
             Log.i(TAG, "yt-dlp is already at $installed, the latest is ${latest.version}")
             return UpdateResult.ALREADY_LATEST
@@ -987,6 +1016,35 @@ object YoutubeDLManager {
      * of the file. This is the truth; the value in the settings is only a
      * note of what was installed last.
      */
+    /**
+     * The date of the engine that is really installed, and nothing else.
+     *
+     * The full version of a nightly build carries a build number after the
+     * date ("2026.12.02.154008"), but the date on its own is what the person
+     * needs to see: a newer date means a newer engine. The same date is
+     * written in a short form as well ("02 Dec 2026"), so that it can be
+     * read at a glance.
+     */
+    fun installedEngineDate(context: Context): String {
+        val app = context.applicationContext
+        if (!ready) {
+            runCatching { init(app) }
+        }
+        val full = installedFileVersion(app)
+            ?: runCatching { YoutubeDL.getInstance().version(app) }.getOrNull()?.trim()
+            ?: runCatching { YoutubeDL.getInstance().versionName(app) }.getOrNull()?.trim()
+        if (full.isNullOrBlank()) return ""
+
+        val version = VERSION_FULL_RE.find(full)?.groupValues?.get(1) ?: full.trim()
+        val date = version.takeIf { it.length >= 10 && it.count { ch -> ch == '.' } >= 2 }
+            ?.let { parts ->
+                val p = parts.split(".")
+                if (p.size >= 3) "${p[2]} ${MONTH_NAMES.getOrNull(p[1].toIntOrNull()?.minus(1) ?: 0) ?: p[1]} ${p[0]}"
+                else null
+            }
+        return date ?: version
+    }
+
     private fun installedFileVersion(context: Context): String? {
         val app = context.applicationContext
         val runtimeFile = File(File(File(app.noBackupFilesDir, RUNTIME_BASE_DIR), RUNTIME_YTDLP_DIR), RUNTIME_YTDLP_FILE)

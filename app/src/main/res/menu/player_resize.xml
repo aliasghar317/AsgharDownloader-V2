@@ -1,9 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The list of the display modes of the video. -->
+<!--
+    The list of the display modes of the video.
+
+    The order follows the one that was asked for: 16:9, 4:3, Fit, Fill - crop,
+    Zoom 100%, Stretch. The first one is also the mode the player starts in,
+    so the video does not open as a full screen picture.
+-->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
+        android:id="@+id/resize_169"
+        android:title="16:9" />
+    <item
+        android:id="@+id/resize_43"
+        android:title="4:3" />
+    <item
         android:id="@+id/resize_fit"
-        android:title="Fit (default)" />
+        android:title="Fit" />
     <item
         android:id="@+id/resize_fill"
         android:title="Fill - crop" />
@@ -13,10 +25,4 @@
     <item
         android:id="@+id/resize_stretch"
         android:title="Stretch" />
-    <item
-        android:id="@+id/resize_169"
-        android:title="16:9" />
-    <item
-        android:id="@+id/resize_43"
-        android:title="4:3" />
 </menu>

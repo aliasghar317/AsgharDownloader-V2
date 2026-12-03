@@ -315,14 +315,42 @@ def main():
     cycle = cycle[:cycle.find("\n    }")]
     order = re.findall(r"RESIZE_\w+ -> RESIZE_\w+", cycle)
     check("the cycle has five steps", len(order) == 5, order)
-    check("the cycle starts at Fit", "RESIZE_FIT -> RESIZE_FILL" in cycle, cycle[:200])
-    check("the cycle ends at 4:3", "RESIZE_16_9 -> RESIZE_4_3" in cycle, cycle[:300])
-    check("the cycle goes back to Fit", "else -> RESIZE_FIT" in cycle, cycle[:300])
+    check("the cycle starts at 16:9", "RESIZE_16_9 -> RESIZE_4_3" in cycle, cycle[:200])
+    check("the cycle ends at Stretch", "RESIZE_ZOOM -> RESIZE_STRETCH" in cycle, cycle[:300])
+    check("the cycle goes back to 16:9", "else -> RESIZE_16_9" in cycle, cycle[:300])
     # Every mode of the menu has to be part of the cycle.
     for mode in ("RESIZE_FIT", "RESIZE_FILL", "RESIZE_ZOOM", "RESIZE_STRETCH", "RESIZE_16_9", "RESIZE_4_3"):
         check(f"{mode} is in the cycle", mode in cycle)
     check("the mode that is now active is shown", "resizeModeName" in activity)
     check("the mode is applied after the cycle", "applyResizeMode()" in cycle)
+
+    print("7c) the video opens in 16:9 and not as a full screen picture")
+    # The complaint was that the video opened as a full zoomed picture. The
+    # player starts in 16:9 now.
+    check("the player starts in 16:9", "private var resizeMode = RESIZE_16_9" in activity)
+    check("the saved mode starts in 16:9 as well",
+          "getInt(KEY_RESIZE_MODE, RESIZE_16_9)" in activity)
+    # "Fill - crop" has to crop the video. A matrix cannot change the shape
+    # of the video, so the frame itself has to do the cropping.
+    fill_block = activity[activity.find("RESIZE_FILL -> {"):]
+    fill_block = fill_block[:fill_block.find("\n            }")]
+    check("Fill uses the zoom mode of the frame, which crops",
+          "RESIZE_MODE_ZOOM" in fill_block, fill_block[:300])
+    check("Fill does not use a matrix", "applySurfaceMatrix" not in fill_block,
+          fill_block[:300])
+    # Only Stretch needs the surface to be rebuilt.
+    check("only Stretch needs the texture surface",
+          "resizeMode == RESIZE_STRETCH" in activity)
+
+    print("7d) the controls and the time line are above the buttons of the phone")
+    # The progress line was hidden behind the navigation buttons of the
+    # phone, so the whole bar was lifted.
+    check("the bottom bar has room at the bottom",
+          'android:layout_marginBottom="46dp"' in layout)
+    check("the time line is in the bottom bar",
+          layout.find("@+id/tvPosition") > layout.find("@+id/bottomBar"))
+    check("the seek bar is in the bottom bar",
+          layout.find("@+id/seekBar") > layout.find("@+id/bottomBar"))
 
     print()
     if FAILURES:

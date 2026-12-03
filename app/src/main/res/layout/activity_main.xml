@@ -45,20 +45,72 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/etUrl" />
 
-    <TextView
+    <!--
+        The box under the DOWNLOAD button.
+
+        It holds the date of the YouTube engine (yt-dlp) that is really
+        installed, and a small Update button right next to it.
+
+        The date is the way to bring the cookies screen up - a tap on it
+        opens the same screen as before. The Update button does the update
+        on its own: a tap on it starts the update right away, there is no
+        menu in between.
+    -->
+    <LinearLayout
         android:id="@+id/btnYoutubeSignIn"
         android:layout_width="0dp"
         android:layout_height="40dp"
         android:layout_marginTop="6dp"
         android:background="@drawable/edittext_bg"
-        android:gravity="center"
-        android:padding="8dp"
-        android:text="YouTube not downloading? Tap to sign in"
-        android:textColor="#8B5CF6"
-        android:textSize="12sp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="6dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/btnDownload" />
+        app:layout_constraintTop_toBottomOf="@id/btnDownload">
+
+        <TextView
+            android:id="@+id/tvYtDlpDate"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:text="yt-dlp: checking…"
+            android:textColor="#8B5CF6"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnUpdateYtDlpMain"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/premium_button_bg"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="Update"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvCookieHint"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:gravity="center"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:paddingBottom="2dp"
+        android:text="Cookies: checking…"
+        android:textColor="#6B7280"
+        android:textSize="11sp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/btnYoutubeSignIn" />
 
     <TextView
         android:id="@+id/tvCookieHint"

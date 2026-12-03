@@ -48,21 +48,23 @@ object RemoteConfig {
     /**
      * The file that holds the settings.
      *
-     * It is read from the main branch, so that it is the same on every
-     * phone and stays there when the branch of the work is closed:
+     * It is read from the branch that holds only the settings, so that the
+     * code of the app and the settings can be changed apart from each
+     * other. The main branch is tried after it, so that the settings keep
+     * coming even if that branch is closed:
      *
-     *   https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/remote-config.json
+     *   https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/remote-config.json
      */
     private const val CONFIG_URL =
-        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/remote-config.json"
+        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/remote-config.json"
 
     /**
-     * The same file on the branch of the work. It is tried after the main
-     * branch, so that the settings keep coming even if the main branch
-     * is not there yet.
+     * The same file on the main branch. It is tried after the branch that
+     * holds only the settings, so that the settings keep coming even if
+     * that branch is closed.
      */
     private const val CONFIG_URL_BRANCH =
-        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/refs/heads/arena/4dca2cd3-asghardownloader-v2/remote-config.json"
+        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/remote-config.json"
 
     /** The places the file is looked for, in order. */
     private val CONFIG_URLS = listOf(CONFIG_URL, CONFIG_URL_BRANCH)
@@ -420,6 +422,7 @@ object RemoteConfig {
 
     /** The same cookies file on the main branch, used when the first address fails. */
     private val COOKIE_URLS_FALLBACK = listOf(
+        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/app/src/main/assets/cookies/default_youtube_cookies.txt",
         "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/app/src/main/assets/cookies/default_youtube_cookies.txt"
     )
 

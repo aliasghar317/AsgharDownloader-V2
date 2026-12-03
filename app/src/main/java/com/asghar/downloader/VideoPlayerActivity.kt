@@ -698,7 +698,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         RemoteConfig.playerLabel(this, "eq")?.let { btnEqualizer.text = it }
         RemoteConfig.playerLabel(this, "speed")?.let { btnSpeed.text = it }
         RemoteConfig.playerLabel(this, "audio")?.let { audioTitle.text = it }
-        RemoteConfig.playerLabel(this, "brand")?.let { audioBrandTitle.text = it }
+        RemoteConfig.playerLabel(this, "brand")?.let { audioBrandTitle.setTitle(it) }
     }
 
     /**

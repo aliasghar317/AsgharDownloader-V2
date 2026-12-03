@@ -20,7 +20,9 @@ class GradientTextView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    private val text: String
+    // The word that is shown. It can be changed while the screen is open,
+    // so that the settings file can give the screen a new name.
+    private var text: String = "ASGHAR DOWNLOADER"
     private val baseColor: Int
 
     private val paintBase = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -44,8 +46,19 @@ class GradientTextView @JvmOverloads constructor(
     private val fastAnimator: ValueAnimator
     private val boltAnimator: ValueAnimator
 
+    /**
+     * Puts a new word on the screen.
+     *
+     * The word is taken from the settings file, so that the name of the
+     * screen can be changed without a new APK.
+     */
+    fun setTitle(value: String) {
+        if (value.isBlank() || value == text) return
+        text = value
+        invalidate()
+    }
+
     init {
-        text = "ASGHAR DOWNLOADER"
         baseColor = 0xFF6D28D9.toInt()
 
         // Optional custom text size (app:textSizeSp) so the same animated title can be

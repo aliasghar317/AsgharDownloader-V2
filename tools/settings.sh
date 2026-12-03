@@ -95,7 +95,7 @@ problems = []
 # The parts of the file that the app reads.
 for key in ("message", "popup", "sections", "labels", "qualities",
             "features", "theme", "player", "downloads", "cookies",
-            "dialogs", "folders", "links", "cookies_url"):
+            "dialogs", "folders", "links", "cookies_url", "ytdlp"):
     if key not in data:
         problems.append("the file has no '%s'" % key)
 
@@ -113,6 +113,16 @@ known_sections = {"url", "quality", "ytdlp", "cookies"}
 for item in data.get("sections", []):
     if item.get("id") not in known_sections:
         problems.append("the part '%s' of the home screen is not one the app knows" % item.get("id"))
+
+# The engine of the app.
+yt = data.get("ytdlp")
+if isinstance(yt, dict):
+    minutes = yt.get("interval_minutes")
+    if not isinstance(minutes, int) or not (5 <= minutes <= 1440):
+        problems.append("the 'interval_minutes' of the engine must be a "
+                        "number between 5 and 1440")
+    if not isinstance(yt.get("show_build"), bool):
+        problems.append("the 'show_build' of the engine must be true or false")
 
 # The qualities.
 known_q = {"4k", "1080p", "720p", "480p", "360p", "240p", "mp3"}

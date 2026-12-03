@@ -179,6 +179,17 @@ def main():
     check("the long Roman Urdu text is gone",
           "Update ka masla" not in layout_src and "tvYtDlpHelp" not in layout_src)
 
+    print("5e0) a tap on DOWNLOAD opens the screen with the progress")
+    # The person wants to see the progress of the download right away, so
+    # the screen with the list of the downloads is opened with the tap.
+    check("the download screen is opened",
+          "MyDownloadsActivity" in home_src)
+    start_block = home_src[home_src.find("private fun startSelectedDownload"):]
+    start_block = start_block[:start_block.find("\n    }")]
+    check("the download screen is opened after the download starts",
+          "startService(intent)" in start_block and
+          "MyDownloadsActivity" in start_block, start_block[-300:])
+
     print("5e) the update button is on the home screen and starts the update at once")
     # The updater was moved off the Downloads screen and onto the home
     # screen, into the box under the DOWNLOAD button.

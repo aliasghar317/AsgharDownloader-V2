@@ -77,14 +77,15 @@ def main():
     unlock_id = layout.find('@+id/btnUnlock')
     check("both buttons are in the layout", lock_id >= 0 and unlock_id >= 0)
     if lock_id >= 0 and unlock_id >= 0:
-        # The FrameLayout that holds both buttons.
-        slot_start = layout.rfind("<FrameLayout", 0, min(lock_id, unlock_id))
-        slot_end = layout.find("</FrameLayout>", max(lock_id, unlock_id))
-        slot = layout[slot_start:slot_end] if slot_start >= 0 and slot_end > slot_start else ""
-        check("they sit in the same slot", "btnLock" in slot and "btnUnlock" in slot, slot[:200])
-        check("the slot is a FrameLayout", slot.startswith("<FrameLayout"))
-        check("the two buttons overlap", slot.count("<ImageButton") == 2, slot.count("<ImageButton"))
-    check("the lock button is in the bottom bar", layout.find("btnLock") > layout.find("bottomBar"))
+        # Both buttons are in their own layer now, in the same place on the
+        # screen: the one that is not needed is hidden.
+        check("the lock button is in the layout", "@+id/btnLock" in layout)
+        check("the unlock button is in the layout", "@+id/btnUnlock" in layout)
+        check("the two buttons are in the same place",
+              layout.count('android:layout_gravity="bottom|start"') == 2,
+              layout.count('android:layout_gravity="bottom|start"'))
+    check("the lock button is not inside the hidden controls frame",
+          layout.find("btnLock") > layout.find("</FrameLayout>", layout.find("@+id/controls")))
     check("unlocking brings the lock button back", "btnLock.visibility = View.VISIBLE" in activity)
     check("locking hides the lock button", "btnLock.visibility = View.GONE" in activity)
     # The button inside the bottom bar is only shown while the screen is
@@ -100,17 +101,20 @@ def main():
     # must be an unlock button OUTSIDE the hidden frame.
     controls_start = layout.find('@+id/controls')
     controls_end = layout.find("</FrameLayout>", controls_start) if controls_start >= 0 else -1
-    overlay = layout.find("@+id/btnUnlockOverlay")
+    overlay = layout.find("@+id/btnUnlock")
     check("there is an unlock button outside the controls frame",
           overlay > 0 and (controls_end < 0 or overlay > controls_end),
           (controls_start, controls_end, overlay))
-    check("the unlock button is found in the code", "findViewById(R.id.btnUnlockOverlay)" in activity)
+    check("the unlock button is found in the code", "findViewById(R.id.btnUnlock)" in activity)
     check("the unlock button is shown when the screen is locked",
-          "btnUnlockOverlay.visibility = View.VISIBLE" in activity)
+          "btnUnlock.visibility = View.VISIBLE" in activity)
     check("the unlock button is hidden when the screen is unlocked",
-          "btnUnlockOverlay.visibility = View.GONE" in activity)
+          "btnUnlock.visibility = View.GONE" in activity)
     check("the unlock button unlocks the screen",
-          "btnUnlockOverlay.setOnClickListener { setLocked(false) }" in activity)
+          "btnUnlock.setOnClickListener { setLocked(false) }" in activity)
+    # The button that was in the top right corner is gone.
+    check("the unlock button in the top right corner is gone",
+          "btnUnlockOverlay" not in layout and "btnUnlockOverlay" not in activity)
     # The three second timer that hid the unlock button must be gone.
     check("there is no timer that hides the unlock button", "hideUnlockRunnable" not in activity)
     check("the unlock button is not hidden after three seconds",
@@ -234,17 +238,22 @@ def main():
         row_prev = bar.find("@+id/btnPrev")
         row_play = bar.find("@+id/btnPlay")
         row_next = bar.find("@+id/btnNext")
-        row_lock = bar.find("@+id/btnLock")
+        # In the bar there is only the empty space that the lock button
+        # takes; the button itself is in its own layer.
+        row_lock = bar.find('android:layout_width="44dp"')
         progress = bar.find("@+id/seekBar")
         position = bar.find("@+id/tvPosition")
         duration = bar.find("@+id/tvDuration")
         check("the transport row is there", min(row_prev, row_play, row_next) >= 0)
         check("the transport row is ABOVE the progress line",
               row_play >= 0 and progress > row_play, (row_play, progress))
-        check("the lock button is in the same row as the transport buttons",
+        # The lock button is in its own layer now, in the same place on the
+        # screen as the unlock button. In the bar there is only the space
+        # that it takes.
+        check("the space for the lock button is in the transport row",
               row_lock >= 0 and row_lock < row_prev, (row_lock, row_prev))
-        check("the lock button is on the left of the transport group",
-              row_lock < row_play < row_next, (row_lock, row_play, row_next))
+        check("the lock button itself is not in the bar of the buttons",
+              layout.find("@+id/btnLock") > layout.find("</FrameLayout>", layout.find("@+id/bottomBar")))
         check("the progress line is at the very bottom",
               progress > row_next and position > row_next and duration > row_next)
 
@@ -267,26 +276,29 @@ def main():
     check("every drawable of the layout exists", not missing, missing)
 
     print("7) the display modes of the video")
-    menu_path = os.path.join(SRC, "res", "menu", "player_resize.xml")
-    check("the menu of the display modes exists", os.path.exists(menu_path))
-    if os.path.exists(menu_path):
-        menu = read(menu_path)
-        for item, name in (
-            ("resize_fit", "Fit"),
-            ("resize_fill", "Fill - crop"),
-            ("resize_zoom", "Zoom 100%"),
-            ("resize_stretch", "Stretch"),
-            ("resize_169", "16:9"),
-            ("resize_43", "4:3"),
-        ):
-            check(f"the menu has {name}", f'@+id/{item}' in menu)
+    # There is no list of the sizes any more: a tap on the button moves
+    # straight to the next size, and the number in front of the button says
+    # which one it is.
+    check("the list of the sizes is gone",
+          "showResizeMenu" not in activity and
+          "R.menu.player_resize" not in activity)
     check("the resize button is in the layout", "@+id/btnResize" in layout)
     check("the resize button is after the next button",
           layout.find("@+id/btnNext") < layout.find("@+id/btnResize"))
+    check("the number of the size is in the layout",
+          "@+id/tvResizeNumber" in layout)
+    check("the number is in front of the button",
+          layout.find("@+id/tvResizeNumber") < layout.find("@+id/btnResize"))
     check("the resize icon exists", os.path.exists(os.path.join(SRC, "res", "drawable", "ic_player_resize.xml")))
     check("the resize button is handled", "btnResize.setOnClickListener" in activity)
-    check("the menu is opened", "showResizeMenu" in activity)
-    check("the menu is inflated", "R.menu.player_resize" in activity)
+    # A tap moves straight to the next size.
+    check("a tap moves to the next size", "cycleResizeMode()" in activity)
+    check("the number of the size is worked out", "resizeModeNumber" in activity)
+    check("the number is put on the screen", "updateResizeNumber" in activity)
+    check("the number of the first size is 1",
+          "RESIZE_16_9 -> 1" in activity)
+    check("the number of the last size is 6",
+          "RESIZE_STRETCH -> 6" in activity)
     for mode in ("RESIZE_FIT", "RESIZE_FILL", "RESIZE_ZOOM", "RESIZE_STRETCH", "RESIZE_16_9", "RESIZE_4_3"):
         check(f"{mode} exists", f"const val {mode}" in activity)
     check("the mode is applied to the frame", "setResizeMode" in activity)
@@ -304,11 +316,12 @@ def main():
     check("the matrix is put on the surface", "setTransform" in activity)
     check("the mode survives the rotation", "KEY_RESIZE_MODE" in activity)
 
-    print("7b) a long press on the resize button walks through the modes")
+    print("7b) a tap on the resize button walks through the modes")
     # The complaint was that the size had to be picked out of a menu every
-    # time. A long press on the button moves straight to the next mode.
-    check("the resize button has a long press", "btnResize.setOnLongClickListener" in activity)
-    check("the long press changes the mode", "cycleResizeMode()" in activity)
+    # time. A tap on the button moves straight to the next mode.
+    check("there is no long press any more",
+          "btnResize.setOnLongClickListener" not in activity)
+    check("the tap changes the mode", "cycleResizeMode()" in activity)
     check("the cycling exists", "private fun cycleResizeMode" in activity)
     # The order of the modes has to walk through all six of them.
     cycle = activity[activity.find("private fun cycleResizeMode"):]

@@ -135,9 +135,9 @@ class VideoPlayerActivity : AppCompatActivity() {
     private lateinit var btnUnlock: ImageButton
     // The unlock button that lives outside the hidden "controls" frame, so it
     // stays on the screen while the screen is locked.
-    private lateinit var btnUnlockOverlay: ImageButton
     private lateinit var btnSpeed: TextView
     private lateinit var btnResize: ImageButton
+    private lateinit var tvResizeNumber: TextView
     private lateinit var indicator: View
     private lateinit var indIcon: ImageView
     private lateinit var indText: TextView
@@ -202,9 +202,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         btnNext = findViewById(R.id.btnNext)
         btnLock = findViewById(R.id.btnLock)
         btnUnlock = findViewById(R.id.btnUnlock)
-        btnUnlockOverlay = findViewById(R.id.btnUnlockOverlay)
         btnSpeed = findViewById(R.id.btnSpeed)
         btnResize = findViewById(R.id.btnResize)
+        tvResizeNumber = findViewById(R.id.tvResizeNumber)
         indicator = findViewById(R.id.indicator)
         indIcon = findViewById(R.id.indIcon)
         indText = findViewById(R.id.indText)
@@ -417,6 +417,7 @@ class VideoPlayerActivity : AppCompatActivity() {
                 as? AspectRatioFrameLayout
         if (frame == null) {
             Toast.makeText(this, "This video cannot be resized", Toast.LENGTH_SHORT).show()
+            updateResizeNumber()
             return
         }
         // Fill and Stretch need a TextureView, and the type of the surface
@@ -433,6 +434,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             rebuildPlayerView(needsTexture)
             player?.seekTo(position)
             player?.playWhenReady = wasPlaying
+            updateResizeNumber()
             return
         }
         //
@@ -494,6 +496,9 @@ class VideoPlayerActivity : AppCompatActivity() {
                 clearSurfaceMatrix()
             }
         }
+        // The number in front of the size button always says which size is
+        // on, also right at the start.
+        updateResizeNumber()
     }
 
     /**
@@ -634,8 +639,9 @@ class VideoPlayerActivity : AppCompatActivity() {
      * clear what happened.
      */
     private fun cycleResizeMode() {
-        // The order of the list, so that a tap on the button walks through
-        // the same modes in the same order as the menu.
+        // The order of the sizes, so that a tap on the button walks through
+        // them one after the other: 16:9, 4:3, Fit, Fill - crop, Zoom 100%,
+        // Stretch, and then back to 16:9.
         resizeMode = when (resizeMode) {
             RESIZE_16_9 -> RESIZE_4_3
             RESIZE_4_3 -> RESIZE_FIT
@@ -645,8 +651,33 @@ class VideoPlayerActivity : AppCompatActivity() {
             else -> RESIZE_16_9
         }
         applyResizeMode()
-        Toast.makeText(this, resizeModeName(resizeMode), Toast.LENGTH_SHORT).show()
+        updateResizeNumber()
+        Toast.makeText(this, "${resizeModeNumber(resizeMode)} - ${resizeModeName(resizeMode)}",
+            Toast.LENGTH_SHORT).show()
         scheduleHide()
+    }
+
+    /**
+     * The number of the size that is on: 1 is 16:9, 2 is 4:3, 3 is Fit,
+     * 4 is Fill - crop, 5 is Zoom 100% and 6 is Stretch.
+     *
+     * The number is shown in front of the size button, so that it is clear
+     * which size it is and which one comes next.
+     */
+    private fun resizeModeNumber(mode: Int): Int = when (mode) {
+        RESIZE_16_9 -> 1
+        RESIZE_4_3 -> 2
+        RESIZE_FIT -> 3
+        RESIZE_FILL -> 4
+        RESIZE_ZOOM -> 5
+        RESIZE_STRETCH -> 6
+        else -> 1
+    }
+
+    /** Puts the number of the size that is on in front of the button. */
+    private fun updateResizeNumber() {
+        if (!::tvResizeNumber.isInitialized) return
+        tvResizeNumber.text = resizeModeNumber(resizeMode).toString()
     }
 
     /** The name of a display mode, for the message after a long press. */
@@ -657,35 +688,6 @@ class VideoPlayerActivity : AppCompatActivity() {
         RESIZE_16_9 -> "16:9"
         RESIZE_4_3 -> "4:3"
         else -> "Fit (default)"
-    }
-
-    private fun showResizeMenu(anchor: View) {
-        val popup = android.widget.PopupMenu(this, anchor)
-        popup.menuInflater.inflate(R.menu.player_resize, popup.menu)
-        val checked = when (resizeMode) {
-            RESIZE_FIT -> R.id.resize_fit
-            RESIZE_FILL -> R.id.resize_fill
-            RESIZE_ZOOM -> R.id.resize_zoom
-            RESIZE_STRETCH -> R.id.resize_stretch
-            RESIZE_16_9 -> R.id.resize_169
-            else -> R.id.resize_43
-        }
-        popup.menu.findItem(checked)?.isChecked = true
-        popup.setOnMenuItemClickListener { item ->
-            resizeMode = when (item.itemId) {
-                R.id.resize_fit -> RESIZE_FIT
-                R.id.resize_fill -> RESIZE_FILL
-                R.id.resize_zoom -> RESIZE_ZOOM
-                R.id.resize_stretch -> RESIZE_STRETCH
-                R.id.resize_169 -> RESIZE_16_9
-                R.id.resize_43 -> RESIZE_4_3
-                else -> RESIZE_FIT
-            }
-            applyResizeMode()
-            scheduleHide()
-            true
-        }
-        popup.show()
     }
 
     // ------------------------------------------------------------------ controls
@@ -707,7 +709,6 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         btnLock.setOnClickListener { setLocked(true) }
         btnUnlock.setOnClickListener { setLocked(false) }
-        btnUnlockOverlay.setOnClickListener { setLocked(false) }
         findViewById<ImageButton>(R.id.btnRotate).setOnClickListener {
             val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -724,16 +725,12 @@ class VideoPlayerActivity : AppCompatActivity() {
             btnSpeed.text = if (s == s.toInt().toFloat()) "${s.toInt()}x" else "${s}x"
             scheduleHide()
         }
+        // A tap on the button moves straight to the next size. There is no
+        // list of the sizes in between: the button shows the number of the
+        // size that is on, and the next tap shows the next one.
         btnResize.setOnClickListener {
-            showResizeMenu(it)
-            scheduleHide()
-        }
-        // A long press moves straight to the next mode. That way the size can
-        // be changed with one tap on the button, without the list of the six
-        // modes being opened every time.
-        btnResize.setOnLongClickListener {
             cycleResizeMode()
-            true
+            scheduleHide()
         }
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -816,6 +813,8 @@ class VideoPlayerActivity : AppCompatActivity() {
             return
         }
         controls?.visibility = View.VISIBLE
+        // The lock button is in its own layer, so it comes back by hand.
+        if (!locked) btnLock.visibility = View.VISIBLE
         showSystemBars()
         scheduleHide()
     }
@@ -829,6 +828,10 @@ class VideoPlayerActivity : AppCompatActivity() {
     private fun hideControls() {
         if (audioMode) return            // nothing else to look at, keep controls on screen
         controls?.visibility = View.GONE
+        // The lock button is in its own layer, so it has to be put away by
+        // hand. While the screen is locked it is the unlock button that
+        // stays, and that one is left alone.
+        if (!locked) btnLock.visibility = View.GONE
         hideSystemBars()
     }
 
@@ -865,22 +868,20 @@ class VideoPlayerActivity : AppCompatActivity() {
         handler.removeCallbacks(hideControlsRunnable)
         if (value) {
             // Everything goes away: the buttons of the player, the lock
-            // button and the navigation buttons of the phone. Only the unlock
-            // button outside the controls frame stays, so that the screen can
-            // be unlocked again.
+            // button and the navigation buttons of the phone. The unlock
+            // button stays in the same place on the screen, so that the
+            // screen can be unlocked again.
             controls?.visibility = View.GONE
             indicator.visibility = View.GONE
             btnLock.visibility = View.GONE
-            btnUnlock.visibility = View.GONE
-            btnUnlockOverlay.visibility = View.VISIBLE
+            btnUnlock.visibility = View.VISIBLE
             hideSystemBars()
             Toast.makeText(this, "Screen locked. Tap the padlock to unlock.", Toast.LENGTH_SHORT).show()
         } else {
             // The unlock button disappears and the lock button takes its place
-            // again - both live in the same slot of the bottom bar, so the
+            // again - both live in the same place on the screen, so the
             // player never shows a button in one place and its counterpart in
             // another.
-            btnUnlockOverlay.visibility = View.GONE
             btnUnlock.visibility = View.GONE
             btnLock.visibility = View.VISIBLE
             controls?.visibility = View.VISIBLE
@@ -903,9 +904,6 @@ class VideoPlayerActivity : AppCompatActivity() {
     private fun showUnlockTemporarily() {
         btnLock.visibility = View.GONE
         btnUnlock.visibility = View.VISIBLE
-        // The unlock button outside of the controls frame is the one that
-        // can be seen while the controls frame is hidden.
-        if (locked) btnUnlockOverlay.visibility = View.VISIBLE
     }
 
     // ------------------------------------------------------------------ gestures
@@ -1052,7 +1050,6 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (inPipMode) {
             controls?.visibility = View.GONE
             btnUnlock.visibility = View.GONE
-            btnUnlockOverlay.visibility = View.GONE
             indicator.visibility = View.GONE
             // The floating window has no buttons of its own, so the
             // navigation buttons of the phone go away as well.

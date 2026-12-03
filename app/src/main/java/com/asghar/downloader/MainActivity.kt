@@ -309,7 +309,10 @@ class MainActivity : AppCompatActivity() {
         }
         startService(intent)
         binding.etUrl.setText("")
-        Toast.makeText(this, "Download added to progress list", Toast.LENGTH_SHORT).show()
+        // The download goes on in the background, and the screen that shows
+        // the progress of it is opened right away. That is where the person
+        // wants to be after a tap on DOWNLOAD.
+        startActivity(Intent(this, MyDownloadsActivity::class.java))
     }
 
     private fun openUrl(url: String) {

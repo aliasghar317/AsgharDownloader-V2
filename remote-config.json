@@ -282,5 +282,17 @@
     ],
     "interval_minutes": 30,
     "show_build": true
+  },
+  "settings": {
+    "_readme": [
+      "How the app reads this file.",
+      "  interval_minutes - how long is waited before this file is read",
+      "                    again. A smaller number means a change is seen",
+      "                    sooner. The smallest is 5 minutes, the",
+      "                    biggest a day.",
+      "The title of the home screen can be pressed and held to read the",
+      "file right now, whatever this number says."
+    ],
+    "interval_minutes": 60
   }
 }

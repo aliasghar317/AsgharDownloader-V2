@@ -662,7 +662,7 @@ object CookieStore {
             if (state != CookieSessionCheck.State.DEAD) return false
         }
         Log.i(TAG, "The built-in cookies are dead; fresh ones are taken")
-        val fresh = runCatching {
+        val fresh: String? = runCatching {
             val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
                 connectTimeout = 15_000
                 readTimeout = 20_000
@@ -671,8 +671,8 @@ object CookieStore {
                 setRequestProperty("Accept", "*/*")
             }
             try {
-                if (connection.responseCode !in 200..299) return@runCatching null
-                connection.inputStream.bufferedReader().use { it.readText() }
+                if (connection.responseCode !in 200..299) null
+                else connection.inputStream.bufferedReader().use { it.readText() }
             } finally {
                 runCatching { connection.disconnect() }
             }

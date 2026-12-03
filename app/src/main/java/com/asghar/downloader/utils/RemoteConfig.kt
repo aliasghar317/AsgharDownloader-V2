@@ -473,7 +473,41 @@ object RemoteConfig {
         return show.optBoolean(key, default)
     }
 
+    // --------------------------------------------------------- the engine
+
+    /**
+     * How many minutes are waited before the engine is looked at again in
+     * the background.
+     *
+     * A new build of yt-dlp comes out at night. The person can make this
+     * time shorter, so that the new build is picked up the same night, or
+     * longer, so that the phone asks GitHub less often.
+     */
+    fun ytdlpIntervalMinutes(context: Context, defaultMinutes: Int): Int {
+        val json = load(context)
+        val box = json.optJSONObject("ytdlp") ?: return defaultMinutes
+        val minutes = box.optInt("interval_minutes", defaultMinutes)
+        // The value has to make sense: not zero, and not once a second.
+        if (minutes < 5) return 5
+        if (minutes > 24 * 60) return 24 * 60
+        return minutes
+    }
+
+    /**
+     * Whether the build number of the engine is shown together with the
+     * date.
+     *
+     * The date alone cannot tell two builds of the same day apart, so the
+     * number is shown when the settings file asks for it.
+     */
+    fun ytdlpShowBuild(context: Context): Boolean {
+        val json = load(context)
+        val box = json.optJSONObject("ytdlp") ?: return false
+        return box.optBoolean("show_build", false)
+    }
+
     // ------------------------------------------------------------- the player
+
 
     /**
      * A part of the player, and whether it is shown.

@@ -53,6 +53,7 @@ def main():
     cookies = read(os.path.join(UTILS, "CookieStore.kt"))
     player = read(os.path.join(KT, "VideoPlayerActivity.kt"))
     downloads = read(os.path.join(KT, "MyDownloadsActivity.kt"))
+    manager = read(os.path.join(UTILS, "YoutubeDLManager.kt"))
     adapter = read(os.path.join(KT, "adapters", "DownloadsAdapter.kt"))
     service = read(os.path.join(KT, "services", "DownloadService.kt"))
     layout = read(LAYOUT)
@@ -129,6 +130,15 @@ def main():
     check("the number of the build is not changed",
           "App build:" in downloads and "versionName" in downloads)
 
+    print("4e) the engine of the app")
+    check("the engine has its own part in the settings",
+          "fun ytdlpIntervalMinutes(" in remote and
+          "fun ytdlpShowBuild(" in remote)
+    check("the time between the checks comes from the file",
+          "RemoteConfig.ytdlpIntervalMinutes(" in manager)
+    check("the build number can be shown",
+          "RemoteConfig.ytdlpShowBuild(" in manager)
+
     print("4c) the video player")
     check("the player has its own part in the settings",
           "fun playerPart(" in remote and "fun playerLabel(" in remote and
@@ -194,6 +204,17 @@ def main():
             check("the file names the theme", "theme" in data)
             check("the file names the player", "player" in data)
             check("the file names the downloads", "downloads" in data)
+            check("the file names the engine", "ytdlp" in data)
+            if "ytdlp" in data:
+                yt = data["ytdlp"]
+                check("the engine names the time between the checks",
+                      "interval_minutes" in yt)
+                minutes = yt.get("interval_minutes")
+                check("the time between the checks makes sense",
+                      isinstance(minutes, int) and 5 <= minutes <= 1440,
+                      minutes)
+                check("the engine can show the build number",
+                      isinstance(yt.get("show_build"), bool))
             if "downloads" in data:
                 dl = data["downloads"]
                 check("the downloads name their parts", "parts" in dl)

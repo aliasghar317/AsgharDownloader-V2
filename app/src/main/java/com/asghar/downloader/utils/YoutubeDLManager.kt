@@ -997,7 +997,13 @@ object YoutubeDLManager {
                 // opened.
                 val last = prefs(app).getLong(KEY_LAST_AUTO_UPDATE, 0L)
                 val now = System.currentTimeMillis()
-                if (now - last < AUTO_UPDATE_INTERVAL_MS) {
+                // How long is waited is taken from the settings file, so
+                // that it can be made shorter when a new build of the
+                // evening is wanted.
+                val intervalMs = RemoteConfig.ytdlpIntervalMinutes(
+                    app, (AUTO_UPDATE_INTERVAL_MS / 60000L).toInt()
+                ).toLong() * 60L * 1000L
+                if (now - last < intervalMs) {
                     Log.i(TAG, "The engine was checked recently; nothing to do")
                     return@Thread
                 }
@@ -1015,7 +1021,7 @@ object YoutubeDLManager {
                 } else {
                     // A failed check is tried again a little later, but not
                     // on every single start of the app.
-                    prefs(app).edit().putLong(KEY_LAST_AUTO_UPDATE, now - AUTO_UPDATE_INTERVAL_MS / 4).apply()
+                    prefs(app).edit().putLong(KEY_LAST_AUTO_UPDATE, now - intervalMs / 4).apply()
                 }
             } catch (e: Throwable) {
                 // Nothing is said to the person: a failed update in the
@@ -1203,7 +1209,15 @@ object YoutubeDLManager {
                     "${p[2]}/$month/${p[0]}"
                 } else null
             }
-        return date ?: version
+        if (date == null) return version
+        // The date alone cannot tell two builds of the same day apart. When
+        // the settings file asks for it, the build number is written after
+        // the date, so that it is clear which build of that day is really
+        // on the phone.
+        if (!RemoteConfig.ytdlpShowBuild(app)) return date
+        val buildNumber = version.split(".").getOrNull(3)
+        if (buildNumber.isNullOrBlank()) return date
+        return "$date · $buildNumber"
     }
 
     /**

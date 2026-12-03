@@ -59,6 +59,17 @@ class MyDownloadsActivity : AppCompatActivity() {
         // file, so that they can be changed without a new APK.
         applyRemoteDownloadsSettings()
         loadCookieStatus()
+
+        // The settings are read from the internet in the background. When
+        // they arrive, the parts of this screen that can be hidden are put
+        // right again - otherwise the line about the cookies or the line
+        // about the build would stay on the screen until the app is opened
+        // the next time.
+        RemoteConfig.onSettingsChanged = {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) applyRemoteDownloadsSettings()
+            }
+        }
     }
 
     /**
@@ -204,6 +215,9 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The parts that can be hidden are put right every time the screen
+        // comes back, so that a change in the settings file is seen at once.
+        applyRemoteDownloadsSettings()
         refresh()
         handler.removeCallbacks(refreshRunnable)
         handler.post(refreshRunnable)
@@ -217,6 +231,9 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        // The hook of this screen is taken away, so that a screen that is
+        // closed does not keep the screen alive.
+        if (RemoteConfig.onSettingsChanged != null) RemoteConfig.onSettingsChanged = null
         super.onDestroy()
     }
 

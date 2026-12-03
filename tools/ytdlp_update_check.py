@@ -297,8 +297,17 @@ def main():
     check("the time of the last check is written after the update",
           manager_src.find("val result = updateToLatest(app)") <
           manager_src.find("KEY_LAST_AUTO_UPDATE, now).apply()"))
+    # A failed check is tried again sooner than a check that worked. The
+    # time between the checks comes from the settings file, so the value
+    # that is used here is the one that was read from the file.
     check("a failed check is tried again sooner",
-          "AUTO_UPDATE_INTERVAL_MS / 4" in manager_src)
+          "intervalMs / 4" in manager_src)
+    # The time between the checks comes from the settings file, so that a
+    # new build of the evening is picked up the same night.
+    check("the time between the checks comes from the file",
+          "RemoteConfig.ytdlpIntervalMinutes(" in manager_src)
+    check("the build number can be shown with the date",
+          "RemoteConfig.ytdlpShowBuild(" in manager_src)
     # The app starts the check every time it comes to the front.
     check("the app checks the engine when it comes to the front",
           "override fun onStart()" in main_kt_src)

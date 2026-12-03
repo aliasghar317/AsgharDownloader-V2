@@ -167,12 +167,18 @@ def main():
             ids = [str(s.get("id", "")) for s in data.get("sections", [])]
             check("the parts are the ones the app has",
                   all(i in {"url", "quality", "cookies", "ytdlp"} for i in ids), ids)
-            # The messages are switched off, so that a new build does not
-            # show them right away.
-            check("the message is switched off",
-                  data.get("message", {}).get("show") is False)
-            check("the window is switched off",
-                  data.get("popup", {}).get("show") is False)
+            # The message and the window may be on or off. What matters is
+            # that they have a name, so that they are shown once each.
+            for part in ("message", "popup"):
+                box = data.get(part, {})
+                check(f"the {part} has a name", bool(str(box.get("id", "")).strip()))
+                check(f"the {part} is on or off",
+                      isinstance(box.get("show"), bool))
+            check("the message has a text",
+                  bool(str(data.get("message", {}).get("text", "")).strip()))
+            check("the window has a title and a text",
+                  bool(str(data.get("popup", {}).get("title", "")).strip()) and
+                  bool(str(data.get("popup", {}).get("body", "")).strip()))
 
     print("7) nothing waits for the internet")
     # The home screen must come up at once. The internet is only used in

@@ -40,8 +40,13 @@
       "visible": true
     },
     {
-      "id": "cookies",
+      "id": "ytdlp",
       "order": 3,
+      "visible": true
+    },
+    {
+      "id": "cookies",
+      "order": 4,
       "visible": true
     }
   ],
@@ -54,6 +59,7 @@
     "telegram": "Telegram",
     "update": "Update",
     "updates": "Updates",
+    "cookies": "Cookies",
     "quality_4k": "4K Video",
     "quality_1080p": "1080p HD",
     "quality_720p": "720p HD",

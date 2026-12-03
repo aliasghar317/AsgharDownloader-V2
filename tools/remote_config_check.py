@@ -76,7 +76,7 @@ def main():
     print("2) the parts of the home screen")
     check("the parts are in a box of their own",
           '@+id/homeSections' in layout)
-    for part in ("sectionUrl", "sectionQuality", "sectionCookies"):
+    for part in ("sectionUrl", "sectionQuality", "sectionYtDlp", "sectionCookies"):
         check(f"{part} is in the layout", f"@+id/{part}" in layout)
     check("the order is read from the settings", "applyRemoteSections" in home)
     check("the parts are moved", "container.removeAllViews()" in home)
@@ -85,7 +85,8 @@ def main():
           "sectionView(id)" in home and "fun sectionView" in home)
     check("the url part is found", '"url" ->' in home)
     check("the quality part is found", '"quality" ->' in home)
-    check("the cookies part is found", '"cookies"' in home)
+    check("the cookies part is found", '"cookies" ->' in home)
+    check("the engine part is found", '"ytdlp" ->' in home)
 
     print("3) the texts, the qualities and the theme")
     check("the texts can be changed", "fun label(" in remote)

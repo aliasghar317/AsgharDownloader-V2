@@ -108,24 +108,20 @@
             The date and the small Update button sit in the middle of the
             box, and the line about the cookies is under them.
         -->
+        <!--
+            The engine of the app: the date it was made and the Update
+            button.
+
+            It is a part of its own, so that the settings file can put it
+            somewhere else on the screen, or hide it.
+        -->
         <LinearLayout
-            android:id="@+id/sectionCookies"
+            android:id="@+id/sectionYtDlp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:background="@drawable/edittext_bg"
-            android:orientation="vertical"
-            android:paddingStart="10dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="8dp">
-
-            <!-- The date of the engine and the Update button, in the middle. -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:orientation="horizontal">
+            android:gravity="center"
+            android:orientation="horizontal">
 
                 <TextView
                     android:id="@+id/tvYtDlpDate"
@@ -162,7 +158,26 @@
                     android:textColor="#FFFFFF"
                     android:textSize="12sp"
                     android:textStyle="bold" />
-            </LinearLayout>
+        </LinearLayout>
+
+        <!--
+            The cookies of the app: the line that says how they are, and the
+            way to set them.
+
+            It is a part of its own, so that the settings file can put it
+            somewhere else on the screen, or hide it.
+        -->
+        <LinearLayout
+            android:id="@+id/sectionCookies"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/edittext_bg"
+            android:orientation="vertical"
+            android:paddingStart="10dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="8dp">
 
             <TextView
                 android:id="@+id/tvCookieHint"
@@ -173,6 +188,30 @@
                 android:text="Cookies: checking…"
                 android:textColor="#6B7280"
                 android:textSize="11sp" />
+
+            <!--
+                The way to the cookies: the ones that are there, the ones
+                that are written by hand, and the ones that come from the
+                internet.
+            -->
+            <TextView
+                android:id="@+id/btnOpenCookies"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/premium_button_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:minWidth="90dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="Cookies"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 

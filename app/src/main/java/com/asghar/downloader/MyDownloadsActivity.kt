@@ -216,6 +216,11 @@ class MyDownloadsActivity : AppCompatActivity() {
                 if (!isFinishing && !isDestroyed) {
                     binding.tvCookieStatus.text = text
                     binding.tvCookieStatus.setTextColor(color)
+                    // The word is put on the line again and again, and
+                    // every time the line is put right as the settings
+                    // file says. Without this, a line that the file says
+                    // is to be hidden could come back by itself.
+                    hideDownloadPart("cookies", binding.tvCookieStatus)
                 }
             }
         }

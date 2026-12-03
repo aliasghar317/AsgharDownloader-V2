@@ -549,19 +549,22 @@ class VideoPlayerActivity : AppCompatActivity() {
         // one is put back, so that the player keeps working instead of the
         // app closing.
         var newView: PlayerView? = null
+        var failed = false
         rebuildingPlayerView = true
         try {
             oldView.player = null
             parent.removeView(oldView)
-            newView = LayoutInflater.from(this)
+            val created = LayoutInflater.from(this)
                 .inflate(
                     if (texture) R.layout.view_player_surface_texture else R.layout.view_player_surface,
                     parent, false
                 ) as PlayerView
-            newView.layoutParams = layoutParams
-            parent.addView(newView, index)
+            created.layoutParams = layoutParams
+            parent.addView(created, index)
+            newView = created
         } catch (e: Throwable) {
             Log.w(TAG, "The player view could not be rebuilt", e)
+            failed = true
             // Put the old view back, so that the video keeps playing.
             runCatching {
                 if (newView?.parent == null && oldView.parent == null) {
@@ -570,16 +573,17 @@ class VideoPlayerActivity : AppCompatActivity() {
                 oldView.player = player
             }
             usingTextureSurface = !texture
-            return
         } finally {
             rebuildingPlayerView = false
         }
-        playerView = newView
+        if (failed) return
+        val view = newView ?: return
+        playerView = view
         usingTextureSurface = texture
-        newView.player = player
+        view.player = player
         // The size of the video is only known after the player is attached, so
         // the mode is applied once more.
-        newView.post { applyResizeMode() }
+        view.post { applyResizeMode() }
     }
 
     /**

@@ -489,7 +489,12 @@ object YoutubeDLManager {
                 val mv = m.getOrNull(i) ?: 0
                 if (cv != mv) return cv > mv
             }
+            return false
         }
+        // One side has a build number and the other does not. The date is
+        // the same on both sides, so the side that carries the build number
+        // is the newer build of that day.
+        if (c.size > dateOnly) return true
         return false
     }
 
@@ -686,13 +691,20 @@ object YoutubeDLManager {
         // Two builds of the same day are told apart by their build number,
         // so that the newer build of that day is fetched when it is really
         // newer.
+        //
+        // The date on its own is NOT enough. A new nightly of the same day
+        // comes out at night, and the phone often still has the older build
+        // of that day. When the day was compared alone, the app said "the
+        // engine is already up to date" and never fetched the new build.
+        // So the build number is compared as well, and the update goes
+        // through when the build of that day is newer.
         val latestFull = latest.comparableVersion
         val latestDate = latestFull.split(".").take(3).joinToString(".")
         val installedDate = installedForCompare.split(".").take(3).joinToString(".")
         val sameDay = installedDate == latestDate
         val sameBuild = installedForCompare == latestFull
         val installedIsNewer = isNewerThan(latestFull, installedForCompare)
-        if (sameBuild || sameDay || !installedIsNewer) {
+        if (sameBuild || !installedIsNewer) {
             Log.i(TAG, "yt-dlp is already at $installedForCompare, the latest is ${latest.version}")
             return UpdateResult.ALREADY_LATEST
         }
@@ -701,8 +713,7 @@ object YoutubeDLManager {
         // not be read, because the file is the truth.
         val libraryTagFull = installedTag?.let { VERSION_FULL_RE.find(it)?.groupValues?.get(1) }
         if (installed == null && libraryTagFull != null) {
-            val libraryDate = libraryTagFull.split(".").take(3).joinToString(".")
-            if (libraryDate == latestDate || !isNewerThan(latestFull, libraryTagFull)) {
+            if (!isNewerThan(latestFull, libraryTagFull)) {
                 Log.i(TAG, "The library says the engine is at $libraryTagFull, the latest is ${latest.version}")
                 return UpdateResult.ALREADY_LATEST
             }

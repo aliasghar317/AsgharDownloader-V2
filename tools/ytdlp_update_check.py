@@ -218,11 +218,15 @@ def main():
     check("the button is a TextView, so that the word is whole",
           "<Button" not in main_src[
               main_src.find("@+id/btnUpdateYtDlpMain"):
-              main_src.find("@+id/btnUpdateYtDlpMain") + 900])
+              main_src.find("@+id/btnUpdateYtDlpMain") + 1200])
     check("the button has room for the word",
           'android:minWidth="70dp"' in main_src)
+    # The padding of the Update button itself, not of some other button.
+    update_block = main_src[
+        main_src.find("@+id/btnUpdateYtDlpMain"):
+        main_src.find("@+id/btnUpdateYtDlpMain") + 1200]
     check("the button has its own padding",
-          'android:paddingStart="14dp"' in main_src)
+          'android:paddingStart="16dp"' in update_block)
     # The date and the button sit in the middle of the cookie box.
     check("the date and the button are in the cookie box",
           main_src.find("@+id/btnYoutubeSignIn") < main_src.find("@+id/tvYtDlpDate"))
@@ -313,7 +317,16 @@ def main():
     # date on GitHub is the same as the date on the phone, the engine is the
     # newest one.
     check("the dates are compared", "latestDate" in manager_src and "installedDate" in manager_src)
-    check("the same day means up to date", "sameDay" in manager_src)
+    # The date on its own is not enough. A new nightly of the same day comes
+    # out at night, and the phone often still has the older build of that
+    # day. When the day alone was compared, the button said "already up to
+    # date" and the new build was never fetched. So the build number has to
+    # be compared as well.
+    check("a build of the same day is fetched when it is newer",
+          "sameDay || !installedIsNewer" not in manager_src and
+          "if (sameBuild || !installedIsNewer)" in manager_src)
+    check("the build number is compared",
+          "c.size > dateOnly) return true" in manager_src)
     # The version of the app is the last answer, so that there is always an
     # answer and the message about 3 MB cannot show up for an engine that
     # is already the newest one.

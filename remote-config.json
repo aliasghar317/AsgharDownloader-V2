@@ -91,7 +91,8 @@
       "           cookies, build, crash, empty",
       "  labels - the words on the screen and on the buttons",
       "  status - the words that say what state a download is in",
-      "  show   - what is shown in the list"
+      "  show   - what is shown in the list",
+      "  extra_text - a text that is put in the place of a part that is hidden"
     ],
     "parts": {
       "cookies": false,
@@ -126,6 +127,15 @@
     },
     "show": {
       "meta": true
+    },
+    "extra_text": {
+      "_readme": [
+        "A text that is put in the place of a part that is hidden.",
+        "  cookies - the line that says how the cookies are",
+        "  build   - the line that says which build is on the phone",
+        "When the part is not hidden, this text is not used.",
+        "{part} in the text is put for the name of the part."
+      ]
     }
   },
   "links": {

@@ -73,8 +73,11 @@ def main():
           "fun load(" in remote)
     # A failure must never break the app.
     check("a failure is caught", "catch (e: Throwable)" in remote)
+    # When the file on the phone cannot be read, the settings that are
+    # already in the memory of the app are kept. The app keeps working.
     check("the settings that are there are kept",
-          "getOrDefault(JSONObject())" in remote)
+          "getOrDefault(JSONObject())" in remote or
+          ("getOrNull()" in remote and "if (cached.length() > 0) return cached" in remote))
 
     print("2) the parts of the home screen")
     check("the parts are in a box of their own",
@@ -162,6 +165,19 @@ def main():
           downloads.count("hideDownloadPart(\"cookies\"") >= 2)
     check("the parts of the downloads are put right when the screen comes back",
           "applyRemoteDownloadsSettings()" in downloads)
+    # The file on the phone is read every time, so that a change is seen
+    # at once. Before, it was only read once, and the old one was used
+    # for the whole time the app was open.
+    check("the file on the phone is read every time",
+          "fun load(" in remote and "file.readText()" in remote)
+    # The file on the phone is written down again when the file on github
+    # is the same, so that the two agree.
+    check("the file on the phone is written down again",
+          remote.count("cacheFile(app).writeText(goodText)") >= 2)
+    # A text can be put in the place of a part that is hidden.
+    check("a text can be put in the place of a hidden part",
+          "fun downloadsExtraText(" in remote and
+          "RemoteConfig.downloadsExtraText(" in downloads)
     check("the build number can be shown",
           "RemoteConfig.ytdlpShowBuild(" in manager)
 
@@ -285,6 +301,14 @@ def main():
                 check("the words of the downloads are not empty",
                       all(isinstance(v, str) and v.strip()
                           for v in dl.get("labels", {}).values()))
+                # The text that is put in the place of a hidden part.
+                extra = dl.get("extra_text", {})
+                if extra:
+                    check("the text of the extra parts is not empty",
+                          all(isinstance(v, str) and v.strip()
+                              for k, v in extra.items() if not k.startswith("_")),
+                          [k for k, v in extra.items()
+                           if not k.startswith("_") and not (isinstance(v, str) and v.strip())])
             if "player" in data:
                 pl = data["player"]
                 check("the player names its parts", "parts" in pl)

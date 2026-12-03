@@ -209,6 +209,12 @@ def main():
                   url.startswith("https://"), url)
             check("the address of the cookies points at the raw file",
                   "raw.githubusercontent.com" in url, url)
+            # The settings live on a branch that holds only the settings,
+            # so that they can be changed without touching the code.
+            check("the settings are read from the settings branch",
+                  "/config-live/remote-config.json" in remote)
+            check("the main branch is kept as a second place",
+                  "/main/remote-config.json" in remote)
             # The names of the qualities have to be the ones the app knows.
             names = [str(q).lower() for q in data.get("qualities", [])]
             known = {"4k", "1080p", "720p", "480p", "360p", "240p", "mp3"}

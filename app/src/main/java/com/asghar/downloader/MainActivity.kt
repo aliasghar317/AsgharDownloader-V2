@@ -30,12 +30,27 @@ class MainActivity : AppCompatActivity() {
     // The engine is checked and updated on its own thread, so that the home
     // screen never waits for a download of 3 MB.
     private val engineExecutor = Executors.newSingleThreadExecutor()
+
+    // The date is read on its own thread. The update thread can be busy
+    // for minutes with a download of 3 MB, and the date must not wait for
+    // that.
+    private val dateExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     // True while an update of the engine is running, so that a second tap
     // does not start a second update.
     @Volatile
     private var updateRunning = false
+
+    // The date of the engine is looked at again from time to time. The
+    // engine is written to the phone while the app is being prepared, so
+    // the date is not known right at the start.
+    private val dateRunnable = object : Runnable {
+        override fun run() {
+            refreshEngineDate()
+            mainHandler.postDelayed(this, 15_000L)
+        }
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -68,6 +83,8 @@ class MainActivity : AppCompatActivity() {
         // The thread that reads the engine is not needed any more when the
         // screen is gone, and it would keep the screen alive otherwise.
         engineExecutor.shutdownNow()
+        dateExecutor.shutdownNow()
+        mainHandler.removeCallbacks(dateRunnable)
         mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -79,6 +96,21 @@ class MainActivity : AppCompatActivity() {
         refreshCookieHint()
     }
 
+    override fun onStart() {
+        super.onStart()
+        // The engine is brought up to date every time the app comes to
+        // front. Nothing is said about it: the date on the home screen
+        // changes by itself, and no message is shown.
+        engineExecutor.execute {
+            runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
+        }
+        // The date is looked at again from time to time. The engine is
+        // written to the phone while the app is being prepared, and the
+        // date is only known after that.
+        mainHandler.removeCallbacks(dateRunnable)
+        mainHandler.post(dateRunnable)
+    }
+
     /**
      * Shows the date of the YouTube engine that is really installed.
      *
@@ -88,7 +120,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun refreshEngineDate() {
         binding.tvYtDlpDate.text = "Checking…"
-        engineExecutor.execute {
+        dateExecutor.execute {
             val date = YoutubeDLManager.installedEngineDate(this)
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
@@ -138,10 +170,12 @@ class MainActivity : AppCompatActivity() {
                             "yt-dlp is already up to date ($date)."
                         YoutubeDLManager.UpdateResult.NO_INTERNET ->
                             "No internet connection. Connect and try again."
+                        YoutubeDLManager.UpdateResult.GITHUB_UNREACHABLE ->
+                            "Could not reach the server for the new engine. Try again in a minute."
                         YoutubeDLManager.UpdateResult.ENGINE_UNAVAILABLE ->
                             "The YouTube engine could not be started. Restart the app and try again."
                         YoutubeDLManager.UpdateResult.FAILED ->
-                            "The update did not go through. It needs about 3 MB - check the connection and try again."
+                            "The download did not finish. It needs about 3 MB - check the connection and try again."
                     }
                     Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 }

@@ -166,7 +166,7 @@ def main():
     check("the up to date message is in English",
           "already up to date" in all_msgs)
     check("the failure message is in English",
-          "The update did not go through" in all_msgs)
+          "The download did not finish" in all_msgs)
     check("the short in progress message is in English",
           "Update in progress" in all_msgs)
     check("there is no Roman Urdu message left",
@@ -196,6 +196,27 @@ def main():
     check("the button says Update", 'android:text="Update"' in main_src)
     check("the button has the background of the DOWNLOAD button",
           "premium_button_bg" in main_src)
+    # The word "Update" was cut off, because a Button brings its own
+    # padding and its own style with it.
+    check("the button is a TextView, so that the word is whole",
+          "<Button" not in main_src[
+              main_src.find("@+id/btnUpdateYtDlpMain"):
+              main_src.find("@+id/btnUpdateYtDlpMain") + 900])
+    check("the button has room for the word",
+          'android:minWidth="70dp"' in main_src)
+    check("the button has its own padding",
+          'android:paddingStart="14dp"' in main_src)
+    # The date and the button sit in the middle of the cookie box.
+    check("the date and the button are in the cookie box",
+          main_src.find("@+id/btnYoutubeSignIn") < main_src.find("@+id/tvYtDlpDate"))
+    check("the cookie box holds the date",
+          main_src.find("@+id/btnYoutubeSignIn") < main_src.find("@+id/tvCookieHint"))
+    # The cookie box is under the list of the qualities, not in between the
+    # video and the quality.
+    check("the quality comes right after the DOWNLOAD button",
+          main_src.find("@+id/btnDownload") < main_src.find("@+id/tvQualityLabel"))
+    check("the cookie box is under the quality list",
+          main_src.find("@+id/rgQuality") < main_src.find("@+id/btnYoutubeSignIn"))
     # The date opens the cookies screen, the button does the update. Nothing
     # else on the screen may start an update.
     check("the date opens the cookies screen",
@@ -225,6 +246,25 @@ def main():
     check("the engine is read on its own thread",
           "engineExecutor" in main_kt_src)
 
+    print("5f2) the engine is brought up to date again and again")
+    # The time of the last check used to be written before the update, so
+    # a single download that did not make it kept the engine from being
+    # checked again for twelve hours.
+    check("the time of the last check is written after the update",
+          manager_src.find("val result = updateToLatest(app)") <
+          manager_src.find("KEY_LAST_AUTO_UPDATE, now).apply()"))
+    check("a failed check is tried again sooner",
+          "AUTO_UPDATE_INTERVAL_MS / 4" in manager_src)
+    # The app starts the check every time it comes to the front.
+    check("the app checks the engine when it comes to the front",
+          "override fun onStart()" in main_kt_src)
+    check("the check is started there",
+          "updateInBackground(this@MainActivity)" in main_kt_src)
+    # The date is looked at again, because the engine is written to the
+    # phone while the app is being prepared.
+    check("the date is looked at again",
+          "dateRunnable" in main_kt_src)
+
     print("5g) the right answer when the engine is already the newest one")
     # The engine carries a build number after the date
     # ("2026.12.02.233149"). That number is read out of the file itself, so
@@ -240,6 +280,11 @@ def main():
     # must not say that 3 MB were needed.
     check("there is an answer for a broken engine",
           "ENGINE_UNAVAILABLE" in manager_src)
+    # GitHub that does not answer is not a download that did not go through.
+    check("there is an answer for a server that does not answer",
+          "GITHUB_UNREACHABLE" in manager_src)
+    check("the message about 3 MB is only for a download that failed",
+          "The download did not finish" in home_src)
     check("the broken engine does not claim to need 3 MB",
           "ENGINE_UNAVAILABLE" in home_src)
     # The date is shown as the day, the short name of the month and the

@@ -77,7 +77,9 @@ object YoutubeDLManager {
     // How long it is waited before the engine is looked at again in the
     // background. A new build comes out once a day, so there is no sense in
     // asking GitHub every time the app is opened.
-    private const val AUTO_UPDATE_INTERVAL_MS = 12L * 60L * 60L * 1000L
+    // Two hours. A new build of yt-dlp comes out at night, and this way it
+    // is picked up during the same day.
+    private const val AUTO_UPDATE_INTERVAL_MS = 2L * 60L * 60L * 1000L
 
     private const val KEY_LAST_AUTO_UPDATE = "ytdlp_last_auto_update"
 
@@ -167,7 +169,14 @@ object YoutubeDLManager {
          * update. This is not a network problem, and saying that 3 MB were
          * needed would be wrong.
          */
-        ENGINE_UNAVAILABLE
+        ENGINE_UNAVAILABLE,
+
+        /**
+         * GitHub would not answer - it asks for the release too often from
+         * one address, or the connection to it is broken. Nothing was
+         * downloaded, so the message about 3 MB would be wrong here too.
+         */
+        GITHUB_UNREACHABLE
     }
 
     @Synchronized
@@ -623,7 +632,9 @@ object YoutubeDLManager {
             Log.w(TAG, "Could not reach GitHub (attempt ${attempt + 1})")
             if (attempt < 2) Thread.sleep(1200L * (attempt + 1))
         }
-        val latest = release ?: return UpdateResult.FAILED
+        // GitHub was asked and did not answer. Nothing was downloaded, so
+        // the message about 3 MB would be wrong here.
+        val latest = release ?: return UpdateResult.GITHUB_UNREACHABLE
 
         // 2) Compare with the version that is really installed.
         //
@@ -884,10 +895,22 @@ object YoutubeDLManager {
                     Log.i(TAG, "The engine was checked recently; nothing to do")
                     return@Thread
                 }
-                prefs(app).edit().putLong(KEY_LAST_AUTO_UPDATE, now).apply()
 
                 val result = updateToLatest(app)
                 Log.i(TAG, "The engine was brought up to date in the background: $result")
+
+                // The time of the last check is only written when the check
+                // really went through. Before, it was written before the
+                // update, so a single download that did not make it - on a
+                // slow connection, for example - kept the engine from being
+                // checked again for twelve hours.
+                if (result == UpdateResult.UPDATED || result == UpdateResult.ALREADY_LATEST) {
+                    prefs(app).edit().putLong(KEY_LAST_AUTO_UPDATE, now).apply()
+                } else {
+                    // A failed check is tried again a little later, but not
+                    // on every single start of the app.
+                    prefs(app).edit().putLong(KEY_LAST_AUTO_UPDATE, now - AUTO_UPDATE_INTERVAL_MS / 4).apply()
+                }
             } catch (e: Throwable) {
                 // Nothing is said to the person: a failed update in the
                 // background is not an error for them, the engine that is

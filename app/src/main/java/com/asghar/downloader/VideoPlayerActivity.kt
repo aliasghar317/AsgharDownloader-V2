@@ -112,7 +112,13 @@ class VideoPlayerActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
 
     private lateinit var playerView: PlayerView
-    private lateinit var controls: View
+    // The frame with the buttons.
+    //
+    // It is not a "lateinit" field on purpose: the screen is filled right
+    // after the layout is set, and that happens before this frame has been
+    // looked up. A "lateinit" field that is read too early closes the app
+    // with "lateinit property controls has not been initialized".
+    private var controls: View? = null
     private lateinit var gestureLayer: View
     private lateinit var audioPanel: View
     private lateinit var audioVisual: AudioVisualizerView
@@ -769,13 +775,13 @@ class VideoPlayerActivity : AppCompatActivity() {
             // person wants to unlock. They go away again on their own, so
             // the lock button is never lying on the screen the whole time.
             showUnlockTemporarily()
-            controls.visibility = View.VISIBLE
+            controls?.visibility = View.VISIBLE
             showSystemBars()
             handler.removeCallbacks(hideControlsRunnable)
             handler.postDelayed(hideControlsRunnable, 3500L)
             return
         }
-        controls.visibility = View.VISIBLE
+        controls?.visibility = View.VISIBLE
         showSystemBars()
         scheduleHide()
     }
@@ -788,7 +794,7 @@ class VideoPlayerActivity : AppCompatActivity() {
      */
     private fun hideControls() {
         if (audioMode) return            // nothing else to look at, keep controls on screen
-        controls.visibility = View.GONE
+        controls?.visibility = View.GONE
         hideSystemBars()
     }
 
@@ -828,7 +834,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             // button and the navigation buttons of the phone. Only the unlock
             // button outside the controls frame stays, so that the screen can
             // be unlocked again.
-            controls.visibility = View.GONE
+            controls?.visibility = View.GONE
             indicator.visibility = View.GONE
             btnLock.visibility = View.GONE
             btnUnlock.visibility = View.GONE
@@ -843,7 +849,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             btnUnlockOverlay.visibility = View.GONE
             btnUnlock.visibility = View.GONE
             btnLock.visibility = View.VISIBLE
-            controls.visibility = View.VISIBLE
+            controls?.visibility = View.VISIBLE
             scheduleHide()
         }
     }
@@ -880,7 +886,7 @@ class VideoPlayerActivity : AppCompatActivity() {
                 // navigation buttons of the phone. A second tap takes them
                 // away again.
                 if (locked) showControls()
-                else if (controls.visibility == View.VISIBLE && !audioMode) hideControls()
+                else if (controls?.visibility == View.VISIBLE && !audioMode) hideControls()
                 else showControls()
                 return true
             }
@@ -1010,7 +1016,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         super.onPictureInPictureModeChanged(inPipMode, newConfig)
         inPip = inPipMode
         if (inPipMode) {
-            controls.visibility = View.GONE
+            controls?.visibility = View.GONE
             btnUnlock.visibility = View.GONE
             btnUnlockOverlay.visibility = View.GONE
             indicator.visibility = View.GONE
@@ -1018,7 +1024,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             // navigation buttons of the phone go away as well.
             hideSystemBars()
         } else if (!locked) {
-            controls.visibility = View.VISIBLE
+            controls?.visibility = View.VISIBLE
             showSystemBars()
             scheduleHide()
         }
@@ -1045,7 +1051,13 @@ class VideoPlayerActivity : AppCompatActivity() {
         // The buttons of the player are visible at this moment, so the
         // navigation buttons of the phone belong to them and are shown as
         // well.
-        if (controls.visibility == View.VISIBLE && !inPip) {
+        //
+        // This is called right after the layout is set, before the buttons
+        // have been looked up. So it is checked whether they are there at
+        // all - asking for a button that was not looked up yet would close
+        // the app.
+        val buttonsVisible = controls?.visibility == View.VISIBLE
+        if (buttonsVisible && !inPip) {
             c.show(WindowInsetsCompat.Type.systemBars())
         } else {
             c.hide(WindowInsetsCompat.Type.systemBars())

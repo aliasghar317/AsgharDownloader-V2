@@ -27,8 +27,23 @@ android {
         applicationId "com.asghar.downloader"
         minSdk 24
         targetSdk 34
-        versionCode 8
-        versionName "1.7"
+        versionCode 9
+        versionName "1.8"
+
+        // The commit of the build is shown in the app, so that it is easy to
+        // see which APK is on the phone. Without it an old APK looks like a
+        // new one when the screen still looks the same.
+        def gitCommit = "unknown"
+        try {
+            def proc = ["git", "rev-parse", "--short", "HEAD"].execute()
+            proc.waitFor()
+            if (proc.exitValue() == 0) {
+                def out = proc.inputStream.text.trim()
+                if (out) gitCommit = out
+            }
+        } catch (Exception ignored) {
+        }
+        buildConfigField "String", "GIT_COMMIT", "\"${gitCommit}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters 'arm64-v8a' }
     }

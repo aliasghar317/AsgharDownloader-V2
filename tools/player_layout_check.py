@@ -123,9 +123,9 @@ def main():
     check("the system bars are shown", "show(WindowInsetsCompat.Type.systemBars())" in activity)
     check("the system bars are hidden", "hide(WindowInsetsCompat.Type.systemBars())" in activity)
     check("showing the controls shows the system bars",
-          "controls.visibility = View.VISIBLE" in activity and "showSystemBars()" in activity)
+          "controls?.visibility = View.VISIBLE" in activity and "showSystemBars()" in activity)
     check("hiding the controls hides the system bars",
-          "controls.visibility = View.GONE" in activity and "hideSystemBars()" in activity)
+          "controls?.visibility = View.GONE" in activity and "hideSystemBars()" in activity)
     check("the system bars have their own helper", "private fun showSystemBars" in activity)
     check("the system bars have their own helper", "private fun hideSystemBars" in activity)
     # The call that fills the screen must not hide the navigation buttons
@@ -133,7 +133,7 @@ def main():
     immersive = activity[activity.find("private fun enterImmersive"):]
     immersive = immersive[:immersive.find("\n    }")]
     check("the state of the buttons is looked at before hiding",
-          "controls.visibility == View.VISIBLE" in immersive, immersive[:300])
+          "controls?.visibility == View.VISIBLE" in immersive, immersive[:300])
     # The navigation buttons are given back when the player is left.
     check("the navigation buttons are given back on pause",
           "override fun onPause" in activity and
@@ -184,7 +184,26 @@ def main():
     # The position of the video is kept when the view is replaced.
     check("the position of the video is kept", "player?.seekTo(position)" in activity)
 
-    print("3f) a crash is written down so that it can be read on the phone")
+    print("3f) the screen can be filled before the buttons are looked up")
+    # The crash: the screen is filled right after the layout is set, and that
+    # happens BEFORE the buttons are looked up. Asking for a "lateinit"
+    # button at that moment closes the app with "lateinit property ... has
+    # not been initialized".
+    check("the frame with the buttons is not a lateinit field",
+          "private lateinit var controls" not in activity)
+    check("the frame with the buttons can be missing",
+          "private var controls: View?" in activity)
+    # Every use of the frame has to be safe.
+    unsafe = [m for m in re.findall(r"[^?\s]controls\.visibility", activity)]
+    check("every use of the frame is safe", not unsafe, unsafe)
+    # The call that fills the screen must not ask for the frame without a
+    # check.
+    immersive = activity[activity.find("private fun enterImmersive"):]
+    immersive = immersive[:immersive.find("\n    }")]
+    check("the fill of the screen does not close the app",
+          "controls?.visibility" in immersive, immersive[:300])
+
+    print("3g) a crash is written down so that it can be read on the phone")
     crash = os.path.join(KT, "utils", "CrashReporter.kt")
     check("the crash reporter exists", os.path.exists(crash))
     if os.path.exists(crash):

@@ -88,7 +88,10 @@ class MyDownloadsActivity : AppCompatActivity() {
             packageManager.getPackageInfo(packageName, 0).versionCode
         }.getOrDefault(0)
         val kind = if (BuildConfig.DEBUG) "debug" else "release"
-        binding.tvAppBuild.text = "App build: $version ($code, $kind)"
+        // The commit of the build is in the line as well: it says at once
+        // which APK is on the phone, so an old APK cannot be mistaken for a
+        // new one.
+        binding.tvAppBuild.text = "App build: $version ($code, $kind) · ${BuildConfig.GIT_COMMIT}"
         showLastCrash()
     }
 

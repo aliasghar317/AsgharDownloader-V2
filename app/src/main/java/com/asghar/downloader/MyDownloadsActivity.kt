@@ -76,9 +76,11 @@ class MyDownloadsActivity : AppCompatActivity() {
             packageManager.getPackageInfo(packageName, 0).versionCode
         }.getOrDefault(0)
         val kind = if (BuildConfig.DEBUG) "debug" else "release"
-        // The commit of the build is in the line as well: it says at once
-        // which APK is on the phone, so an old APK cannot be mistaken for a
-        // new one.
+        // The number of the build is the important part: it is different for
+        // every build, so an old APK cannot be mistaken for a new one. The
+        // commit is written after it, but it is of no use on its own: the
+        // build of the pull request is made on a merged copy, and its
+        // commit is not the one of the branch.
         binding.tvAppBuild.text = "App build: $version ($code, $kind) · ${BuildConfig.GIT_COMMIT}"
         showLastCrash()
     }

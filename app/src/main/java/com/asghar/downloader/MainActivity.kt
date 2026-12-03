@@ -202,12 +202,17 @@ class MainActivity : AppCompatActivity() {
             color = if (health.expired || !health.signedIn) 0xFFF59E0B.toInt() else 0xFF22C55E.toInt()
         } else {
             val health = CookieStore.defaultHealth(this)
+            // YouTube refuses the built-in cookies more and more often. When
+            // that has been seen, the line says so, because otherwise the
+            // person sees "active" while the downloads are being refused.
+            val dead = CookieStore.defaultSessionDead(this)
             text = when {
                 !health.exists -> "Cookies: none - tap to add your own (needed for VPN)"
                 health.expired -> "Cookies: built-in expired - tap to add your own"
+                dead -> "Cookies: built-in not accepted by YouTube - tap to add your own"
                 else -> "Cookies: built-in active"
             }
-            color = if (health.expired) 0xFFF59E0B.toInt() else 0xFF22C55E.toInt()
+            color = if (health.expired || dead) 0xFFF59E0B.toInt() else 0xFF22C55E.toInt()
         }
         binding.tvCookieHint.text = text
         binding.tvCookieHint.setTextColor(color)

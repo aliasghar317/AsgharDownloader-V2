@@ -98,6 +98,17 @@ jobs:
         fi
         echo "the big FFmpeg is not in the APK"
 
+    # The version of the app is read out of the build file, so that the
+    # name of the artifact carries it. The downloads screen of the app shows
+    # the same number, and so it is at once clear which APK is on the phone.
+    - name: Read the version of the app
+      id: version
+      run: |
+        name=$(grep -E 'versionName' app/build.gradle | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+        code=$(grep -E 'versionCode' app/build.gradle | head -1 | sed -E 's/.*([0-9]+).*/\1/')
+        echo "name=${name}-${code}" >> "$GITHUB_OUTPUT"
+        echo "The app is version ${name} (${code})"
+
     - name: Build with Gradle
       run: |
         set -o pipefail
@@ -168,7 +179,9 @@ jobs:
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
-        name: app-debug
+        # The version is in the name of the file, so that an old APK cannot
+        # be taken by mistake: the downloads screen shows the same number.
+        name: app-debug-v${{ steps.version.outputs.name }}
         path: app/build/outputs/apk/debug/app-debug.apk
 
     # The release build is minified and resource-shrunk, so it is much smaller
@@ -177,7 +190,7 @@ jobs:
     - name: Upload the small release APK
       uses: actions/upload-artifact@v4
       with:
-        name: app-release
+        name: app-release-v${{ steps.version.outputs.name }}
         path: app/build/outputs/apk/release/app-release.apk
 
     # Write the APK sizes into the run summary, so it is easy to see how much

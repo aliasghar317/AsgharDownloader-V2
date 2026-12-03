@@ -321,7 +321,7 @@ class DownloadService : Service() {
                             workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
                             updateTask(
                                 id, progress = 0, status = "downloading", downloadedBytes = 0L, totalBytes = 0L,
-                                speed = "", eta = "",
+                                speed = "", eta = "", sizeLabel = "",
                                 error = when {
                                     nextName == NO_COOKIES -> "That cookie set did not work. Trying without cookies…"
                                     nextName.isEmpty() -> "That cookie set did not work. Trying the built-in cookies…"
@@ -336,7 +336,8 @@ class DownloadService : Service() {
                         workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
                         updateTask(
                             id, progress = 0, status = "downloading", downloadedBytes = 0L, totalBytes = 0L,
-                            speed = "", eta = "", error = fallbackNote(f.message)
+                            speed = "", eta = "", sizeLabel = "",
+                            error = fallbackNote(f.message)
                         )
                         break
                     }
@@ -422,13 +423,15 @@ class DownloadService : Service() {
         val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
 
         // Start watchdog: a download must never sit on "Starting…" forever.
-        //  - fast route: 60 s, then the full route takes over. The fast route now uses real,
-        //    JS-free YouTube clients and normally answers within a few seconds; 60 s leaves room
-        //    for a slow mobile network without giving up on the quick route too early.
-        //  - full route: after 30 s a helpful note appears, after 110 s it stops with a clear reason.
+        //  - fast route: 45 s, then the full route takes over. The fast route now uses real,
+        //    JS-free YouTube clients and normally answers within a few seconds; 45 s leaves room
+        //    for a slow mobile network without giving up on the quick route too early. When
+        //    YouTube refuses the quick route, it says so at once, and the full route is entered
+        //    right away - waiting the whole time out only made the start slower.
+        //  - full route: after 25 s a helpful note appears, after 95 s it stops with a clear reason.
         //    The full route was previously allowed 240 s, which meant a stuck download looked like
         //    it was "Starting" for four or five minutes with nothing to show for it.
-        val limitMs = if (mode == "fast") 60_000L else 110_000L
+        val limitMs = if (mode == "fast") 45_000L else 95_000L
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -439,7 +442,7 @@ class DownloadService : Service() {
                     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
                     break
                 }
-                if (!noted && waited > 30_000L) {
+                if (!noted && waited > 25_000L) {
                     noted = true
                     if (DownloadStore.get(this@DownloadService, id)?.error.isNullOrBlank()) {
                         updateTask(id, error = startNote(url))
@@ -471,12 +474,18 @@ class DownloadService : Service() {
                             else -> 0L
                         }
                         if (expected > 0L) tracker.expectedTotal = expected
+                        // The size of the file is known as soon as the video
+                        // has been looked at, but nothing has been
+                        // downloaded yet. It is NOT shown here: the person
+                        // saw "16.6 MB" and thought the download was nearly
+                        // done, and then the quick route was refused and the
+                        // number was gone again. The size is shown from the
+                        // first byte of the download.
                         updateTask(
                             id,
                             title = infoTitle.takeIf { it.isNotBlank() && !DownloadStore.isPlaceholderTitle(it) },
                             totalBytes = if (expected > 0L) expected else null,
-                            thumbnailUrl = smallThumbnail(thumb),
-                            sizeLabel = if (expected > 0L) DownloadStore.formatBytes(expected) else null
+                            thumbnailUrl = smallThumbnail(thumb)
                         )
                     }
                     DESTINATION_RE.find(text)?.groupValues?.getOrNull(1)?.let { dest ->
@@ -592,7 +601,7 @@ class DownloadService : Service() {
             l.contains("unsupported client") -> "this quality is not offered on the quick route"
             else -> "YouTube did not accept it"
         }
-        return "Quick start not available ($why). Using the signed-in route, this takes 1-2 minutes."
+        return "Quick start was refused ($why). Now using the signed-in route - this takes a little longer, but it works."
     }
 
     /**

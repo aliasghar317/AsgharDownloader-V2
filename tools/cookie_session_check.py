@@ -166,6 +166,38 @@ def main():
         "out.length() < before" in strip and "complete" in strip,
     )
 
+    print("7b) the artifact carries the version of the app")
+    # The name of the artifact carries the version, so that an old APK cannot
+    # be taken by mistake. The downloads screen of the app shows the same
+    # number.
+    workflow = os.path.join(REPO_ROOT, ".github", "workflows", "android.yml")
+    wf = open(workflow, encoding="utf-8").read() if os.path.exists(workflow) else ""
+    check("the version is read out of the build file",
+          "Read the version of the app" in wf)
+    check("the release artifact carries the version",
+          "app-release-v${{ steps.version.outputs.name }}" in wf)
+    check("the debug artifact carries the version",
+          "app-debug-v${{ steps.version.outputs.name }}" in wf)
+
+    print("8) the size of the video is only shown when it is downloaded")
+    # The size of the file is known as soon as the video has been looked at.
+    # It was shown at that moment, so the person saw "16.6 MB" and thought
+    # the download was nearly done - and then the quick route was refused
+    # and the number was gone again.
+    service = os.path.join(
+        REPO_ROOT, "app", "src", "main", "java", "com", "asghar", "downloader",
+        "services", "DownloadService.kt")
+    svc = open(service, encoding="utf-8").read() if os.path.exists(service) else ""
+    info_block = svc[svc.find("before_dl:ASGHAR_INFO"):]
+    info_block = info_block[:info_block.find("DESTINATION_RE.find")] if "DESTINATION_RE.find" in info_block else info_block[:1200]
+    check("the size is not shown when the video is only looked at",
+          "sizeLabel" not in info_block, info_block[:400])
+    # When the route is changed, the number goes away as well.
+    check("the size is cleared when the route is changed",
+          'sizeLabel = ""' in svc)
+    check("the size is shown while the file comes in",
+          "sizeLabel = if (total > 0)" in svc)
+
     print()
     if FAILURES:
         print("FAILED: %d check(s): %s" % (len(FAILURES), ", ".join(FAILURES)))

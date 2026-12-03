@@ -29,6 +29,7 @@ import java.util.concurrent.Executors
 class DownloadsAdapter(
     private val context: Context,
     private val action: (DownloadStore.Task, String) -> Unit
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     /**
      * A word for the list, from the settings file.
@@ -43,7 +44,6 @@ class DownloadsAdapter(
     private fun stateWord(key: String, fallback: String): String =
         RemoteConfig.downloadsStatus(context, key) ?: fallback
 
-) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     companion object {
         const val TYPE_SECTION_HEADER = 0

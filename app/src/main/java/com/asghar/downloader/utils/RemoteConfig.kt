@@ -57,6 +57,17 @@ object RemoteConfig {
     private const val CONFIG_URL =
         "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/refs/heads/arena/4dca2cd3-asghardownloader-v2/remote-config.json"
 
+    /**
+     * The same file on the main branch. It is tried after the first one,
+     * so that the settings keep coming when the branch of the work is
+     * closed, and when the pull request has been merged.
+     */
+    private const val CONFIG_URL_MAIN =
+        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/remote-config.json"
+
+    /** The places the file is looked for, in order. */
+    private val CONFIG_URLS = listOf(CONFIG_URL, CONFIG_URL_MAIN)
+
     /** How long the settings on the phone are used before the file is read again. */
     private const val REFRESH_AFTER_MS = 6L * 60L * 60L * 1000L
 
@@ -130,7 +141,16 @@ object RemoteConfig {
                     Log.i(TAG, "The settings were read recently; nothing to do")
                     return@Thread
                 }
-                val text = download(CONFIG_URL)
+                // Every place is tried, so that one broken address does not
+                // stop the settings.
+                var text: String? = null
+                for (url in CONFIG_URLS) {
+                    val got = download(url)
+                    if (!got.isNullOrBlank()) {
+                        text = got
+                        break
+                    }
+                }
                 if (text.isNullOrBlank()) {
                     Log.w(TAG, "The settings file did not answer")
                     // A failed check is tried again a little later, but not
@@ -138,7 +158,8 @@ object RemoteConfig {
                     prefs(app).edit().putLong(KEY_LAST_CHECK, now - REFRESH_AFTER_MS / 4).apply()
                     return@Thread
                 }
-                val json = runCatching { JSONObject(text) }.getOrNull()
+                val goodText = text ?: return@Thread
+                val json = runCatching { JSONObject(goodText) }.getOrNull()
                 if (json == null) {
                     Log.w(TAG, "The settings file could not be read")
                     prefs(app).edit().putLong(KEY_LAST_CHECK, now - REFRESH_AFTER_MS / 4).apply()
@@ -151,7 +172,7 @@ object RemoteConfig {
                     prefs(app).edit().putLong(KEY_LAST_CHECK, now - REFRESH_AFTER_MS / 4).apply()
                     return@Thread
                 }
-                runCatching { cacheFile(app).writeText(text) }
+                runCatching { cacheFile(app).writeText(goodText) }
                 fromInternet = json
                 cached = json
                 prefs(app).edit().putLong(KEY_LAST_CHECK, now).apply()
@@ -307,11 +328,30 @@ object RemoteConfig {
      * Returns null when the file does not say anything about them, and the
      * app then keeps the cookies that are on the phone.
      */
-    fun cookiesUrl(context: Context): String? {
+    fun cookiesUrl(context: Context): String? = cookiesUrls(context).firstOrNull()
+
+    /**
+     * Every place the fresh cookies can be taken from.
+     *
+     * The address that the settings file names comes first. The same file
+     * on the main branch is tried after it, so that the cookies keep
+     * coming when the branch of the work is closed.
+     */
+    fun cookiesUrls(context: Context): List<String> {
         val json = load(context)
-        val url = json.optString("cookies_url").trim()
-        return if (url.isEmpty()) null else url
+        val named = json.optString("cookies_url").trim()
+        val list = ArrayList<String>()
+        if (named.isNotEmpty()) list.add(named)
+        for (extra in COOKIE_URLS_FALLBACK) {
+            if (!list.contains(extra)) list.add(extra)
+        }
+        return list
     }
+
+    /** The same cookies file on the main branch, used when the first address fails. */
+    private val COOKIE_URLS_FALLBACK = listOf(
+        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/app/src/main/assets/cookies/default_youtube_cookies.txt"
+    )
 
     /** The time of the last check, for the screen that shows it. */
     fun lastCheck(context: Context): Long =

@@ -653,7 +653,8 @@ object CookieStore {
      */
     fun refreshDefaultCookiesFromInternet(ctx: Context): Boolean {
         val app = ctx.applicationContext
-        val url = RemoteConfig.cookiesUrl(app) ?: return false
+        val urls = RemoteConfig.cookiesUrls(app)
+        if (urls.isEmpty()) return false
         // The file on the phone is the truth. When it is there and it is
         // still good, nothing is done.
         val current = defaultCookiesFile(app)
@@ -662,35 +663,45 @@ object CookieStore {
             if (state != CookieSessionCheck.State.DEAD) return false
         }
         Log.i(TAG, "The built-in cookies are dead; fresh ones are taken")
-        val fresh: String? = runCatching {
-            val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 20_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "AsgharDownloader")
-                setRequestProperty("Accept", "*/*")
+        // Every place is tried, so that one broken address does not stop
+        // the fresh cookies.
+        var fresh: String? = null
+        for (url in urls) {
+            val got: String? = runCatching {
+                val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 15_000
+                    readTimeout = 20_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "AsgharDownloader")
+                    setRequestProperty("Accept", "*/*")
+                }
+                try {
+                    if (connection.responseCode !in 200..299) null
+                    else connection.inputStream.bufferedReader().use { it.readText() }
+                } finally {
+                    runCatching { connection.disconnect() }
+                }
+            }.getOrNull()
+            if (!got.isNullOrBlank()) {
+                fresh = got
+                break
             }
-            try {
-                if (connection.responseCode !in 200..299) null
-                else connection.inputStream.bufferedReader().use { it.readText() }
-            } finally {
-                runCatching { connection.disconnect() }
-            }
-        }.getOrNull()
-        if (fresh.isNullOrBlank() || fresh.length < 50) {
+        }
+        val good = fresh
+        if (good.isNullOrBlank() || good.length < 50) {
             Log.w(TAG, "The fresh cookies could not be read")
             return false
         }
         // The file has to look like a cookie file, otherwise a wrong page
         // from the server would replace the cookies and every download
         // would fail.
-        if (!looksLikeCookies(fresh)) {
+        if (!looksLikeCookies(good)) {
             Log.w(TAG, "The fresh file does not look like a cookie file")
             return false
         }
         val target = defaultCookiesFile(app)
         val written = runCatching {
-            target.writeText(fresh)
+            target.writeText(good)
             repairUserCookiesFile(target)
         }.getOrDefault(false)
         if (!written) {

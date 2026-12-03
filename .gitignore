@@ -88,3 +88,8 @@ preview/
 
 # The backup copy of the whole history for AsgharDownloader-V3
 .backup/
+
+# The backup files that were made for AsgharDownloader-V3
+AsgharDownloader-V3.zip
+AsgharDownloader-V3-source-only.zip
+BACKUP-INFO.txt

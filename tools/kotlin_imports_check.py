@@ -133,7 +133,8 @@ def main():
     for path in files:
         name = os.path.basename(path)
         if name not in ("RemoteConfig.kt", "MainActivity.kt",
-                        "CookieStore.kt"):
+                        "CookieStore.kt", "MyDownloadsActivity.kt",
+                        "DownloadsAdapter.kt", "VideoPlayerActivity.kt"):
             continue
         text = strip_noise(open(path, encoding="utf-8").read())
         depth = 0

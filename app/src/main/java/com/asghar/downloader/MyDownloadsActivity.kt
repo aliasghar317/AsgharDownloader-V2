@@ -15,6 +15,7 @@ import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.CrashReporter
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.EdgeToEdge
+import com.asghar.downloader.utils.RemoteConfig
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -54,7 +55,40 @@ class MyDownloadsActivity : AppCompatActivity() {
         binding.rvMain.setItemViewCacheSize(6)
         showAppBuild()
         binding.btnBack.setOnClickListener { finish() }
+        // The words and the parts of this screen come from the settings
+        // file, so that they can be changed without a new APK.
+        applyRemoteDownloadsSettings()
         loadCookieStatus()
+    }
+
+    /**
+     * Uses the parts and the words of this screen that come from the
+     * settings file.
+     *
+     * A part that the file does not name is left as it is, so that a file
+     * that changes one thing does not change the rest.
+     */
+    private fun applyRemoteDownloadsSettings() {
+        // The words.
+        RemoteConfig.downloadsLabel(this, "title")?.let { binding.tvTitle.text = it }
+        RemoteConfig.downloadsLabel(this, "empty")?.let { binding.tvEmpty.text = it }
+
+        // The parts that can be hidden.
+        hideDownloadPart("cookies", binding.tvCookieStatus)
+        hideDownloadPart("build", binding.tvAppBuild)
+        hideDownloadPart("empty", binding.tvEmpty)
+        // The crash line is only shown when there was a crash, so it is
+        // left to the code that knows about it.
+        if (RemoteConfig.downloadsPart(this, "crash") == false) {
+            binding.tvCrashReport.visibility = View.GONE
+        }
+    }
+
+    /** Hides a part of this screen when the settings file says so. */
+    private fun hideDownloadPart(key: String, view: View?) {
+        if (view == null) return
+        val wanted = RemoteConfig.downloadsPart(this, key) ?: return
+        view.visibility = if (wanted) View.VISIBLE else View.GONE
     }
 
     private val updateExecutor = Executors.newSingleThreadExecutor()
@@ -99,7 +133,8 @@ class MyDownloadsActivity : AppCompatActivity() {
             return
         }
         binding.tvCrashReport.visibility = View.VISIBLE
-        binding.tvCrashReport.text = "Last crash:\n$crash\n\nTap to copy and to forget it."
+        val word = RemoteConfig.downloadsLabel(this, "crash") ?: "Last crash:"
+        binding.tvCrashReport.text = "$word\n$crash\n\nTap to copy and to forget it."
         binding.tvCrashReport.setOnClickListener {
             runCatching {
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -116,6 +151,15 @@ class MyDownloadsActivity : AppCompatActivity() {
      * still valid. This is the place the person looks when YouTube refuses a
      * download, so the answer has to be visible without opening another screen.
      */
+    /**
+     * The word that is put in front of the line about the cookies.
+     *
+     * It comes from the settings file, so that it can be changed without a
+     * new APK.
+     */
+    private fun cookieWord(): String =
+        RemoteConfig.downloadsLabel(this, "cookies") ?: "Cookies:"
+
     private fun loadCookieStatus() {
         updateExecutor.execute {
             val active = CookieStore.activeCustomNamePublic(this)
@@ -124,26 +168,28 @@ class MyDownloadsActivity : AppCompatActivity() {
             if (active.isNotEmpty()) {
                 val health = CookieStore.customHealth(this, active)
                 val dead = CookieStore.customSessionDead(this, active)
+                val word = cookieWord()
                 text = when {
-                    health.expired -> "Cookies: \"$active\" - EXPIRED, export a fresh set"
-                    dead -> "Cookies: \"$active\" - YouTube no longer accepts it, export a fresh set"
-                    !health.signedIn -> "Cookies: \"$active\" - not signed in"
+                    health.expired -> "$word \"$active\" - EXPIRED, export a fresh set"
+                    dead -> "$word \"$active\" - YouTube no longer accepts it, export a fresh set"
+                    !health.signedIn -> "$word \"$active\" - not signed in"
                     health.signInExpiry > 0L -> {
                         val until = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
                             .format(Date(health.signInExpiry * 1000L))
-                        "Cookies: \"$active\" - valid until about $until"
+                        "$word \"$active\" - valid until about $until"
                     }
-                    else -> "Cookies: \"$active\" - ready"
+                    else -> "$word \"$active\" - ready"
                 }
                 color = if (health.expired || dead || !health.signedIn) 0xFFF59E0B.toInt() else 0xFFB9A5F4.toInt()
             } else {
                 val health = CookieStore.defaultHealth(this)
                 val dead = CookieStore.defaultSessionDead(this)
+                val word = cookieWord()
                 text = when {
-                    !health.exists -> "Cookies: none - tap YouTube Sign-in to add your own"
-                    health.expired -> "Cookies: built-in - EXPIRED, add your own set"
-                    dead -> "Cookies: built-in - YouTube no longer accepts it, add your own set"
-                    else -> "Cookies: built-in"
+                    !health.exists -> "$word none - tap YouTube Sign-in to add your own"
+                    health.expired -> "$word built-in - EXPIRED, add your own set"
+                    dead -> "$word built-in - YouTube no longer accepts it, add your own set"
+                    else -> "$word built-in"
                 }
                 color = if (health.expired || dead) 0xFFF59E0B.toInt() else 0xFFB9A5F4.toInt()
             }
@@ -179,5 +225,9 @@ class MyDownloadsActivity : AppCompatActivity() {
         mainAdapter.submitAll(all)
         binding.tvEmpty.visibility =
             if (all.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        // The line is also hidden when the settings file says so.
+        if (RemoteConfig.downloadsPart(this, "empty") == false) {
+            binding.tvEmpty.visibility = android.view.View.GONE
+        }
     }
 }

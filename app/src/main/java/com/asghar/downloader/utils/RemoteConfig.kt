@@ -322,6 +322,61 @@ object RemoteConfig {
         return features.optBoolean(key, default)
     }
 
+    // ---------------------------------------------------------- the downloads
+
+    /**
+     * A part of the downloads screen, and whether it is shown.
+     *
+     * The parts are: "cookies" (the line that says how the cookies are),
+     * "build" (the line that says which build is on the phone),
+     * "crash" (the last crash, if there was one) and "empty" (the line
+     * that is shown when there is nothing yet).
+     */
+    fun downloadsPart(context: Context, key: String): Boolean? {
+        val json = load(context)
+        val box = json.optJSONObject("downloads") ?: return null
+        if (!box.has(key)) return null
+        val parts = box.optJSONObject("parts") ?: return null
+        if (!parts.has(key)) return null
+        return parts.optBoolean(key, true)
+    }
+
+    /**
+     * A word for the downloads screen, or for one of the lines in it.
+     *
+     * The names are: "title", "cookies", "build", "crash", "empty",
+     * "pause", "resume", "delete", "retry" and "starting".
+     */
+    fun downloadsLabel(context: Context, key: String): String? {
+        val json = load(context)
+        val box = json.optJSONObject("downloads") ?: return null
+        val labels = box.optJSONObject("labels") ?: return null
+        val text = labels.optString(key).trim()
+        return if (text.isEmpty()) null else text
+    }
+
+    /**
+     * A word that is put in front of the status of a download.
+     *
+     * The names are: "paused", "failed", "watched" and "not_open".
+     */
+    fun downloadsStatus(context: Context, key: String): String? {
+        val json = load(context)
+        val box = json.optJSONObject("downloads") ?: return null
+        val labels = box.optJSONObject("status") ?: return null
+        val text = labels.optString(key).trim()
+        return if (text.isEmpty()) null else text
+    }
+
+    /** True when the number of the videos and the size are shown in the list. */
+    fun downloadsShowMeta(context: Context, key: String, default: Boolean): Boolean {
+        val json = load(context)
+        val box = json.optJSONObject("downloads") ?: return default
+        val show = box.optJSONObject("show") ?: return default
+        if (!show.has(key)) return default
+        return show.optBoolean(key, default)
+    }
+
     // ------------------------------------------------------------- the player
 
     /**

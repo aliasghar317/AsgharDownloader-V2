@@ -52,6 +52,8 @@ def main():
     home = read(os.path.join(KT, "MainActivity.kt"))
     cookies = read(os.path.join(UTILS, "CookieStore.kt"))
     player = read(os.path.join(KT, "VideoPlayerActivity.kt"))
+    downloads = read(os.path.join(KT, "MyDownloadsActivity.kt"))
+    adapter = read(os.path.join(KT, "adapters", "DownloadsAdapter.kt"))
     service = read(os.path.join(KT, "services", "DownloadService.kt"))
     layout = read(LAYOUT)
 
@@ -109,6 +111,23 @@ def main():
     check("there is a small window", "fun popup(" in remote)
     check("the window is shown once", "KEY_LAST_POPUP_ID" in remote)
     check("the window is shown on the screen", "showRemotePopup" in home)
+
+    print("4d) the downloads screen")
+    check("the downloads have their own part in the settings",
+          "fun downloadsPart(" in remote and "fun downloadsLabel(" in remote and
+          "fun downloadsStatus(" in remote)
+    check("the screen uses the settings",
+          "RemoteConfig.downloadsLabel" in downloads)
+    check("the parts of the screen are hidden",
+          "hideDownloadPart(" in downloads)
+    check("the words of the list are changed",
+          "RemoteConfig.downloadsLabel" in adapter)
+    check("the state of a download is changed",
+          "RemoteConfig.downloadsStatus" in adapter)
+    check("the delete box uses the words of the file",
+          'word("delete_title"' in adapter)
+    check("the number of the build is not changed",
+          "App build:" in downloads and "versionName" in downloads)
 
     print("4c) the video player")
     check("the player has its own part in the settings",
@@ -174,6 +193,19 @@ def main():
             check("the file names the switches", "features" in data)
             check("the file names the theme", "theme" in data)
             check("the file names the player", "player" in data)
+            check("the file names the downloads", "downloads" in data)
+            if "downloads" in data:
+                dl = data["downloads"]
+                check("the downloads name their parts", "parts" in dl)
+                check("the downloads name the words", "labels" in dl)
+                check("the downloads name the states", "status" in dl)
+                known_dl = {"cookies", "build", "crash", "empty"}
+                got_dl = set(dl.get("parts", {}).keys())
+                check("the parts of the downloads are the ones the app has",
+                      got_dl <= known_dl, sorted(got_dl - known_dl))
+                check("the words of the downloads are not empty",
+                      all(isinstance(v, str) and v.strip()
+                          for v in dl.get("labels", {}).values()))
             if "player" in data:
                 pl = data["player"]
                 check("the player names its parts", "parts" in pl)

@@ -20,6 +20,7 @@ import com.asghar.downloader.R
 import com.asghar.downloader.VideoPlayerActivity
 import com.asghar.downloader.views.AnimatedProgressBar
 import com.asghar.downloader.databinding.ItemDownloadBinding
+import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.ThumbnailCache
 import com.asghar.downloader.utils.DownloadStorage
@@ -29,6 +30,20 @@ class DownloadsAdapter(
     private val context: Context,
     private val action: (DownloadStore.Task, String) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    /**
+     * A word for the list, from the settings file.
+     *
+     * The word that is built into the app is used when the file does not
+     * name one.
+     */
+    private fun word(key: String, fallback: String): String =
+        RemoteConfig.downloadsLabel(context, key) ?: fallback
+
+    /** A word for the state of a download, from the settings file. */
+    private fun stateWord(key: String, fallback: String): String =
+        RemoteConfig.downloadsStatus(context, key) ?: fallback
+
 
     companion object {
         const val TYPE_SECTION_HEADER = 0
@@ -144,9 +159,16 @@ class DownloadsAdapter(
                 else -> resolveFileSize(task)
             }
         }
-        holder.meta.text = "${item.tasks.size} videos${if (total > 0) " · ${DownloadStore.formatBytes(total)}" else ""}"
+        // The line with the number of the videos and the size. It can be
+        // hidden from the settings file.
+        val showMeta = RemoteConfig.downloadsShowMeta(context, "meta", true)
+        holder.meta.text = if (showMeta)
+            "${item.tasks.size} ${word("videos", "videos")}${if (total > 0) " · ${DownloadStore.formatBytes(total)}" else ""}"
+        else ""
         val watched = item.tasks.map { it.watchedPercent }.average().toInt().coerceIn(0, 100)
-        holder.status.text = if (watched > 0) "$watched% watched" else "Not open"
+        holder.status.text = if (watched > 0)
+            "$watched% ${stateWord("watched", "watched")}"
+        else stateWord("not_open", "Not open")
         val thumbTask = item.tasks.firstOrNull { it.thumbnailUrl.isNotBlank() } ?: item.tasks.firstOrNull()
         loadThumbnail(holder.thumb, thumbTask?.thumbnailUrl, thumbTask?.outputPath)
 
@@ -196,7 +218,8 @@ class DownloadsAdapter(
             "4k" -> "4K"; "1080p" -> "1080P"; "720p" -> "720P"; "480p" -> "480P"
             "360p" -> "360P"; "240p" -> "240P"; "mp3" -> "MP3"; else -> task.quality.uppercase()
         }
-        b.tvFileName.text = DownloadStore.cleanTitle(task.title).ifBlank { "Starting" }
+        b.tvFileName.text = DownloadStore.cleanTitle(task.title)
+            .ifBlank { word("starting", "Starting") }
         holder.itemView.setOnLongClickListener { showDeleteDialog(task); true }
 
         b.tvMeta.text = when {
@@ -210,18 +233,20 @@ class DownloadsAdapter(
         when (task.status) {
             "paused" -> {
                 setProgress(b.progress, task.progress)
-                b.tvStatus.text = "Paused · ${task.progress}%"
+                b.tvStatus.text = "${stateWord("paused", "Paused")} · ${task.progress}%"
                 b.tvStatus.setTextColor(0xFFFFB020.toInt())
-                b.btnPause.text = "Resume"
+                b.btnPause.text = word("resume", "Resume")
                 b.btnPause.setBackgroundResource(R.drawable.play_button_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { action(task, "RESUME") }
             }
             "failed" -> {
                 setProgress(b.progress, task.progress)
-                b.tvStatus.text = if (task.error.isNotBlank()) "Failed · ${task.error}" else "Failed"
+                b.tvStatus.text = if (task.error.isNotBlank())
+                    "${stateWord("failed", "Failed")} · ${task.error}"
+                else stateWord("failed", "Failed")
                 b.tvStatus.setTextColor(0xFFFF5B5B.toInt())
-                b.btnPause.text = "Retry"
+                b.btnPause.text = word("retry", "Retry")
                 b.btnPause.setBackgroundResource(R.drawable.play_button_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { action(task, "RESUME") }
@@ -229,9 +254,11 @@ class DownloadsAdapter(
             "completed" -> {
                 setProgress(b.progress, 100)
                 val watched = task.watchedPercent
-                b.tvStatus.text = if (watched > 0) "$watched% watched" else "Finished"
+                b.tvStatus.text = if (watched > 0)
+                    "$watched% ${stateWord("watched", "watched")}"
+                else stateWord("finished", "Finished")
                 b.tvStatus.setTextColor(0xFF20E6A1.toInt())
-                b.btnPause.text = "Play"
+                b.btnPause.text = word("play", "Play")
                 b.btnPause.setBackgroundResource(R.drawable.play_button_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { openFile(task) }
@@ -254,7 +281,7 @@ class DownloadsAdapter(
                     if (task.error.isNotBlank()) task.error else "Starting…"
                 }
                 b.tvStatus.setTextColor(if (live.isEmpty() && task.error.isNotBlank()) 0xFFFFB020.toInt() else 0xFFAAAAAA.toInt())
-                b.btnPause.text = "Pause"
+                b.btnPause.text = word("pause", "Pause")
                 b.btnPause.setBackgroundResource(R.drawable.pause_button_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { action(task, "PAUSE") }
@@ -270,10 +297,10 @@ class DownloadsAdapter(
 
     private fun showDeleteDialog(task: DownloadStore.Task) {
         androidx.appcompat.app.AlertDialog.Builder(context)
-            .setTitle("Delete download?")
-            .setMessage(task.title.ifBlank { "This download" })
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ ->
+            .setTitle(word("delete_title", "Delete download?"))
+            .setMessage(task.title.ifBlank { word("this_download", "This download") })
+            .setNegativeButton(word("cancel", "Cancel"), null)
+            .setPositiveButton(word("delete", "Delete")) { _, _ ->
                 DownloadStorage.deletePublishedFile(context, task.outputPath)
                 java.io.File(task.workDir).deleteRecursively()
                 DownloadStore.remove(context, task.id)

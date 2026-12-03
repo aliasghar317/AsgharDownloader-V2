@@ -93,3 +93,6 @@ preview/
 AsgharDownloader-V3.zip
 AsgharDownloader-V3-source-only.zip
 BACKUP-INFO.txt
+
+# The cache of the python checks
+tools/__pycache__/

@@ -6,6 +6,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
 import android.widget.RadioButton
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,15 +16,43 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.asghar.downloader.databinding.ActivityMainBinding
+import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.services.DownloadService
+import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.EdgeToEdge
 import com.asghar.downloader.utils.LinkParser
 import com.asghar.downloader.utils.YoutubeDLManager
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var engineReady = false
+
+    // The engine is checked and updated on its own thread, so that the home
+    // screen never waits for a download of 3 MB.
+    private val engineExecutor = Executors.newSingleThreadExecutor()
+
+    // The date is read on its own thread. The update thread can be busy
+    // for minutes with a download of 3 MB, and the date must not wait for
+    // that.
+    private val dateExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    // True while an update of the engine is running, so that a second tap
+    // does not start a second update.
+    @Volatile
+    private var updateRunning = false
+
+    // The date of the engine is looked at again from time to time. The
+    // engine is written to the phone while the app is being prepared, so
+    // the date is not known right at the start.
+    private val dateRunnable = object : Runnable {
+        override fun run() {
+            refreshEngineDate()
+            mainHandler.postDelayed(this, 15_000L)
+        }
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -34,13 +65,369 @@ class MainActivity : AppCompatActivity() {
         EdgeToEdge.apply(binding.root)
 
         binding.btnDownload.setOnClickListener { startSelectedDownload() }
-        binding.btnYoutubeSignIn.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
+        // The date of the engine opens the cookies screen. The Update button
+        // next to it does the update on its own - there is no menu in
+        // between, one tap is enough.
+        binding.tvYtDlpDate.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
+        binding.btnUpdateYtDlpMain.setOnClickListener { updateEngineManually() }
+        binding.tvCookieHint.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         binding.btnWhatsapp.setOnClickListener { openUrl("https://wa.me/923093472919") }
         binding.btnTelegram.setOnClickListener { openUrl("https://t.me/FsOfFullMargin") }
         binding.btnDownloads.setOnClickListener { startActivity(Intent(this, MyDownloadsActivity::class.java)) }
+        // The settings are read again by hand when something must be there
+        // right now. The app does it by itself every few hours as well.
+        binding.btnRemoteRefresh.setOnClickListener { forceRemoteRefresh() }
 
         showOpeningMessage()
         prepareEngine()
+        refreshCookieHint()
+        refreshEngineDate()
+
+        // The settings that come from the internet.
+        //
+        // What is already on the phone is used at once, and the file on
+        // GitHub is read in the background. The next time the app is
+        // opened, the new settings are there.
+        applyRemoteSettings()
+        // When the settings have been read, the screen is put on at once.
+        RemoteConfig.onSettingsChanged = {
+            mainHandler.post {
+                if (!isFinishing && !isDestroyed) {
+                    applyRemoteSettings()
+                }
+            }
+        }
+        RemoteConfig.refresh(this)
+        showRemoteMessage()
+        showRemotePopup()
+        // The cookies are brought up to date a little later, because the
+        // place they come from is in the settings file and that file is
+        // still being read.
+        mainHandler.postDelayed({ refreshCookiesFromInternet() }, 6000L)
+    }
+
+    /**
+     * Brings the settings from the internet again, right now.
+     *
+     * The small button at the bottom of the home screen does this. A short
+     * message says that it worked, so that the person knows that the new
+     * settings are really there.
+     */
+    private fun forceRemoteRefresh() {
+        binding.btnRemoteRefresh.isEnabled = false
+        RemoteConfig.refresh(this, force = true)
+        mainHandler.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                binding.btnRemoteRefresh.isEnabled = true
+                // The settings that were read are put on the screen.
+                applyRemoteSettings()
+                Toast.makeText(this, "Updates are being fetched", Toast.LENGTH_SHORT).show()
+            }
+        }, 3000L)
+    }
+
+    /**
+     * Shows the message that comes from the settings file.
+     *
+     * A message with a name is only shown once, so that the same message
+     * does not come back every time the app is opened.
+     */
+    private fun showRemoteMessage() {
+        val text = RemoteConfig.message(this) ?: return
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    }
+
+    /**
+     * Shows the small window that comes from the settings file.
+     *
+     * It is the way a new thing is announced to the people who have the
+     * app, without a new APK.
+     */
+    private fun showRemotePopup() {
+        val (title, body) = RemoteConfig.popup(this) ?: return
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(body)
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    /**
+     * Brings the built-in cookies up to date when they are old.
+     *
+     * It happens in the background and nothing is said about it. The
+     * download of the fresh cookies is made by [CookieStore] and the file
+     * on the phone is only replaced when the new one really is a cookie
+     * file.
+     */
+    private fun refreshCookiesFromInternet() {
+        engineExecutor.execute {
+            runCatching { CookieStore.refreshDefaultCookiesFromInternet(this@MainActivity) }
+        }
+    }
+
+    /**
+     * Uses the settings that come from the internet.
+     *
+     * The order of the parts of the home screen, the ones that are shown,
+     * the texts, the list of the qualities and the theme are all in the
+     * settings file. This is what makes it possible to change the screen
+     * of everybody's phone without a new APK.
+     */
+    private fun applyRemoteSettings() {
+        // 1) The order of the parts and the ones that are hidden.
+        applyRemoteSections()
+
+        // 2) The texts.
+        RemoteConfig.label(this, "download")?.let { binding.btnDownload.text = it }
+        RemoteConfig.label(this, "quality")?.let { binding.tvQualityLabel.text = it }
+        RemoteConfig.label(this, "url_hint")?.let { binding.etUrl.hint = it }
+        RemoteConfig.label(this, "whatsapp")?.let { binding.tvWhatsappLabel.text = it }
+        RemoteConfig.label(this, "downloads")?.let { binding.tvDownloadsLabel.text = it }
+        RemoteConfig.label(this, "telegram")?.let { binding.tvTelegramLabel.text = it }
+        RemoteConfig.label(this, "update")?.let { binding.btnUpdateYtDlpMain.text = it }
+
+        // 3) The list of the qualities.
+        applyRemoteQualities()
+
+        // 4) The theme.
+        applyRemoteTheme()
+    }
+
+    /**
+     * Puts the parts of the home screen in the order of the settings file
+     * and hides the ones that are not wanted.
+     */
+    private fun applyRemoteSections() {
+        val sections = RemoteConfig.sections(this) ?: return
+        val container = binding.homeSections ?: return
+        // The parts that the file names, in the order of the file.
+        val wanted = ArrayList<View>()
+        val hidden = ArrayList<View>()
+        for ((id, visible) in sections) {
+            val view = sectionView(id) ?: continue
+            if (visible) wanted.add(view) else hidden.add(view)
+        }
+        if (wanted.isEmpty() && hidden.isEmpty()) return
+        // The parts that the file does not name keep the place they have.
+        val named = (wanted + hidden).toSet()
+        val rest = ArrayList<View>()
+        for (i in 0 until container.childCount) {
+            val child = container.getChildAt(i)
+            if (child !in named) rest.add(child)
+        }
+        container.removeAllViews()
+        for (view in wanted) container.addView(view)
+        for (view in rest) container.addView(view)
+        for (view in hidden) {
+            view.visibility = View.GONE
+            container.addView(view)
+        }
+    }
+
+    /** The part of the home screen with this name. */
+    private fun sectionView(id: String): View? = when (id) {
+        "url" -> binding.sectionUrl
+        "quality" -> binding.sectionQuality
+        "cookies", "ytdlp" -> binding.sectionCookies
+        else -> null
+    }
+
+    /**
+     * Builds the list of the qualities from the settings file.
+     *
+     * The names in the file are the ones the app knows: "4k", "1080p",
+     * "720p", "480p", "360p", "240p" and "mp3". A name that the app does
+     * not know is left out, so that a wrong file cannot break the screen.
+     */
+    private fun applyRemoteQualities() {
+        val names = RemoteConfig.qualities(this) ?: return
+        val buttons = listOf(
+            binding.rb4k to "4k",
+            binding.rb1080p to "1080p",
+            binding.rb720p to "720p",
+            binding.rb480p to "480p",
+            binding.rb360p to "360p",
+            binding.rb240p to "240p",
+            binding.rbMp3 to "mp3"
+        )
+        val group = binding.rgQuality
+        // The button that is on now is remembered, so that it can be put
+        // back when the list is built again.
+        val wasChecked = group.checkedRadioButtonId
+        group.setOnCheckedChangeListener(null)
+        group.removeAllViews()
+        var firstId = -1
+        var checkedId = -1
+        for (name in names) {
+            val key = name.lowercase().trim()
+            val button = buttons.firstOrNull { it.second == key }?.first ?: continue
+            val label = RemoteConfig.label(this, "quality_$key")
+            if (label != null) button.text = label
+            group.addView(button)
+            if (firstId < 0) firstId = button.id
+            if (button.id == wasChecked) checkedId = button.id
+        }
+        group.setOnCheckedChangeListener { _, checkedId ->
+            for (i in 0 until group.childCount) {
+                val child = group.getChildAt(i) as? android.widget.RadioButton ?: continue
+                child.isChecked = child.id == checkedId
+            }
+        }
+        // The button that was on stays on. When there is none, the first
+        // one is used.
+        val toCheck = if (checkedId >= 0) checkedId else firstId
+        if (toCheck >= 0) group.check(toCheck)
+    }
+
+    /** The look of the app: "dark", "purple" or "light". */
+    private fun applyRemoteTheme() {
+        when (RemoteConfig.theme(this)?.lowercase()?.trim()) {
+            "light" -> binding.root.setBackgroundColor(0xFFF3F4F6.toInt())
+            "purple" -> binding.root.setBackgroundColor(0xFF1A0B2E.toInt())
+            "dark" -> binding.root.setBackgroundColor(0xFF0A0B10.toInt())
+            else -> Unit
+        }
+    }
+
+    override fun onDestroy() {
+        // The thread that reads the engine is not needed any more when the
+        // screen is gone, and it would keep the screen alive otherwise.
+        engineExecutor.shutdownNow()
+        dateExecutor.shutdownNow()
+        mainHandler.removeCallbacks(dateRunnable)
+        mainHandler.removeCallbacksAndMessages(null)
+        RemoteConfig.onSettingsChanged = null
+        super.onDestroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The cookie sets can be changed on the cookies screen, so the hint on
+        // the home screen is refreshed every time the app comes back to front.
+        refreshCookieHint()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // The engine is brought up to date every time the app comes to
+        // front. Nothing is said about it: the date on the home screen
+        // changes by itself, and no message is shown.
+        engineExecutor.execute {
+            runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
+        }
+        // The date is looked at again from time to time. The engine is
+        // written to the phone while the app is being prepared, and the
+        // date is only known after that.
+        mainHandler.removeCallbacks(dateRunnable)
+        mainHandler.post(dateRunnable)
+    }
+
+    /**
+     * Shows the date of the YouTube engine that is really installed.
+     *
+     * Only the date is shown, because that is what matters: a newer date
+     * means a newer engine. The full version with the build number is
+     * shown in the log of the app and on the Downloads screen.
+     */
+    private fun refreshEngineDate() {
+        binding.tvYtDlpDate.text = "Checking…"
+        dateExecutor.execute {
+            val date = YoutubeDLManager.installedEngineDate(this)
+            mainHandler.post {
+                if (!isFinishing && !isDestroyed) {
+                    binding.tvYtDlpDate.text = if (date.isNullOrBlank()) {
+                        "Date unknown"
+                    } else {
+                        date
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Updates the engine when the small Update button is tapped.
+     *
+     * One tap is enough: there is no menu in between. While the update is
+     * running the button is dimmed and a second tap does nothing, so that
+     * the update is not done several times one after the other.
+     */
+    private fun updateEngineManually() {
+        if (updateRunning) {
+            Toast.makeText(this, "An update is already running…", Toast.LENGTH_SHORT).show()
+            return
+        }
+        updateRunning = true
+        binding.btnUpdateYtDlpMain.isEnabled = false
+        binding.btnUpdateYtDlpMain.alpha = 0.5f
+        Toast.makeText(this, "Update in progress…", Toast.LENGTH_SHORT).show()
+        engineExecutor.execute {
+            val result = YoutubeDLManager.updateToLatest(this)
+            val date = YoutubeDLManager.installedEngineDate(this)
+            mainHandler.post {
+                updateRunning = false
+                if (!isFinishing && !isDestroyed) {
+                    binding.btnUpdateYtDlpMain.isEnabled = true
+                    binding.btnUpdateYtDlpMain.alpha = 1f
+                    binding.tvYtDlpDate.text = if (date.isNullOrBlank()) {
+                        "Date unknown"
+                    } else {
+                        date
+                    }
+                    val msg = when (result) {
+                        YoutubeDLManager.UpdateResult.UPDATED ->
+                            "yt-dlp updated to $date"
+                        YoutubeDLManager.UpdateResult.ALREADY_LATEST ->
+                            "yt-dlp is already up to date ($date)."
+                        YoutubeDLManager.UpdateResult.NO_INTERNET ->
+                            "No internet connection. Connect and try again."
+                        YoutubeDLManager.UpdateResult.GITHUB_UNREACHABLE ->
+                            "Could not reach the server for the new engine. Try again in a minute."
+                        YoutubeDLManager.UpdateResult.ENGINE_UNAVAILABLE ->
+                            "The YouTube engine could not be started. Restart the app and try again."
+                        YoutubeDLManager.UpdateResult.FAILED ->
+                            "The new engine could not be downloaded. Check the connection and try again."
+                    }
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    /**
+     * Shows which cookie set is used for YouTube downloads right on the home
+     * screen. YouTube blocks datacenter/VPN addresses, so the person needs to
+     * see at a glance whether a signed-in session is in use.
+     */
+    private fun refreshCookieHint() {
+        val active = CookieStore.activeCustomNamePublic(this)
+        val text: String
+        val color: Int
+        if (active.isNotEmpty()) {
+            val health = CookieStore.customHealth(this, active)
+            text = when {
+                health.expired -> "Cookies: \"$active\" expired - tap to renew"
+                !health.signedIn -> "Cookies: \"$active\" not signed in - tap to fix"
+                else -> "Cookies: \"$active\" active"
+            }
+            color = if (health.expired || !health.signedIn) 0xFFF59E0B.toInt() else 0xFF22C55E.toInt()
+        } else {
+            val health = CookieStore.defaultHealth(this)
+            // YouTube refuses the built-in cookies more and more often. When
+            // that has been seen, the line says so, because otherwise the
+            // person sees "active" while the downloads are being refused.
+            val dead = CookieStore.defaultSessionDead(this)
+            text = when {
+                !health.exists -> "Cookies: none - tap to add your own (needed for VPN)"
+                health.expired -> "Cookies: built-in expired - tap to add your own"
+                dead -> "Cookies: built-in not accepted by YouTube - tap to add your own"
+                else -> "Cookies: built-in active"
+            }
+            color = if (health.expired || dead) 0xFFF59E0B.toInt() else 0xFF22C55E.toInt()
+        }
+        binding.tvCookieHint.text = text
+        binding.tvCookieHint.setTextColor(color)
     }
 
     private fun showOpeningMessage() {
@@ -98,6 +485,12 @@ class MainActivity : AppCompatActivity() {
             // Startup is strictly offline: only initialize the bundled engine.
             val initialized = YoutubeDLManager.init(this@MainActivity)
             val ok = initialized && YoutubeDLManager.ready
+            // The engine is brought up to date in the background. Nothing is
+            // said about it: the person sees the new date in the version
+            // line on the Downloads screen, and nothing else changes.
+            if (ok) {
+                runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
+            }
             runOnUiThread {
                 engineReady = ok
                 binding.tvEngineStatus.text = if (ok) "Downloader ready" else "Downloader unavailable"
@@ -133,7 +526,10 @@ class MainActivity : AppCompatActivity() {
         }
         startService(intent)
         binding.etUrl.setText("")
-        Toast.makeText(this, "Download added to progress list", Toast.LENGTH_SHORT).show()
+        // The download goes on in the background, and the screen that shows
+        // the progress of it is opened right away. That is where the person
+        // wants to be after a tap on DOWNLOAD.
+        startActivity(Intent(this, MyDownloadsActivity::class.java))
     }
 
     private fun openUrl(url: String) {

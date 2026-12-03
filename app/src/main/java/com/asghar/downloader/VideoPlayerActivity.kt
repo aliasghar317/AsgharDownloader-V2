@@ -5,18 +5,24 @@ import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Matrix
 import android.media.AudioManager
+import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Rational
 import android.view.GestureDetector
+import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.TextureView
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -36,11 +42,14 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.views.AudioVisualizerView
+import com.asghar.downloader.views.GradientTextView
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -58,22 +67,64 @@ import kotlin.math.roundToInt
 class VideoPlayerActivity : AppCompatActivity() {
 
     private companion object {
+        const val TAG = "VideoPlayer"
         const val G_NONE = 0
         const val G_BRIGHT = 1
         const val G_VOLUME = 2
         const val G_SEEK = 3
         val AUDIO_EXT = setOf("mp3", "m4a", "aac", "wav", "ogg", "opus", "flac", "wma")
+
+        /** The ways the video can be shown on the screen. */
+        const val RESIZE_FIT = 0
+        const val RESIZE_FILL = 1
+        const val RESIZE_ZOOM = 2
+        const val RESIZE_STRETCH = 3
+        const val RESIZE_16_9 = 4
+        const val RESIZE_4_3 = 5
+
+        /** The key under which the display mode is kept when the screen turns. */
+        const val KEY_RESIZE_MODE = "resize_mode"
     }
+
+    /**
+     * The display mode of the video.
+     *
+     * 0 = Fit, 1 = Fill (crop), 2 = Zoom 100%, 3 = Stretch, 4 = 16:9, 5 = 4:3.
+     */
+    private var resizeMode = RESIZE_16_9
+
+    /**
+     * True while the player shows the video in a TextureView.
+     *
+     * A TextureView is needed for the "Fill" and "Stretch" modes, because a
+     * SurfaceView is drawn in its own layer and cannot be scaled or cropped.
+     */
+    private var usingTextureSurface = false
+
+    // True while the player view is being replaced.
+    //
+    // Replacing the view takes the player away for a moment, and the library
+    // tells the app about the size of the video at that moment. That call
+    // comes straight back into this class, and without this flag it would
+    // start the replacement again - and again, until the app goes down.
+    private var rebuildingPlayerView = false
 
     private var player: ExoPlayer? = null
     private val handler = Handler(Looper.getMainLooper())
 
     private lateinit var playerView: PlayerView
-    private lateinit var controls: View
+    // The frame with the buttons.
+    //
+    // It is not a "lateinit" field on purpose: the screen is filled right
+    // after the layout is set, and that happens before this frame has been
+    // looked up. A "lateinit" field that is read too early closes the app
+    // with "lateinit property controls has not been initialized".
+    private var controls: View? = null
     private lateinit var gestureLayer: View
     private lateinit var audioPanel: View
     private lateinit var audioVisual: AudioVisualizerView
     private lateinit var audioTitle: TextView
+    private lateinit var audioBrandTitle: GradientTextView
     private lateinit var tvTitle: TextView
     private lateinit var tvPosition: TextView
     private lateinit var tvDuration: TextView
@@ -83,7 +134,22 @@ class VideoPlayerActivity : AppCompatActivity() {
     private lateinit var btnNext: ImageButton
     private lateinit var btnLock: ImageButton
     private lateinit var btnUnlock: ImageButton
+    // The unlock button that lives outside the hidden "controls" frame, so it
+    // stays on the screen while the screen is locked.
     private lateinit var btnSpeed: TextView
+    private lateinit var btnEqualizer: TextView
+
+    // The equalizer of the phone. It changes the sound of the audio the
+    // way the music app of the phone does it.
+    private var equalizer: Equalizer? = null
+    private var equalizerIndex = 0
+    private var equalizerAttached = false
+    // The audio session the equalizer was made for. The equalizer of the
+    // phone cannot tell it itself, so it is kept here.
+    private var equalizerSession = 0
+    private lateinit var btnResize: ImageButton
+    private lateinit var bottomBar: View
+    private lateinit var topBar: View
     private lateinit var indicator: View
     private lateinit var indIcon: ImageView
     private lateinit var indText: TextView
@@ -97,6 +163,12 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var locked = false
     private var inPip = false
     private var audioMode = false
+
+    /**
+     * True once the player has reported the real tracks of the current item.
+     * Until then the audio mode is only a guess from the file name.
+     */
+    private var tracksKnown = false
     private var userSeeking = false
     private var speedIndex = 1
     private val speeds = floatArrayOf(0.5f, 1f, 1.25f, 1.5f, 2f)
@@ -118,10 +190,10 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
     private val hideControlsRunnable = Runnable { hideControls() }
     private val hideIndicatorRunnable = Runnable { indicator.visibility = View.GONE }
-    private val hideUnlockRunnable = Runnable { if (locked) btnUnlock.visibility = View.GONE }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The display mode survives a rotation of the screen.
+        resizeMode = savedInstanceState?.getInt(KEY_RESIZE_MODE, RESIZE_16_9) ?: RESIZE_16_9
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(R.layout.activity_video_player)
         enterImmersive()
@@ -132,6 +204,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         audioPanel = findViewById(R.id.audioPanel)
         audioVisual = findViewById(R.id.audioVisual)
         audioTitle = findViewById(R.id.audioTitle)
+        audioBrandTitle = findViewById(R.id.audioBrandTitle)
         tvTitle = findViewById(R.id.tvTitle)
         tvPosition = findViewById(R.id.tvPosition)
         tvDuration = findViewById(R.id.tvDuration)
@@ -142,6 +215,10 @@ class VideoPlayerActivity : AppCompatActivity() {
         btnLock = findViewById(R.id.btnLock)
         btnUnlock = findViewById(R.id.btnUnlock)
         btnSpeed = findViewById(R.id.btnSpeed)
+        btnEqualizer = findViewById(R.id.btnEqualizer)
+        btnResize = findViewById(R.id.btnResize)
+        bottomBar = findViewById(R.id.bottomBar)
+        topBar = findViewById(R.id.topBar)
         indicator = findViewById(R.id.indicator)
         indIcon = findViewById(R.id.indIcon)
         indText = findViewById(R.id.indText)
@@ -194,13 +271,18 @@ class VideoPlayerActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 if (locked) {
                     Toast.makeText(this@VideoPlayerActivity, "Screen is locked. Tap the lock icon to unlock.", Toast.LENGTH_SHORT).show()
-                    showUnlockTemporarily()
+                    // The buttons come back, so that the lock icon can be
+                    // tapped to unlock the screen.
+                    showControls()
                 } else finishAndSave()
             }
         })
 
         refreshForCurrentItem()
         updatePlayIcon()
+        // The display mode that was picked before the screen was turned is
+        // applied again.
+        applyResizeMode()
         handler.removeCallbacks(ticker)
         handler.post(ticker)
     }
@@ -213,15 +295,28 @@ class VideoPlayerActivity : AppCompatActivity() {
             if (isPlaying) scheduleHide() else handler.removeCallbacks(hideControlsRunnable)
         }
 
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            // The size of the video is only known once it starts, and the
+            // "Fill" and "Stretch" modes need it for their matrix.
+            if (videoSize.width <= 0 || videoSize.height <= 0) return
+            applyResizeMode()
+        }
+
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = updatePlayIcon()
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // The next item has its own tracks, so the guess is reset.
+            tracksKnown = false
             refreshForCurrentItem()
             showControls()
         }
 
         override fun onTracksChanged(tracks: Tracks) {
             if (tracks.groups.isEmpty()) return
+            // The real tracks decide whether this is an audio file. A file that
+            // carries a video track is always played as a video, even when it
+            // was saved with an "mp3" quality.
+            tracksKnown = true
             val hasVideo = tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
             val hasAudio = tracks.isTypeSelected(C.TRACK_TYPE_AUDIO)
             if (hasVideo) setAudioMode(false) else if (hasAudio) setAudioMode(true)
@@ -260,18 +355,425 @@ class VideoPlayerActivity : AppCompatActivity() {
         btnPrev.alpha = if (uris.size > 1) 1f else 0.35f
         btnNext.alpha = if (p.hasNextMediaItem()) 1f else 0.35f
 
-        // First guess for audio files; confirmed later from the real tracks.
-        val id = ids.getOrNull(index).orEmpty()
-        val ext = uris.getOrNull(index).orEmpty().substringBefore('?').substringAfterLast('.', "").lowercase()
-        val quality = DownloadStore.get(this, id)?.quality.orEmpty()
-        setAudioMode(quality == "mp3" || ext in AUDIO_EXT)
+        // The audio mode is decided by the REAL media tracks (see
+        // onTracksChanged), not by the file name or the quality that was
+        // requested. Guessing from the extension switched the audio panel on
+        // for videos that were saved with an "mp3" quality, and the dark
+        // panel then showed up over the video.
+        //
+        // Until the tracks are known, the file name is only a hint: a file
+        // that really is an audio file gets the audio panel as soon as the
+        // player reports its tracks. When the new item is NOT an audio file
+        // the panel is switched off straight away, so a panel of the previous
+        // item can never stay on the screen.
+        if (!tracksKnown) {
+            val ext = uris.getOrNull(index).orEmpty().substringBefore('?').substringAfterLast('.', "").lowercase()
+            if (ext in AUDIO_EXT) setAudioMode(true) else setAudioMode(false)
+        }
     }
 
     private fun setAudioMode(on: Boolean) {
         audioMode = on
-        audioPanel.visibility = if (on) View.VISIBLE else View.GONE
-        audioVisual.setPlaying(player?.isPlaying == true)
-        if (on) showControls()
+        // The panel is INVISIBLE and not GONE when it is not in use.
+        //
+        // The player uses a SurfaceView, and a SurfaceView renders in its own
+        // hardware layer that sits ABOVE the normal view hierarchy on some
+        // devices. A GONE parent is not enough there: the panel's dark
+        // background still showed up as a black rectangle under the video
+        // (that is the empty box that was seen in the middle of the screen).
+        // INVISIBLE keeps the panel in the hierarchy but draws nothing, so
+        // nothing can leak through the surface.
+        audioPanel.visibility = if (on) View.VISIBLE else View.INVISIBLE
+        // The children are hidden as well, so a leftover title can never show
+        // up over a video.
+        audioBrandTitle.visibility = if (on) View.VISIBLE else View.GONE
+        audioTitle.visibility = if (on) View.VISIBLE else View.GONE
+        audioVisual.visibility = if (on) View.VISIBLE else View.GONE
+        audioVisual.setPlaying(on && player?.isPlaying == true)
+        // The gesture layer swallows every touch. In audio mode it is switched
+        // off, so the visualizer and the title are not covered by it.
+        gestureLayer.isClickable = !on
+        if (on) {
+            // The colorful "ASGHAR DOWNLOADER" title is the same animated view the home screen
+            // uses. restartAnimation() is called on every switch into audio mode because the
+            // view can be attached while the window is not yet ready to animate.
+            audioBrandTitle.post { audioBrandTitle.restartAnimation() }
+            showControls()
+        }
+    }
+
+    // ------------------------------------------------------------------ display mode
+    /**
+     * Applies the display mode of the video.
+     *
+     * Media3's `AspectRatioFrameLayout` has three modes that are used here:
+     *   RESIZE_MODE_FIT  - the whole video is visible, black bars above/below
+     *   RESIZE_MODE_ZOOM - the video is 1:1, so the long side is cut off
+     *   RESIZE_MODE_FILL - the frame ignores the aspect ratio
+     *
+     * "Fill" and "Stretch" both need the frame to be scaled and cropped, and
+     * a SurfaceView cannot do that - so for those two modes the player view is
+     * built again with a TextureView, and a matrix is put on it:
+     *   Fill    - the video keeps its shape, the screen is full and the
+     *              overflow is cut off
+     *   Stretch - the video is pulled over the whole screen and looks
+     *              distorted
+     *
+     * 16:9 and 4:3 simply give the frame that aspect ratio.
+     */
+    private fun applyResizeMode() {
+        // The content frame of the player is the AspectRatioFrameLayout of the
+        // Media3 library - it is the one that carries the aspect ratio.
+        // The frame is looked up without a cast that could fail: if the
+        // library ever puts another view there, the video still plays and
+        // only the resizing does not work.
+        val frame = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
+                as? AspectRatioFrameLayout
+        if (frame == null) {
+            Toast.makeText(this, "This video cannot be resized", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // Fill and Stretch need a TextureView, and the type of the surface
+        // cannot be changed while the player runs - so the player view is
+        // built again when the type has to change.
+        val needsTexture = false
+        if (needsTexture != usingTextureSurface && !rebuildingPlayerView) {
+            // The player is put aside for a moment while the view is
+            // replaced, and it is attached again right afterwards. The
+            // position of the video is kept, so that the video does not
+            // start again from the beginning.
+            val position = player?.currentPosition ?: 0L
+            val wasPlaying = player?.playWhenReady == true
+            rebuildPlayerView(needsTexture)
+            player?.seekTo(position)
+            player?.playWhenReady = wasPlaying
+            return
+        }
+        //
+        // The frame of the library only listens to the aspect ratio when the
+        // ratio is a real number. With -1 it leaves the frame the whole
+        // screen, and the video is then pulled over that whole frame - which
+        // is why a portrait video opened as a full screen picture. So the
+        // ratio of the video itself is read out of the player and given to
+        // the frame.
+        val videoRatio = playerVideoRatio()
+
+        when (resizeMode) {
+            RESIZE_FIT -> {
+                // The whole video is visible and it keeps its own shape.
+                // There are black bars above and below when the video is
+                // not as wide as the screen.
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                frame.setAspectRatio(if (videoRatio > 0f) videoRatio else 16f / 9f)
+                clearSurfaceMatrix()
+            }
+            RESIZE_ZOOM -> {
+                // The video is shown at its own size (1:1), so the long side
+                // is cut off.
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
+                frame.setAspectRatio(if (videoRatio > 0f) videoRatio else 16f / 9f)
+                clearSurfaceMatrix()
+            }
+            RESIZE_FILL -> {
+                // The screen is full and the video keeps its shape - the
+                // overflow is cut off.
+                //
+                // This is done by the frame itself and not by a matrix: a
+                // matrix cannot change the shape of the video, it can only
+                // move it and scale it. That is why this mode looked the
+                // same as "Fit" before.
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
+                frame.setAspectRatio(if (videoRatio > 0f) videoRatio else 16f / 9f)
+                clearSurfaceMatrix()
+            }
+            RESIZE_STRETCH -> {
+                // The video is pulled over the whole screen, so it looks
+                // distorted.
+                //
+                // The frame is told to ignore the ratio: that is what
+                // RESIZE_MODE_FILL is for. The surface is left alone, so
+                // that the video is not stretched twice.
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FILL)
+                frame.setAspectRatio(if (videoRatio > 0f) videoRatio else 16f / 9f)
+                clearSurfaceMatrix()
+            }
+            RESIZE_16_9 -> {
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                frame.setAspectRatio(16f / 9f)
+                clearSurfaceMatrix()
+            }
+            RESIZE_4_3 -> {
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                frame.setAspectRatio(4f / 3f)
+                clearSurfaceMatrix()
+            }
+        }
+        // The number in front of the size button always says which size is
+        // on, also right at the start.
+    }
+
+    /**
+     * The width-to-height ratio of the video that is playing.
+     *
+     * It is 0 when the size of the video is not known yet.
+     */
+    private fun playerVideoRatio(): Float {
+        val size = player?.videoSize ?: return 0f
+        if (size.width <= 0 || size.height <= 0) return 0f
+        return size.width.toFloat() / size.height.toFloat()
+    }
+
+    /**
+     * The TextureView that shows the video, or null when the player uses a
+     * SurfaceView.
+     *
+     * Media3 puts the surface into the content frame as its first child, so
+     * the frame is asked first and the whole player view is searched after
+     * that.
+     */
+    private fun videoTexture(): TextureView? {
+        val frame = playerView.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_content_frame)
+        (frame?.getChildAt(0) as? TextureView)?.let { return it }
+        val group = playerView as? ViewGroup ?: return null
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i)
+            if (child is TextureView) return child
+            (child as? ViewGroup)?.let { nested ->
+                for (j in 0 until nested.childCount) {
+                    val n = nested.getChildAt(j)
+                    if (n is TextureView) return n
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Puts a matrix on the video surface.
+     *
+     * With `stretch` the video is pulled over the whole surface, so it looks
+     * distorted. Without it the video keeps its shape and is cut off on the
+     * long side (that is the "Fill" mode).
+     */
+    private fun applySurfaceMatrix(stretch: Boolean) {
+        val texture = videoTexture() ?: return
+        val size = player?.videoSize ?: return
+        if (size.width <= 0 || size.height <= 0) return
+        val viewW = texture.width
+        val viewH = texture.height
+        if (viewW <= 0 || viewH <= 0) {
+            texture.post { applySurfaceMatrix(stretch) }
+            return
+        }
+        val videoW = size.width.toFloat()
+        val videoH = size.height.toFloat()
+        val matrix = Matrix()
+        if (stretch) {
+            // The video is pulled over the whole surface in both directions,
+            // so it looks distorted.
+            matrix.setScale(viewW / videoW, viewH / videoH)
+        } else {
+            // "Fill": the video keeps its shape and covers the whole surface.
+            // The overflow on the long side is cut off.
+            val scale = maxOf(viewW / videoW, viewH / videoH)
+            matrix.setScale(scale, scale)
+        }
+        texture.setTransform(matrix)
+    }
+
+    private fun clearSurfaceMatrix() {
+        videoTexture()?.setTransform(Matrix())
+    }
+
+    /**
+     * Builds the player view again with the other kind of surface.
+     *
+     * A SurfaceView is fast but it cannot be scaled or cropped, so the
+     * "Fill" and "Stretch" modes need a TextureView. The type of the surface
+     * cannot be changed while the player runs, so the view is replaced.
+     */
+    private fun rebuildPlayerView(texture: Boolean) {
+        if (rebuildingPlayerView) return
+        val parent = playerView.parent as? ViewGroup ?: return
+        val index = parent.indexOfChild(playerView)
+        val layoutParams = playerView.layoutParams
+        val oldView = playerView
+        // The old view is put aside first and only thrown away when the new
+        // one is really there. If anything goes wrong on the way, the old
+        // one is put back, so that the player keeps working instead of the
+        // app closing.
+        var newView: PlayerView? = null
+        var failed = false
+        rebuildingPlayerView = true
+        try {
+            oldView.player = null
+            parent.removeView(oldView)
+            val created = LayoutInflater.from(this)
+                .inflate(
+                    if (texture) R.layout.view_player_surface_texture else R.layout.view_player_surface,
+                    parent, false
+                ) as PlayerView
+            created.layoutParams = layoutParams
+            parent.addView(created, index)
+            newView = created
+        } catch (e: Throwable) {
+            Log.w(TAG, "The player view could not be rebuilt", e)
+            failed = true
+            // Put the old view back, so that the video keeps playing.
+            runCatching {
+                if (newView?.parent == null && oldView.parent == null) {
+                    parent.addView(oldView, index.coerceAtMost(parent.childCount))
+                }
+                oldView.player = player
+            }
+            usingTextureSurface = !texture
+        } finally {
+            rebuildingPlayerView = false
+        }
+        if (failed) return
+        val view = newView ?: return
+        playerView = view
+        usingTextureSurface = texture
+        view.player = player
+        // The size of the video is only known after the player is attached, so
+        // the mode is applied once more.
+        view.post { applyResizeMode() }
+    }
+
+    /**
+     * Moves to the next display mode.
+     *
+     * The six modes go in a fixed order and the list starts again at the
+     * beginning, so a long press on the resize button walks through all of
+     * them: Fit -> Fill - crop -> Zoom 100% -> Stretch -> 16:9 -> 4:3 -> Fit.
+     * The name of the mode that is now active is shown for a moment, so it is
+     * clear what happened.
+     */
+    private fun cycleResizeMode() {
+        // The order of the sizes, so that a tap on the button walks through
+        // them one after the other: 16:9, 4:3, Fit, Fill - crop, Zoom 100%,
+        // Stretch, and then back to 16:9.
+        resizeMode = when (resizeMode) {
+            RESIZE_16_9 -> RESIZE_4_3
+            RESIZE_4_3 -> RESIZE_FIT
+            RESIZE_FIT -> RESIZE_FILL
+            RESIZE_FILL -> RESIZE_ZOOM
+            RESIZE_ZOOM -> RESIZE_STRETCH
+            else -> RESIZE_16_9
+        }
+        applyResizeMode()
+        Toast.makeText(this, "${resizeModeNumber(resizeMode)} - ${resizeModeName(resizeMode)}",
+            Toast.LENGTH_SHORT).show()
+        scheduleHide()
+    }
+
+    // ------------------------------------------------------------------ sound
+    /**
+     * The sound of the audio is changed with the equalizer of the phone.
+     *
+     * The presets are the ones that every phone has - Flat, Jazz, Rock,
+     * Pop, Classical, Hip-Hop, Dance and Bass. A tap on the button moves to
+     * the next one, and the name of the preset is shown.
+     *
+     * The equalizer needs the audio session of the player, so it can only
+     * be made once the sound is really playing. When the phone has no
+     * equalizer, the button says so and nothing else happens.
+     */
+    private fun cycleEqualizer() {
+        val eq = ensureEqualizer()
+        if (eq == null) {
+            Toast.makeText(this, "This phone has no sound effects", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val presets = eq.numberOfPresets.toInt()
+        if (presets <= 1) {
+            Toast.makeText(this, "This phone has only one sound effect", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // The button shows the sound that is on, so the person knows which
+        // one it is. The phone gives every preset a name of its own
+        // ("Flat", "Jazz", "Rock", "Pop" and so on), and a tap walks
+        // through all of them, one after the other.
+        equalizerIndex = (equalizerIndex + 1) % presets
+        try {
+            eq.usePreset(equalizerIndex.toShort())
+            val name = eq.getPresetName(equalizerIndex.toShort())
+            btnEqualizer.text = if (name.isNullOrBlank()) "EQ" else name
+            Toast.makeText(this, "Sound: ${if (name.isNullOrBlank()) equalizerIndex else name}",
+                Toast.LENGTH_SHORT).show()
+        } catch (e: Throwable) {
+            Log.w(TAG, "The sound effect could not be changed", e)
+        }
+    }
+
+    /**
+     * Makes the equalizer of the phone and connects it to the player.
+     *
+     * It is made again when the audio session of the player changes, because
+     * the equalizer belongs to that session.
+     */
+    private fun ensureEqualizer(): Equalizer? {
+        val p = player ?: return null
+        val session = runCatching { p.audioSessionId }.getOrNull() ?: return null
+        // 0 means the sound of the whole phone (the old way) and -1 means
+        // the player has not opened an audio session yet. In both cases the
+        // equalizer cannot be made.
+        if (session <= 0) return null
+        if (equalizerAttached && equalizer != null && equalizerSession == session) {
+            return equalizer
+        }
+        equalizerAttached = false
+        runCatching { equalizer?.release() }
+        equalizer = null
+        try {
+            val eq = Equalizer(0, session)
+            eq.enabled = true
+            equalizer = eq
+            equalizerAttached = true
+            equalizerSession = session
+            return eq
+        } catch (e: Throwable) {
+            Log.w(TAG, "This phone has no equalizer", e)
+            equalizer = null
+            equalizerAttached = false
+            return null
+        }
+    }
+
+    /** Puts the sound of the phone back the way it was. */
+    private fun releaseEqualizer() {
+        runCatching { equalizer?.release() }
+        equalizer = null
+        equalizerAttached = false
+        equalizerSession = 0
+    }
+
+    /**
+     * The number of the size that is on: 1 is 16:9, 2 is 4:3, 3 is Fit,
+     * 4 is Fill - crop, 5 is Zoom 100% and 6 is Stretch.
+     *
+     * The number is shown in front of the size button, so that it is clear
+     * which size it is and which one comes next.
+     */
+    private fun resizeModeNumber(mode: Int): Int = when (mode) {
+        RESIZE_16_9 -> 1
+        RESIZE_4_3 -> 2
+        RESIZE_FIT -> 3
+        RESIZE_FILL -> 4
+        RESIZE_ZOOM -> 5
+        RESIZE_STRETCH -> 6
+        else -> 1
+    }
+
+    /** Puts the number of the size that is on in front of the button. */
+    /** The name of a display mode, for the message after a long press. */
+    private fun resizeModeName(mode: Int): String = when (mode) {
+        RESIZE_FILL -> "Fill - crop"
+        RESIZE_ZOOM -> "Zoom 100%"
+        RESIZE_STRETCH -> "Stretch"
+        RESIZE_16_9 -> "16:9"
+        RESIZE_4_3 -> "4:3"
+        else -> "Fit (default)"
     }
 
     // ------------------------------------------------------------------ controls
@@ -307,6 +809,17 @@ class VideoPlayerActivity : AppCompatActivity() {
             player?.setPlaybackSpeed(speeds[speedIndex])
             val s = speeds[speedIndex]
             btnSpeed.text = if (s == s.toInt().toFloat()) "${s.toInt()}x" else "${s}x"
+            scheduleHide()
+        }
+        btnEqualizer.setOnClickListener {
+            cycleEqualizer()
+            scheduleHide()
+        }
+        // A tap on the button moves straight to the next size. There is no
+        // list of the sizes in between: the button shows the number of the
+        // size that is on, and the next tap shows the next one.
+        btnResize.setOnClickListener {
+            cycleResizeMode()
             scheduleHide()
         }
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -367,15 +880,82 @@ class VideoPlayerActivity : AppCompatActivity() {
         return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
     }
 
+    /**
+     * Shows the buttons of the player and the buttons of the phone.
+     *
+     * The navigation buttons of the phone (back, home, list) belong to the
+     * screen as well, so they are shown and hidden together with the buttons
+     * of the player: a tap on the screen brings both, and when the buttons of
+     * the player go away again the buttons of the phone go with them.
+     */
     private fun showControls() {
-        if (locked || inPip) return
-        controls.visibility = View.VISIBLE
+        if (inPip) return
+        if (locked) {
+            // While the screen is locked only the top bar stays, because the
+            // unlock button is in it. Without it there would be nothing left
+            // to tap to unlock the phone.
+            controls?.visibility = View.VISIBLE
+            topBar.visibility = View.VISIBLE
+            bottomBar.visibility = View.GONE
+            showUnlockTemporarily()
+            showSystemBars()
+            handler.removeCallbacks(hideControlsRunnable)
+            handler.postDelayed(hideControlsRunnable, 3500L)
+            return
+        }
+        controls?.visibility = View.VISIBLE
+        topBar.visibility = View.VISIBLE
+        // The lock button is in the top bar, so it comes back by hand.
+        if (!locked) btnLock.visibility = View.VISIBLE
+        showSystemBars()
         scheduleHide()
     }
 
+    /**
+     * Hides the buttons of the player and the buttons of the phone.
+     *
+     * The lock button goes away with the rest, so that the screen is clean
+     * while the video plays. A tap on the screen brings it back.
+     */
     private fun hideControls() {
         if (audioMode) return            // nothing else to look at, keep controls on screen
-        controls.visibility = View.GONE
+        // The lock button is in the top bar. While the screen is locked the
+        // top bar stays, because the unlock button is in it - without it
+        // there would be nothing left to tap to unlock the phone. The rest
+        // of the controls go away.
+        if (locked) {
+            controls?.visibility = View.VISIBLE
+            topBar.visibility = View.VISIBLE
+            bottomBar.visibility = View.GONE
+            btnLock.visibility = View.GONE
+            btnUnlock.visibility = View.VISIBLE
+        } else {
+            controls?.visibility = View.GONE
+            btnLock.visibility = View.GONE
+        }
+        hideSystemBars()
+    }
+
+    /**
+     * Shows the navigation buttons of the phone.
+     *
+     * They are shown only for a short time, because a tap on the screen is
+     * what brings them back. When they are hidden again the player keeps
+     * running, nothing is interrupted.
+     */
+    private fun showSystemBars() {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+
+    /** Hides the navigation buttons of the phone again. */
+    private fun hideSystemBars() {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun scheduleHide() {
@@ -388,21 +968,45 @@ class VideoPlayerActivity : AppCompatActivity() {
         locked = value
         handler.removeCallbacks(hideControlsRunnable)
         if (value) {
-            controls.visibility = View.GONE
+            // The bar of the buttons goes away, and so do the navigation
+            // buttons of the phone. The top bar stays, because the unlock
+            // button is in it - without it there would be nothing left to
+            // tap to unlock the phone.
+            bottomBar.visibility = View.GONE
             indicator.visibility = View.GONE
-            Toast.makeText(this, "Screen locked", Toast.LENGTH_SHORT).show()
-            showUnlockTemporarily()
+            btnLock.visibility = View.GONE
+            btnUnlock.visibility = View.VISIBLE
+            hideSystemBars()
+            Toast.makeText(this, "Screen locked. Tap the padlock to unlock.", Toast.LENGTH_SHORT).show()
         } else {
+            // The unlock button disappears and the lock button takes its place
+            // again - both live in the same place on the screen, so the
+            // player never shows a button in one place and its counterpart in
+            // another.
             btnUnlock.visibility = View.GONE
-            controls.visibility = View.VISIBLE
+            btnLock.visibility = View.VISIBLE
+            bottomBar.visibility = View.VISIBLE
+            topBar.visibility = View.VISIBLE
+            controls?.visibility = View.VISIBLE
             scheduleHide()
         }
     }
 
+    /**
+     * Makes sure that the way to unlock the screen is there.
+     *
+     * The unlock button sits in the top bar, in the same slot as the lock
+     * button, so that one always takes the place of the other. The top bar
+     * stays on the screen while the screen is locked, so there is always
+     * something to tap to unlock the phone.
+     *
+     * The button used to disappear again after three seconds, which meant
+     * that the lock could not be undone: the button was gone and the lock
+     * icon was gone as well, so there was nothing left to tap.
+     */
     private fun showUnlockTemporarily() {
+        btnLock.visibility = View.GONE
         btnUnlock.visibility = View.VISIBLE
-        handler.removeCallbacks(hideUnlockRunnable)
-        handler.postDelayed(hideUnlockRunnable, 3000L)
     }
 
     // ------------------------------------------------------------------ gestures
@@ -413,8 +1017,11 @@ class VideoPlayerActivity : AppCompatActivity() {
             override fun onDown(e: MotionEvent): Boolean = true
 
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                if (locked) showUnlockTemporarily()
-                else if (controls.visibility == View.VISIBLE && !audioMode) hideControls()
+                // A tap on the screen brings the buttons of the player and the
+                // navigation buttons of the phone. A second tap takes them
+                // away again.
+                if (locked) showControls()
+                else if (controls?.visibility == View.VISIBLE && !audioMode) hideControls()
                 else showControls()
                 return true
             }
@@ -471,6 +1078,11 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
         })
         gestureLayer.setOnTouchListener { _, ev ->
+            // In audio mode the gesture layer must NOT swallow the touches: the
+            // visualizer and the audio title live under it and have to be able
+            // to receive them (the panel is above the player, the layer is
+            // above the panel).
+            if (audioMode) return@setOnTouchListener false
             detector.onTouchEvent(ev)
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) endGesture()
             true
@@ -539,16 +1151,29 @@ class VideoPlayerActivity : AppCompatActivity() {
         super.onPictureInPictureModeChanged(inPipMode, newConfig)
         inPip = inPipMode
         if (inPipMode) {
-            controls.visibility = View.GONE
+            controls?.visibility = View.GONE
             btnUnlock.visibility = View.GONE
             indicator.visibility = View.GONE
+            // The floating window has no buttons of its own, so the
+            // navigation buttons of the phone go away as well.
+            hideSystemBars()
         } else if (!locked) {
-            controls.visibility = View.VISIBLE
+            controls?.visibility = View.VISIBLE
+            showSystemBars()
             scheduleHide()
         }
     }
 
     // ------------------------------------------------------------------ lifecycle
+    /**
+     * The screen fills the whole display and the navigation buttons of the
+     * phone follow the buttons of the player: they are shown by a tap on the
+     * screen and they go away again with the buttons of the player.
+     *
+     * The call happens again every time the window gets the focus, so the
+     * state of the buttons is looked at before something is hidden that
+     * should be visible.
+     */
     private fun enterImmersive() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -557,7 +1182,20 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         val c = WindowInsetsControllerCompat(window, window.decorView)
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        c.hide(WindowInsetsCompat.Type.systemBars())
+        // The buttons of the player are visible at this moment, so the
+        // navigation buttons of the phone belong to them and are shown as
+        // well.
+        //
+        // This is called right after the layout is set, before the buttons
+        // have been looked up. So it is checked whether they are there at
+        // all - asking for a button that was not looked up yet would close
+        // the app.
+        val buttonsVisible = controls?.visibility == View.VISIBLE
+        if (buttonsVisible && !inPip) {
+            c.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            c.hide(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -572,7 +1210,19 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     override fun onPause() {
         savePlayback()
+        // The navigation buttons of the phone are given back, so that they
+        // are there in the app that comes next.
+        runCatching {
+            val controller = WindowInsetsControllerCompat(window, window.decorView)
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
         super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // The display mode is kept when the screen is turned.
+        outState.putInt(KEY_RESIZE_MODE, resizeMode)
     }
 
     override fun onStop() {
@@ -583,6 +1233,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        releaseEqualizer()
         handler.removeCallbacksAndMessages(null)
         player?.removeListener(playerListener)
         player?.release()

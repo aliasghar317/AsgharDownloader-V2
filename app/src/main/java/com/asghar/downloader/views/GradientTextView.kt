@@ -12,11 +12,13 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
+import com.asghar.downloader.R
 
 class GradientTextView @JvmOverloads constructor(
     context: Context,
-    attrs: AttributeSet? = null
-) : View(context, attrs) {
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr) {
 
     private val text: String
     private val baseColor: Int
@@ -24,17 +26,14 @@ class GradientTextView @JvmOverloads constructor(
     private val paintBase = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         isFakeBoldText = true
         textAlign = Paint.Align.CENTER
-        textSize = 18f * resources.displayMetrics.scaledDensity
     }
     private val paintGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         isFakeBoldText = true
         textAlign = Paint.Align.CENTER
-        textSize = 18f * resources.displayMetrics.scaledDensity
     }
     private val paintLightning = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         isFakeBoldText = true
         textAlign = Paint.Align.CENTER
-        textSize = 18f * resources.displayMetrics.scaledDensity
     }
 
     private var phaseSlow = 0f
@@ -48,6 +47,21 @@ class GradientTextView @JvmOverloads constructor(
     init {
         text = "ASGHAR DOWNLOADER"
         baseColor = 0xFF6D28D9.toInt()
+
+        // Optional custom text size (app:textSizeSp) so the same animated title can be
+        // shown larger on the audio player screen than on the home screen.
+        val textSizeSp = run {
+            val typed = context.obtainStyledAttributes(attrs, R.styleable.GradientTextView, defStyleAttr, 0)
+            try {
+                typed.getFloat(R.styleable.GradientTextView_textSizeSp, 18f)
+            } finally {
+                typed.recycle()
+            }
+        }
+        val px = textSizeSp * resources.displayMetrics.scaledDensity
+        paintBase.textSize = px
+        paintGlow.textSize = px
+        paintLightning.textSize = px
 
         paintBase.color = baseColor
         paintGlow.color = 0xFFEC4899.toInt()

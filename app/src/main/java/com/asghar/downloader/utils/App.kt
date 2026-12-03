@@ -23,6 +23,9 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // The crash handler is put in place first, so that a crash in the
+        // first seconds is written down as well.
+        CrashReporter.install(this)
         // The Android DNS resolver occasionally returns errno 7 on
         // mobile networks that mishandle AAAA queries. Enable the
         // public-resolver fallback so subsequent downloads go through.

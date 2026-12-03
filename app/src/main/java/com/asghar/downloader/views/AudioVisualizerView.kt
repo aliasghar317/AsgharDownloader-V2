@@ -31,6 +31,11 @@ class AudioVisualizerView @JvmOverloads constructor(
     private val speeds = FloatArray(barCount) { 1.4f + (it % 9) * 0.33f }
     private val colors = IntArray(barCount)
 
+    companion object {
+        /** The dark background of the audio screen (same tone as before). */
+        const val BACKGROUND_COLOR = 0xFF0B0B14.toInt()
+    }
+
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -111,6 +116,17 @@ class AudioVisualizerView @JvmOverloads constructor(
         val base = min(w, h)
         val discR = base * 0.17f
         val maxBar = base * 0.20f
+
+        // The dark background belongs to the VISUALIZER and not to the panel
+        // that holds it.
+        //
+        // The player shows its video in a SurfaceView, and a SurfaceView is
+        // rendered in its own hardware layer that sits above the normal view
+        // hierarchy. A dark background on the panel therefore showed up as an
+        // empty box under the video. Drawing the background here - inside the
+        // visualizer, which is only visible in audio mode - keeps the video
+        // screen completely clean.
+        canvas.drawColor(BACKGROUND_COLOR)
 
         // Soft pulsing background glow.
         val glowR = base * (0.45f + 0.08f * energy * (0.5f + 0.5f * sin(time * 2.2f)))

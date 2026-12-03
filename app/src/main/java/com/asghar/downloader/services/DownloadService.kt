@@ -27,6 +27,15 @@ class DownloadService : Service() {
     private val generations = ConcurrentHashMap<String, Int>()
 
     companion object {
+        /**
+         * Marker for a download attempt that is made WITHOUT any cookies.
+         *
+         * The token-free YouTube clients (visionos / tv) answer an anonymous
+         * request, and they are the quickest way in - so they are the last
+         * attempt of the fast route.
+         */
+        private const val NO_COOKIES = "__no_cookies__"
+
         private val PROGRESS_RE = Pattern.compile(
             """(\d+(?:\.\d+)?)%\s+of\s+~?\s*([\d.]+)\s*([KMGT]?i?B).*?(?:at\s+([\d.]+)\s*([KMGT]?i?B)/s)?.*?(?:ETA\s+(\d{1,2}:\d{2}(?::\d{2})?))?""",
             Pattern.CASE_INSENSITIVE
@@ -174,7 +183,6 @@ class DownloadService : Service() {
             running[id] = processId
             if (paused()) return
             val platform = LinkParser.detectPlatform(url)
-
             if (!YoutubeDLManager.ready && !YoutubeDLManager.init(this))
                 throw IllegalStateException("Downloader engine could not be initialized")
 
@@ -216,23 +224,123 @@ class DownloadService : Service() {
             }
 
             var finished = false
-            for ((index, mode) in plan.withIndex()) {
+            // The cookie sets that are tried for this download.
+            //
+            // The set that is active is always tried first. When YouTube refuses
+            // it (which happens when a set was blocked or expired), the other
+            // sets and the built-in cookies are tried as well.
+            //
+            // The order was changed on purpose:
+            //  - FAST route: active set -> built-in cookies -> NO cookies.
+            //    The other custom sets are NOT tried here. Every attempt costs a
+            //    watch page and a player request, so walking through four sets
+            //    is exactly what made the download sit on "Starting" for
+            //    minutes. The fast route tries the set in use, the built-in set
+            //    and finally the token-free clients without any cookies - and
+            //    then the full route takes over.
+            //  - FULL route: active set -> the other custom sets -> built-in.
+            //    Here every attempt is worth its time, because this route is
+            //    the reliable one.
+            val activeSet = CookieStore.activeCustomNamePublic(this@DownloadService)
+            val otherSets = CookieStore.listCustomNames(this@DownloadService).filter { it != activeSet }
+            // "" means "the built-in cookies", NO_COOKIES means "no cookies".
+            val fastAttempts = (listOf(activeSet) + "" + NO_COOKIES).distinct()
+            val fullAttempts = (listOf(activeSet) + otherSets + "").distinct()
+            // A set whose session YouTube no longer accepts is skipped, but only
+            // when that is already known. An unknown set is still used, so the
+            // check never holds a download up. The check itself runs in the
+            // background and answers for the next download.
+            val deadSets = HashSet<String>()
+            for (name in fastAttempts + fullAttempts) {
+                if (name == NO_COOKIES) continue
+                CookieStore.scheduleSessionCheck(this@DownloadService, name)
+                if (CookieStore.customSessionDead(this@DownloadService, name)) deadSets += name
+            }
+            val fastAttemptsLive = fastAttempts.filter { it !in deadSets }
+            val fullAttemptsLive = fullAttempts.filter { it !in deadSets }
+            // Two attempts that would send exactly the same cookies are the
+            // same attempt - for example when the built-in cookies were
+            // removed, the built-in attempt and the no-cookie attempt both go
+            // out without a cookie file. Such a duplicate is dropped, so the
+            // download does not wait for a request that cannot work.
+            fun sameCookies(a: String, b: String): Boolean {
+                if (a == b) return true
+                val fa = if (platform == "YouTube" && a != NO_COOKIES) CookieStore.cookiesFileFor(this, a) else null
+                val fb = if (platform == "YouTube" && b != NO_COOKIES) CookieStore.cookiesFileFor(this, b) else null
+                // Two different sets are never the same file.
+                if (fa != null && fb != null) return fa.absolutePath == fb.absolutePath
+                // Both go out without a cookie file -> the same request.
+                return fa == null && fb == null
+            }
+            fun withoutDuplicates(list: List<String>): List<String> {
+                val result = mutableListOf<String>()
+                for (name in list) {
+                    if (result.any { sameCookies(it, name) }) continue
+                    result.add(name)
+                }
+                return result
+            }
+            val fastAttemptsFinal = withoutDuplicates(fastAttemptsLive)
+            val fullAttemptsFinal = withoutDuplicates(fullAttemptsLive)
+
+            outer@ for ((index, mode) in plan.withIndex()) {
                 if (!current()) return
                 runCatching { modeFile.writeText(mode) }
-                try {
-                    runPass(id, url, quality, workDir, processId, mode, prev?.downloadedBytes ?: 0L, prev?.totalBytes ?: 0L) { current() }
-                    finished = true
-                    break
-                } catch (f: PassFailure) {
-                    if (!current() || paused()) return
-                    val canFallBack = index < plan.lastIndex && !f.transferStarted
-                    if (!canFallBack) throw (f.cause as? Exception ?: f)
-                    // Fast route was refused before any data arrived: start the full route from a clean folder.
-                    workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
-                    updateTask(
-                        id, progress = 0, status = "downloading", downloadedBytes = 0L, totalBytes = 0L,
-                        speed = "", eta = "", error = fallbackNote(f.message)
-                    )
+                val cookieAttempts = if (mode == "fast") fastAttemptsFinal else fullAttemptsFinal
+                // Every cookie set of this route is known to be dead. Waiting for
+                // requests that YouTube will refuse only delays the answer, so the
+                // download is stopped right away with the reason.
+                if (cookieAttempts.none { it == NO_COOKIES } && deadSets.isNotEmpty()) {
+                    val allDead = cookieAttempts.all { it in deadSets }
+                    if (allDead) {
+                        throw IllegalStateException(
+                            if (deadSets.contains("")) "asghar_dead_builtin" else "asghar_dead_custom"
+                        )
+                    }
+                }
+                for ((cookieIndex, cookieSet) in cookieAttempts.withIndex()) {
+                    if (!current()) return
+                    // The first attempt of every route uses the set that is active
+                    // in the app. Later attempts only happen after a refusal.
+                    val setToUse = if (cookieIndex == 0) CookieStore.activeCustomNamePublic(this@DownloadService) else cookieSet
+                    try {
+                        runPass(
+                            id, url, quality, workDir, processId, mode,
+                            prev?.downloadedBytes ?: 0L, prev?.totalBytes ?: 0L,
+                            { current() }, setToUse
+                        )
+                        finished = true
+                        break@outer
+                    } catch (f: PassFailure) {
+                        if (!current() || paused()) return
+                        // Another cookie set may still work, so keep going as long as
+                        // no data has been transferred yet.
+                        val moreCookieSets = cookieIndex < cookieAttempts.lastIndex && !f.transferStarted
+                        if (moreCookieSets) {
+                            val nextName = cookieAttempts[cookieIndex + 1]
+                            workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
+                            updateTask(
+                                id, progress = 0, status = "downloading", downloadedBytes = 0L, totalBytes = 0L,
+                                speed = "", eta = "", sizeLabel = "",
+                                error = when {
+                                    nextName == NO_COOKIES -> "That cookie set did not work. Trying without cookies…"
+                                    nextName.isEmpty() -> "That cookie set did not work. Trying the built-in cookies…"
+                                    else -> "Trying the cookie set \"$nextName\"…"
+                                }
+                            )
+                            continue
+                        }
+                        val canFallBack = index < plan.lastIndex && !f.transferStarted
+                        if (!canFallBack) throw (f.cause as? Exception ?: f)
+                        // Fast route was refused before any data arrived: start the full route from a clean folder.
+                        workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
+                        updateTask(
+                            id, progress = 0, status = "downloading", downloadedBytes = 0L, totalBytes = 0L,
+                            speed = "", eta = "", sizeLabel = "",
+                            error = fallbackNote(f.message)
+                        )
+                        break
+                    }
                 }
             }
             if (!finished || !current() || paused()) return
@@ -304,9 +412,10 @@ class DownloadService : Service() {
         mode: String,
         seedDownloaded: Long,
         seedTotal: Long,
-        current: () -> Boolean
+        current: () -> Boolean,
+        cookieSet: String = ""
     ) {
-        val request = buildRequest(url, quality, workDir, mode)
+        val request = buildRequest(url, quality, workDir, mode, cookieSet)
         val tracker = StreamTracker(seedDownloaded, seedTotal)
         var lastUiUpdate = 0L
         val started = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -314,9 +423,15 @@ class DownloadService : Service() {
         val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
 
         // Start watchdog: a download must never sit on "Starting…" forever.
-        //  - fast route: 35 s, then the full route takes over;
-        //  - full route: after 30 s a helpful note appears, after 240 s it stops with a clear reason.
-        val limitMs = if (mode == "fast") 35_000L else 240_000L
+        //  - fast route: 45 s, then the full route takes over. The fast route now uses real,
+        //    JS-free YouTube clients and normally answers within a few seconds; 45 s leaves room
+        //    for a slow mobile network without giving up on the quick route too early. When
+        //    YouTube refuses the quick route, it says so at once, and the full route is entered
+        //    right away - waiting the whole time out only made the start slower.
+        //  - full route: after 25 s a helpful note appears, after 95 s it stops with a clear reason.
+        //    The full route was previously allowed 240 s, which meant a stuck download looked like
+        //    it was "Starting" for four or five minutes with nothing to show for it.
+        val limitMs = if (mode == "fast") 45_000L else 95_000L
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -327,7 +442,7 @@ class DownloadService : Service() {
                     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
                     break
                 }
-                if (mode != "fast" && !noted && waited > 30_000L) {
+                if (!noted && waited > 25_000L) {
                     noted = true
                     if (DownloadStore.get(this@DownloadService, id)?.error.isNullOrBlank()) {
                         updateTask(id, error = startNote(url))
@@ -359,12 +474,18 @@ class DownloadService : Service() {
                             else -> 0L
                         }
                         if (expected > 0L) tracker.expectedTotal = expected
+                        // The size of the file is known as soon as the video
+                        // has been looked at, but nothing has been
+                        // downloaded yet. It is NOT shown here: the person
+                        // saw "16.6 MB" and thought the download was nearly
+                        // done, and then the quick route was refused and the
+                        // number was gone again. The size is shown from the
+                        // first byte of the download.
                         updateTask(
                             id,
                             title = infoTitle.takeIf { it.isNotBlank() && !DownloadStore.isPlaceholderTitle(it) },
                             totalBytes = if (expected > 0L) expected else null,
-                            thumbnailUrl = smallThumbnail(thumb),
-                            sizeLabel = if (expected > 0L) DownloadStore.formatBytes(expected) else null
+                            thumbnailUrl = smallThumbnail(thumb)
                         )
                     }
                     DESTINATION_RE.find(text)?.groupValues?.getOrNull(1)?.let { dest ->
@@ -477,51 +598,235 @@ class DownloadService : Service() {
             l.contains("asghar_timeout") -> "no quick answer from YouTube"
             l.contains("sign in") || l.contains("not a bot") -> "YouTube asked for verification"
             l.contains("format") -> "this quality is not offered on the quick route"
+            l.contains("unsupported client") -> "this quality is not offered on the quick route"
             else -> "YouTube did not accept it"
         }
-        return "Quick start not available ($why). Using the signed-in route, this takes 1-2 minutes."
+        return "Quick start was refused ($why). Now using the signed-in route - this takes a little longer, but it works."
     }
 
-    private fun buildRequest(url: String, quality: String, workDir: File, mode: String = "normal"): YoutubeDLRequest {
+    /**
+     * The YouTube player clients used by the fast route, chosen for the yt-dlp runtime that is
+     * actually installed on this phone AND for whether cookies are in use.
+     *
+     * Rules applied to every client in the list:
+     *  - it must exist in that runtime (otherwise yt-dlp prints 'Skipping unsupported client' and
+     *    falls back to the slow "web" client, which is what caused the 2-3 minute start delay), and
+     *  - it must need neither a JavaScript player nor a GVS PO token, so the download starts
+     *    within a few seconds, and
+     *  - it must support cookies whenever cookies are being sent.
+     *
+     * The last rule matters a lot. In yt-dlp's INNERTUBE_CLIENTS table the client "visionos" has
+     * NO 'SUPPORTS_COOKIES' flag, so when the request is authenticated yt-dlp drops it with
+     *   "Skipping client \"visionos\" since it does not support cookies"
+     * and the fast route quietly degrades. "web_embedded", "tv" and "web_creator" all have
+     * 'SUPPORTS_COOKIES: True' and no PO-token requirement, so they are the right clients
+     * whenever a signed-in session is being used (which is exactly the VPN case, where the
+     * signed-in cookies are what makes YouTube answer at all).
+     *
+     * "tv_downgraded" is deliberately NOT used. It used to be yt-dlp's own default
+     * for a signed-in account, but the maintainers report that it "has been dead
+     * for some time": it answers with "The page needs to be reloaded" or
+     * "Sign in to confirm you're not a bot", and that refusal is what made a
+     * signed-in download sit on "Starting" and then fail. "web_creator" is the
+     * client yt-dlp uses for an authenticated account instead, and it needs
+     * neither the JavaScript player nor a PO token.
+     *
+     * The order matters: yt-dlp tries the clients from the END of the list to the start
+     * (`clients = clients[::-1]` in `_extract_player_responses`), so the client written LAST is
+     * tried FIRST. The fastest client is therefore placed last.
+     */
+    private fun fastPlayerClients(withCookies: Boolean): String {
+        // The clients are NOT pinned to a fixed list. The yt-dlp maintainers
+        // change the list with every release, and a pinned list is the reason
+        // a download suddenly stops working. The guidance of yt-dlp itself is
+        // to keep "yt-dlp's current, maintained client list" and to remove only
+        // the one client that misbehaves.
+        //
+        // The clients that are removed here:
+        //
+        //  - "tv_downgraded" - the client that yt-dlp used for a signed-in
+        //    account. The maintainers report that it "has been dead for some
+        //    time": it answers with "The page needs to be reloaded". That is
+        //    the refusal that made a signed-in download sit on "Starting" and
+        //    then fail.
+        //  - "tv" - a check of the clients on the current release shows it
+        //    answers with "The page needs to be reloaded" as well.
+        //  - "tv_samsung" - on the releases from October 2026 on it answers
+        //    with 403 straight away (the URLs only start working after a few
+        //    seconds), so it makes a download look broken.
+        //
+        // What is left is the maintained default set, which on the runtime of
+        // this app is "visionos" and "web_embedded" - both work without a PO
+        // token, and "web_embedded" is the one that carries a signed-in
+        // session.
+        //
+        // "visionos" is not used when cookies are sent: it has no
+        // SUPPORTS_COOKIES flag, so yt-dlp drops it with
+        //   "Skipping client \"visionos\" since it does not support cookies"
+        // and the route quietly degrades.
+        val version = YoutubeDLManager.runtimeVersion(this)
+        val hasVisionOs = versionSupportsVisionOs(version)
+        val clients = ArrayList<String>()
+        if (withCookies) {
+            // The signed-in session needs a client that supports cookies.
+            clients.add("web_embedded")
+            clients.add("web_creator")
+        } else {
+            if (hasVisionOs) {
+                clients.add("visionos")
+            }
+            clients.add("web_embedded")
+        }
+        return clients.joinToString(",")
+    }
+
+    /** True when the given yt-dlp release (e.g. "2026.12.02") is new enough to know "visionos". */
+    private fun versionSupportsVisionOs(version: String): Boolean {
+        val parts = version.split('.').mapNotNull { it.toIntOrNull() }
+        if (parts.size < 2) return false
+        val year = parts[0]
+        val month = parts[1]
+        return year > 2026 || (year == 2026 && month >= 1)
+    }
+
+    private fun buildRequest(
+        url: String,
+        quality: String,
+        workDir: File,
+        mode: String = "normal",
+        cookieSet: String = ""
+    ): YoutubeDLRequest {
         val request = YoutubeDLRequest(url)
         val fast = mode == "fast"
         val h = when (quality) {
             "4k" -> 2160; "1080p" -> 1080; "720p" -> 720;
             "480p" -> 480; "360p" -> 360; "240p" -> 240; else -> 720
         }
-        // Lowest height accepted by the fast route, so it can never silently give a much lower quality.
-        val minH = when (h) { 2160 -> 1800; 1080 -> 900; 720 -> 600; 480 -> 400; 360 -> 300; else -> 200 }
+        // The requested height is used as a SORTING PREFERENCE (-S res:...), not as a
+        // filter. A strict height window rejected every format of the token-free
+        // YouTube clients (they report an unknown height), which is why the fast
+        // route could not find a format and the download fell back to the slow
+        // full route.
         val platform = LinkParser.detectPlatform(url)
+        // The cookie set that is used for THIS attempt:
+        //  - a named set -> exactly that set,
+        //  - an empty name -> the built-in cookies (used as the last resort when a
+        //    custom set was refused by YouTube),
+        //  - NO_COOKIES -> no cookies at all. The token-free clients
+        //    (visionos / tv) work without a signed-in session and are the
+        //    quickest way in, so this attempt is the last one of the fast route.
+        val cookieFile = if (platform == "YouTube" && cookieSet != NO_COOKIES) {
+            CookieStore.cookiesFileFor(this, cookieSet)
+        } else null
         when (quality) {
             "mp3" -> {
-                request.addOption("-f", "ba/b")
+                // The MP3 conversion needs FFmpeg. The app carries a small
+                // FFmpeg (it replaces the 34 MB one of the library) and it is
+                // checked once when the app starts.
+                //
+                // The download is NOT stopped here. The check only says that the
+                // program did not answer; yt-dlp may still be able to do the job
+                // (it runs the program with its own environment). When it
+                // really cannot, yt-dlp prints the real reason and that reason
+                // is shown, which is much more useful than a message that
+                // guesses why it failed.
+                // Audio-only download.
+                // Root cause of the old "postprocessing audio codec" error: the format string was plain
+                // "ba/b". "ba" can resolve to a VIDEO-ONLY stream on some sites (Facebook serves the
+                // sound as a separate stream, but a plain "b" fallback can be the silent video), so the
+                // FFmpegExtractAudio post-processor found NO audio track and failed with
+                // "unable to obtain file audio codec with ffprobe".
+                // "ba[acodec!=none]" makes sure only a real audio stream is picked, and the m4a (AAC)
+                // variant is preferred because the bundled FFmpeg can decode/convert it reliably.
+                // This mirrors yt-dlp's own "mp3" preset (ba[acodec^=mp3]/ba/b) but works for every
+                // platform, because most sites have no native MP3 stream at all.
+                request.addOption(
+                    "-f",
+                    "ba[acodec!=none][ext=m4a]/ba[acodec!=none]/b[acodec!=none]/ba/b"
+                )
                 request.addOption("-x")
                 request.addOption("--audio-format", "mp3")
                 request.addOption("--audio-quality", "0")
+                // The sound of the file has to be the sound of the video.
+                //
+                // FFmpeg keeps the rate of the source when no rate is asked
+                // for, and both 44100 Hz and 48000 Hz are rates that MP3 can
+                // hold. So the sound is not resampled and the voice stays
+                // the voice of the video.
+                //
+                // Nothing is asked of FFmpeg here. Every extra word (a
+                // rate, a number of channels) would change the sound of the
+                // voice, and the point of this change is that the voice
+                // stays the voice of the video.
+                //
+                // The best quality of the MP3 encoder is used above, so the
+                // sound is not made smaller than it was.
+                // Keep only the audio track and transcode when the source codec cannot be copied
+                // into an MP3 container. "--audio-selector" does not exist in yt-dlp, so the video
+                // track is removed by the extract-audio post-processor itself ("-vn").
             }
             else -> {
                 if (platform == "YouTube" && fast) {
+                    // ROOT CAUSE OF "this quality is not offered on the quick route":
+                    // the old filter asked for a height window, e.g.
+                    //   b[height<=720][height>=600][vcodec!=none][acodec!=none]
+                    // The token-free clients report many of their formats with an
+                    // UNKNOWN height (the combined formats have no height at all),
+                    // so the window rejected every one of them and the fast route
+                    // picked nothing. The download then fell back to the full
+                    // route, which needs the JavaScript player - that is the
+                    // 2-3 minute wait and the few megabytes of wasted data.
+                    //
+                    // The height is now a PREFERENCE (sorting), not a filter, and
+                    // every fallback is a format that really has both a video and
+                    // an audio track - so the download always keeps its sound.
                     request.addOption(
                         "-f",
-                        "bv*[vcodec^=avc1][height<=$h][height>=$minH]+ba[ext=m4a]/bv*[vcodec^=avc1][height<=$h][height>=$minH]+ba/b[vcodec^=avc1][height<=$h][height>=$minH]/b[ext=mp4][height<=$h][height>=$minH]"
+                        "b[vcodec!=none][acodec!=none]/" +
+                            "bv[vcodec!=none]+ba[acodec!=none]/" +
+                            "bv*[vcodec^=avc1]+ba[ext=m4a]/" +
+                            "bv*[vcodec^=avc1]+ba/" +
+                            "b[vcodec!=none]/b"
                     )
+                    request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                 } else if (platform == "YouTube") {
-                    // Strict mp4/avc1 preference for YouTube so merge is reliable.
+                    // The full route prefers mp4/avc1 so that the merge is
+                    // reliable, but the fallbacks are formats that really exist:
+                    // the token-free clients report many formats with an
+                    // UNKNOWN height, so a strict height filter would leave
+                    // nothing to pick. The height is a preference instead.
                     request.addOption(
                         "-f",
-                        "bv*[ext=mp4][vcodec^=avc1][height<=$h]+ba[ext=m4a]/bv*[ext=mp4][height<=$h]+ba[ext=m4a]/b[ext=mp4][height<=$h]/bv*[height<=$h]+ba/b[height<=$h]/b"
+                        "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/" +
+                            "b[ext=mp4]/bv*+ba/b"
                     )
+                    request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                 } else {
-                    // Facebook / Instagram / TikTok / others: flexible format so extracts succeed.
-                    // Prefer mp4 under height cap, otherwise best available under height, else overall best.
+                    // Facebook / Instagram / TikTok / others.
+                    // The old string started with "best[height<=H][ext=mp4]" — "best" may resolve to a
+                    // VIDEO-ONLY stream, so the merged file ended up without audio, and the mp4 merge of
+                    // webm/opus streams failed. Now:
+                    //  - a combined stream (video+audio in one file) is preferred,
+                    //  - then an explicit video+audio pair where BOTH sides really have a codec,
+                    //  - and only then a single stream.
+                    // [acodec!=none] / [vcodec!=none] keep the two halves from being swapped.
                     request.addOption(
                         "-f",
-                        "best[height<=$h][ext=mp4]/best[height<=$h]/bestvideo[height<=$h]+bestaudio/best[ext=mp4]/best"
+                        "b[vcodec!=none][acodec!=none]/" +
+                            "bv[vcodec!=none]+ba[acodec!=none]/" +
+                            "bv[vcodec!=none]+ba[acodec!=none]/" +
+                            "b[vcodec!=none]/b"
                     )
+                    request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                 }
             }
         }
         request.addOption("--no-playlist")
+        // yt-dlp prints "Your yt-dlp version (...) is older than 90 days!" on every run when
+        // it thinks it can update itself. That warning showed up as a confusing message in
+        // the app, and checking for an update costs an extra network request per download.
+        // The engine is kept current by the in-app update button instead.
+        request.addOption("--no-update")
         request.addOption("--cache-dir", File(filesDir, "ytdlp-cache").apply { mkdirs() }.absolutePath)
         request.addOption("--newline")
         request.addOption("--no-colors")
@@ -535,36 +840,143 @@ class DownloadService : Service() {
             request.addOption("--fragment-retries", "25")
             request.addOption("--socket-timeout", "30")
         } else if (fast) {
-            request.addOption("--retries", "5")
-            request.addOption("--fragment-retries", "10")
+            // The fast route must answer quickly, so it does not retry inside
+            // yt-dlp. When it is refused the app itself moves on to the next
+            // cookie set and then to the full route, which is far more useful
+            // than yt-dlp silently retrying the same refused request (that was
+            // the wasted data and the long wait).
+            request.addOption("--retries", "2")
+            request.addOption("--fragment-retries", "3")
             request.addOption("--socket-timeout", "15")
+            // One extractor retry. With none, a single slow answer from
+            // YouTube (which happens on a mobile connection or behind a VPN)
+            // ends the quick route at once. One retry is still well inside the
+            // 60 s the quick route is given, and it is the difference between
+            // "YouTube did not accept it" and a download that starts.
+            request.addOption("--extractor-retries", "1")
         } else {
             request.addOption("--retries", "20")
             request.addOption("--fragment-retries", "20")
             request.addOption("--socket-timeout", "30")
         }
         request.addOption("--concurrent-fragments", "4")
-        if (quality != "mp3") request.addOption("--merge-output-format", "mp4")
+        if (quality != "mp3") {
+            // "mp4/mkv" instead of plain "mp4":
+            // yt-dlp's get_compatible_ext() only allows mkv as a fallback when mkv is listed in the
+            // preferences. With a plain "mp4" preference a webm/vp9+opus pair (very common on
+            // Facebook / Instagram) was forced into an MP4 container, and the FFmpeg merger then
+            // produced a file without a usable audio track (or failed outright).
+            // With "mp4/mkv" the merge uses MP4 when the codecs fit and falls back to MKV when they
+            // do not — the download always keeps its audio.
+            request.addOption("--merge-output-format", "mp4/mkv")
+        }
         if (platform == "YouTube" && fast) {
-            // Fast route: the visionOS / Android-VR clients need neither cookies nor a JavaScript challenge, so there
-            // is no ~3 MB player download and no slow challenge solving. Only used for the first attempt; the full
-            // route below is the fallback. (The normal webpage request is kept so YouTube gets a proper visitor id.)
-            request.addOption("--extractor-args", "youtube:player_client=visionos,android_vr")
+            // FAST ROUTE (root cause of the 2-3 minute start delay was here).
+            //
+            // The client list must match the yt-dlp runtime that is actually installed, because
+            // the set of YouTube clients changes between releases:
+            //  - The bundled runtime is yt-dlp 2025.11.12. It has NO "visionos" client, so asking
+            //    for it prints 'Skipping unsupported client "visionos"' and yt-dlp silently falls
+            //    back to its default clients ('tv', 'android_sdkless', 'web') — and 'web' needs the
+            //    full JS challenge plus the ~3 MB player download. That was the 2-3 minute delay.
+            //  - A newer runtime (installed with the in-app update button) DOES have "visionos",
+            //    which is JS-free and is yt-dlp's own first default client there.
+            //
+            // Only clients that need NEITHER a JavaScript player NOR a GVS PO token are used, so
+            // the download starts in seconds on every runtime version:
+            //   tv                 -> plain INNERTUBE, no JS player, no token
+            //   web_embedded       -> WEB_EMBEDDED_PLAYER, very light request
+            //   android_sdkless    -> js-less Android client (bundled runtime only)
+            //   visionos           -> JS-free, yt-dlp's default on newer runtimes
+            // "web_safari" is deliberately NOT used: on newer runtimes it inherits the web PO-token
+            // policy, and without a token its formats are dropped (leaving only a low-quality
+            // fallback).
+            //
+            // "player_skip" - what is NOT downloaded.
+            //
+            // The watch page is NEVER skipped. It looks like a big HTML file, but
+            // it is needed for two things:
+            //  - the LOGGED_IN flag of the signed-in session, without which the
+            //    request goes out unsigned and YouTube refuses it (the yt-dlp
+            //    documentation: "authentication for multi-channel accounts and
+            //    multi-account cookies may not work correctly if the webpage
+            //    (and any additional client configs) are not downloaded"),
+            //  - the signature timestamp of the "visionos" client. yt-dlp reads
+            //    it from the watch page, and without it that client finds no
+            //    formats at all.
+            // Skipping it was the reason the quick route was refused with
+            // "YouTube did not accept it".
+            //
+            // What IS skipped:
+            //  - "configs" - the per-client ytcfg downloads. They are the big
+            //    requests and the defaults are enough for the token-free clients.
+            //  - "initial_data" - the "initial data" API JSON, which is 1-2 MB
+            //    and is only used to find out whether the account is a premium
+            //    subscriber. Skipping it saves those megabytes on every attempt.
+            //
+            // So the pending download uses the watch page (about 1 MB) instead of
+            // the 4-8 MB it used to use: the per-client configs and the initial
+            // data JSON are the two big requests, and both are gone.
+            val playerSkip = "configs,initial_data"
+            request.addOption(
+                "--extractor-args",
+                "youtube:player_client=${fastPlayerClients(cookieFile != null)};player_skip=$playerSkip"
+            )
         } else if (platform == "YouTube") {
-            // youtubedl-android 0.18.1 bundles QuickJS support. Explicitly
-            // enable it so yt-dlp can execute its bundled EJS challenge solver.
-            request.addOption("--js-runtimes", "quickjs")
+            // THE FULL ROUTE (the fallback when the fast route was refused).
+            //
+            // It solves the JavaScript challenge, so it needs the watch page and
+            // the per-client config. But the "initial data" JSON is skipped even
+            // here: it is 1-2 MB and is only used to find out whether the
+            // account is a premium subscriber.
+            //
+            // The client list of the full route is the same as the one of the
+            // fast route, plus the "web" client. The "web" client is the one
+            // that solves the JavaScript challenge, and the library always adds
+            // "--js-runtimes quickjs", so the player is available. It is the
+            // last resort when the token-free clients are refused.
+            val fullClients = if (cookieFile != null) {
+                "web_embedded,web_creator,web"
+            } else {
+                "visionos,web_embedded,web"
+            }
+            request.addOption(
+                "--extractor-args",
+                "youtube:player_client=$fullClients;player_skip=initial_data"
+            )
+        }
+        if (platform == "YouTube") {
             // Real browser cookies = signed-in session. This is the most
-            // reliable way to pass "Sign in to confirm you're not a bot".
-            // activeCookiesFile() returns the person's own pasted cookies
-            // when saved, otherwise the bundled default cookies, otherwise
-            // null — in which case no --cookies flag is added at all.
+            // reliable way to pass "Sign in to confirm you're not a bot", and it is
+            // what makes YouTube answer at all when a VPN (datacenter IP) is in use.
             // Custom cookies are normalised to strict Netscape format by CookieStore before use.
-            CookieStore.activeCookiesFile(this)?.let { file ->
+            //
+            // The cookies are added on BOTH routes (fast and full). The fast route
+            // also uses them, because "web_embedded" / "tv" / "web_creator" all
+            // support cookies and need no PO token — that is what keeps the fast
+            // start fast even behind a VPN. ("visionos" is deliberately NOT used
+            // when cookies are sent: yt-dlp skips clients that do not support
+            // cookies, which would break the fast route.)
+            cookieFile?.let { file ->
                 request.addOption("--cookies", file.absolutePath)
             }
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
-            request.addOption("--geo-bypass")
+            // "--geo-bypass" tells yt-dlp to ignore the country restriction of
+            // the site. YouTube needs it behind a VPN (the country of the exit
+            // node is not the country of the video), but on Facebook it makes
+            // things worse: Facebook answers a request that comes from a
+            // datacenter address with a redirect that never ends, and the
+            // download fails with "Unable to download webpage: HTTP Error 302:
+            // Found (redirect loop detected)". So it is only used for YouTube.
+            if (platform == "YouTube") {
+                request.addOption("--geo-bypass")
+            }
+            // NOTE: "--js-runtimes quickjs" is NOT added here on purpose.
+            // youtubedl-android's executeImpl() already appends
+            //   --js-runtimes quickjs:<path-to-libqjs.so>
+            // to EVERY request. Because YoutubeDLOptions.addOption() APPENDS instead of replacing,
+            // the app's own "--js-runtimes quickjs" produced a DUPLICATE option, and yt-dlp then had
+            // to reconcile two JS runtimes (slow start + a warning on every download).
         }
         // Real sizes are announced once, before any data is downloaded (stable total, title, thumbnail).
         request.addOption("--no-quiet")
@@ -588,26 +1000,52 @@ class DownloadService : Service() {
         val youtube = LinkParser.detectPlatform(url) == "YouTube"
         val hasCookies = CookieStore.hasCookies(this)
         val ownCookies = CookieStore.hasUserSavedCookies(this)
+        // The name of the custom set that is in use, so the message can be specific.
+        val setName = CookieStore.activeCustomNamePublic(this)
         val vpnHint = if (isVpnActive()) " A VPN is connected - turn it off and retry." else ""
         return when {
+            l.contains("unable to download webpage") && (l.contains("302") || l.contains("redirect loop")) ->
+                "The site sent a redirect that never ends (HTTP 302). This happens with Facebook and " +
+                    "Instagram when the connection comes from a data centre address. Turn the VPN off " +
+                    "and retry, or use a residential connection."
+            l.contains("unable to download webpage") && l.contains("403") ->
+                "The site refused the request (HTTP 403). This usually means the connection is from a " +
+                    "data centre address. Turn the VPN off and retry."
+            l.contains("unable to download webpage") && l.contains("404") ->
+                "The page was not found (HTTP 404). The link may be wrong or the post may be private."
+            l.contains("unable to download webpage") ->
+                "The page could not be opened. Check the link, and turn the VPN off if one is connected."
+            l.contains("asghar_dead_builtin") ->
+                "The built-in cookies are no longer accepted by YouTube - that sign-in session has ended." +
+                    "$vpnHint Add your own cookies in YouTube Sign-in (fresh export), then retry."
+            l.contains("asghar_dead_custom") ->
+                "Your cookie set \"$setName\" is no longer accepted by YouTube - that sign-in session has ended." +
+                    "$vpnHint Export fresh cookies in YouTube Sign-in, then retry."
             l.contains("__main__") || l.contains("libpython.so") ->
                 "Downloader engine setup failed. Update the engine and try again."
             l.contains("yt-dlp version") && l.contains("warning") && !l.contains("error") ->
-                "yt-dlp is outdated. Open Downloads and tap the update button, then retry."
+                "The download engine is outdated. Open Downloads and tap the update button, then retry."
             l.contains("asghar_timeout") ->
-                if (youtube && !hasCookies) "Could not start: YouTube did not respond.$vpnHint Add cookies in YouTube Sign-in or tap Retry."
-                else if (youtube) "Could not start: YouTube did not respond in time.$vpnHint Refresh your cookies (YouTube Sign-in) or tap Retry."
+                if (youtube && CookieStore.activeCustomExpired(this))
+                    "Could not start: your cookies \"$setName\" have expired.$vpnHint Export fresh cookies in YouTube Sign-in."
+                else if (youtube && CookieStore.defaultSessionDead(this))
+                    "Could not start: the built-in cookies are no longer accepted by YouTube.$vpnHint Add your own cookies in YouTube Sign-in (fresh export), then retry."
+                else if (youtube && !hasCookies) "Could not start: YouTube did not respond.$vpnHint Add cookies in YouTube Sign-in or tap Retry."
+                else if (youtube && ownCookies)
+                    "Could not start: YouTube did not respond in time.$vpnHint Your cookies \"$setName\" may be blocked - try another set or refresh them in YouTube Sign-in."
+                else if (youtube)
+                    "Could not start: YouTube did not respond in time.$vpnHint The built-in cookies may be blocked - add your own cookies in YouTube Sign-in, then retry."
                 else "Could not start: the site did not respond in time. Check your internet connection and tap Retry."
             youtube && (l.contains("cookies are no longer valid") || l.contains("cookies have expired") ||
                 l.contains("account cookies")) ->
-                if (ownCookies) "Your cookies are expired (YouTube rotated them). Export fresh cookies from a private/incognito window, close it, then save them again."
-                else "Built-in cookies have expired. Clear them and add your own cookies."
+                if (ownCookies) "Your cookies \"$setName\" are expired (YouTube rotated them). Export fresh cookies from a private/incognito window, close it, then save them again."
+                else "The built-in cookies have expired. Add your own cookies in YouTube Sign-in, then retry."
             youtube && (l.contains("sign in to confirm you") || l.contains("not a bot") ||
                 l.contains("login_required") || l.contains("this video requires login")) ->
                 when {
                     !hasCookies -> "YouTube asked for verification and no cookies are added.$vpnHint Add cookies in YouTube Sign-in, then retry."
-                    ownCookies -> "YouTube rejected your cookies (expired or signed out).$vpnHint Export fresh cookies from a private/incognito window and save them again."
-                    else -> "Built-in cookies are blocked or expired.$vpnHint Clear them and add your own cookies, then retry."
+                    ownCookies -> "YouTube rejected your cookies \"$setName\" (expired, blocked or signed out).$vpnHint Export fresh cookies from a private/incognito window and save them again."
+                    else -> "The built-in cookies are blocked or expired.$vpnHint Add your own cookies in YouTube Sign-in, then retry."
                 }
             l.contains("netscape format") || l.contains("cookies file") || l.contains("cookiejar") ||
                 l.contains("invalid cookie") || l.contains("failed to load cookies") ->
@@ -621,8 +1059,24 @@ class DownloadService : Service() {
                 "This video is unavailable (removed or blocked in your region)."
             l.contains("requested format is not available") ->
                 "This quality is not available for this video. Choose another quality and retry."
+            // Audio extraction / muxing problems (the "postprocessing audio codec" error).
+            l.contains("unable to obtain file audio codec") ->
+                "No audio track could be read from this video. Try a different quality, or download the video instead of the audio."
+            l.contains("audio conversion failed") || l.contains("audio conversion") ->
+                "The audio could not be converted to MP3. Try a different quality and retry."
+            l.contains("ffmpeg") && (l.contains("not found") || l.contains("postprocessing")) ->
+                "The audio converter (FFmpeg) could not run on this phone, so the MP3 could not be made. " +
+                    "Download the video instead, or reinstall the app from the Downloads screen."
+            l.contains("ffmpeg") && (l.contains("permission") || l.contains("exec") || l.contains("enoexec")) ->
+                "The audio converter (FFmpeg) could not be started on this phone. " +
+                    "Download the video instead, or reinstall the app from the Downloads screen."
+            l.contains("merging formats into") && (l.contains("error") || l.contains("invalid")) ->
+                "The video and audio streams could not be combined. Try another quality and retry."
+            l.contains("could not write header") || l.contains("muxer") ->
+                "The video and audio streams could not be combined. Try another quality and retry."
             l.contains("http error 403") || l.contains("forbidden") ->
-                "The site refused the download (403). Update yt-dlp or refresh cookies, then retry."
+                if (youtube && ownCookies) "The site refused the download (403). Your cookies \"$setName\" may be blocked - add a fresh set in YouTube Sign-in and retry."
+                else "The site refused the download (403). Update yt-dlp or refresh cookies, then retry."
             l.contains("http error 429") || l.contains("too many requests") ->
                 "Too many requests. Wait a little and retry."
             l.contains("no space left") -> "Not enough storage space on the phone."

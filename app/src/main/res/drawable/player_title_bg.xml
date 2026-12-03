@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The dark strip behind the title of the video.
+
+    It is only behind the title, so that the title can always be read.
+    The big gradient of the top bar is not used for it, because that
+    gradient goes over the title and makes it hard to read.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="6dp" />
+    <solid android:color="#8C000000" />
+</shape>

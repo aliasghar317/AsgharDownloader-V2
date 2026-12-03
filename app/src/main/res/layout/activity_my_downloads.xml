@@ -29,29 +29,48 @@
             android:textColor="#FFFFFF"
             android:textSize="30sp"
             android:textStyle="bold" />
-        <ImageButton
-            android:id="@+id/btnUpdateYtDlp"
-            android:layout_width="42dp"
-            android:layout_height="54dp"
-            android:background="@android:color/transparent"
-            android:contentDescription="Update YouTube engine"
-            android:padding="8dp"
-            android:src="@drawable/ic_refresh"
-            android:tint="#8B5CF6" />
     </LinearLayout>
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#262626" />
 
     <TextView
-        android:id="@+id/tvYtDlpVersion"
+        android:id="@+id/tvCookieStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingStart="18dp"
         android:paddingEnd="18dp"
-        android:paddingTop="9dp"
-        android:paddingBottom="9dp"
-        android:text="yt-dlp version: Checking…"
+        android:paddingTop="0dp"
+        android:paddingBottom="4dp"
+        android:text="Cookies: Checking…"
         android:textColor="#B9A5F4"
         android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tvAppBuild"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="0dp"
+        android:paddingBottom="9dp"
+        android:text="App: …"
+        android:textColor="#7E7E7E"
+        android:textSize="11sp" />
+
+    <!--
+        The last crash, if there was one. It is shown here so that the exact
+        place where the app went down can be read on the phone itself.
+    -->
+    <TextView
+        android:id="@+id/tvCrashReport"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="9dp"
+        android:text=""
+        android:textColor="#FF6B6B"
+        android:textSize="11sp"
+        android:visibility="gone" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvMain"

@@ -10,7 +10,12 @@ android {
     namespace 'com.asghar.downloader'
     compileSdk 34
 
-    buildFeatures { viewBinding true }
+    buildFeatures {
+        viewBinding true
+        // BuildConfig is used to show the app build in the Downloads screen,
+        // so it is easy to tell which APK is installed.
+        buildConfig true
+    }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -22,8 +27,23 @@ android {
         applicationId "com.asghar.downloader"
         minSdk 24
         targetSdk 34
-        versionCode 7
-        versionName "1.6"
+        versionCode 10
+        versionName "1.9"
+
+        // The commit of the build is shown in the app, so that it is easy to
+        // see which APK is on the phone. Without it an old APK looks like a
+        // new one when the screen still looks the same.
+        def gitCommit = "unknown"
+        try {
+            def proc = ["git", "rev-parse", "--short", "HEAD"].execute()
+            proc.waitFor()
+            if (proc.exitValue() == 0) {
+                def out = proc.inputStream.text.trim()
+                if (out) gitCommit = out
+            }
+        } catch (Exception ignored) {
+        }
+        buildConfigField "String", "GIT_COMMIT", "\"${gitCommit}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters 'arm64-v8a' }
     }
@@ -36,6 +56,10 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // The release build is signed with the debug key so it can be
+            // installed from CI without a private keystore. It is still fully
+            // minified and resource-shrunk, which is what makes it small.
+            signingConfig signingConfigs.debug
         }
     }
 
@@ -46,6 +70,10 @@ android {
         }
     }
 }
+
+// Removes the files that the yt-dlp runtime never reads out of the native
+// archives inside the APK (about 6.3 MB). No feature is touched.
+apply from: rootProject.file('strip-native.gradle')
 
 dependencies {
     implementation 'androidx.core:core-ktx:1.10.1'
@@ -63,5 +91,17 @@ dependencies {
 
     // The library owns its Android-compatible Python + yt-dlp runtime and updater.
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
-    implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
+    // The FFmpeg artifact of the library is NOT used. It is 34 MB big and
+    // carries every video encoder there is (x264, x265, AV1 through aom,
+    // rav1e and SvtAv1), but the app never encodes a video: it only merges
+    // the video and the audio stream into one file (a remux - the streams are
+    // copied, nothing is decoded), writes the audio as MP3 and fixes up
+    // HLS/DASH. The small FFmpeg in app/src/main/jniLibs/arm64-v8a does
+    // exactly that in 4.28 MB, and it is aligned to 16 KiB memory pages, which
+    // the one of the library is not.
+    //
+    // The library passes "--ffmpeg-location <nativeLibraryDir>/libffmpeg.so"
+    // to yt-dlp, so the small binary has to sit under exactly that name. It is
+    // fetched during the build by tools/fetch_minimal_ffmpeg.py, which checks
+    // the SHA-256 of the release and the ELF header.
 }

@@ -15,12 +15,16 @@
         app:surface_type="surface_view"
         app:use_controller="false" />
 
-    <!-- Audio files: animated visualizer instead of a black screen -->
+    <!-- Audio files: animated visualizer instead of a black screen.
+         The panel itself has NO background: the player shows the video in a
+         SurfaceView, and a SurfaceView is drawn in its own layer ABOVE the
+         normal views. A background on this panel was therefore visible as an
+         empty dark box under the video. The dark background is drawn by the
+         visualizer itself, which only runs in audio mode. -->
     <FrameLayout
         android:id="@+id/audioPanel"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#0B0B14"
         android:visibility="gone">
 
         <com.asghar.downloader.views.AudioVisualizerView
@@ -28,12 +32,24 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
+        <!-- The same animated "ASGHAR DOWNLOADER" title as the home screen.
+             It sits INSIDE the audio panel, so it never steals a touch from the
+             gesture layer, the controls or the visualizer.
+             The top margin keeps it clear of the player's top title bar. -->
+        <com.asghar.downloader.views.GradientTextView
+            android:id="@+id/audioBrandTitle"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="86dp"
+            app:textSizeSp="24" />
+
         <TextView
             android:id="@+id/audioTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="150dp"
+            android:layout_marginBottom="185dp"
             android:ellipsize="end"
             android:gravity="center"
             android:maxLines="2"
@@ -96,162 +112,348 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
+        <!--
+            The top of the screen.
+
+            The bar has NO dark gradient. That gradient used to go over the
+            title and hid it, so the title was unreadable.
+
+            The title is in the bar itself, a little lower than the back
+            button, with a small dark strip of its own behind it. That way
+            the title can always be read, whatever the picture of the video
+            is.
+
+            The floating window and the rotate button are not here any more.
+            They are in the bar of the buttons at the bottom, above the
+            previous, play and next buttons.
+        -->
         <LinearLayout
+            android:id="@+id/topBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="top"
-            android:background="@drawable/player_scrim_top"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
+            android:orientation="vertical"
             android:paddingStart="8dp"
             android:paddingTop="12dp"
             android:paddingEnd="8dp"
-            android:paddingBottom="28dp">
+            android:paddingBottom="8dp">
 
-            <ImageButton
-                android:id="@+id/btnBack"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Back"
-                android:src="@drawable/ic_back"
-                app:tint="#FFFFFF" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <!--
+                    The back button has a round background of its own,
+                    because the dark gradient of the top bar is not used any
+                    more and the button would be hard to see on a bright
+                    picture.
+                -->
+                <ImageButton
+                    android:id="@+id/btnBack"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="@drawable/player_side_btn"
+                    android:contentDescription="Back"
+                    android:padding="11dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_back"
+                    app:tint="#FFFFFF" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/tvTitle"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:layout_marginTop="4dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/player_title_bg"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
+                android:paddingStart="10dp"
+                android:paddingTop="7dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="7dp"
                 android:textColor="#FFFFFF"
-                android:textSize="16sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
+        </LinearLayout>
 
-            <ImageButton
-                android:id="@+id/btnPip"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Floating window"
-                android:src="@drawable/ic_player_pip" />
+        <!--
+            The lock button and the unlock button.
 
-            <ImageButton
-                android:id="@+id/btnRotate"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Rotate"
-                android:src="@drawable/ic_player_rotate" />
+            They sit on the left side of the video, in one slot, so that one
+            always takes the place of the other. They are here and not in
+            the bar at the top, so that they are in the same place on the
+            screen and are easy to find.
+        -->
+        <FrameLayout
+            android:id="@+id/lockSlot"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:layout_gravity="center_vertical|start"
+            android:layout_marginStart="14dp">
 
             <ImageButton
                 android:id="@+id/btnLock"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/player_side_btn"
                 android:contentDescription="Lock screen"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
                 android:src="@drawable/ic_player_lock" />
-        </LinearLayout>
 
+            <ImageButton
+                android:id="@+id/btnUnlock"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/player_side_btn"
+                android:contentDescription="Unlock screen"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_player_unlock"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <!--
+            Bottom bar.
+
+            It is built from the top down:
+
+              1. the floating window and the rotate button, in the row that
+                 is above the transport buttons
+              2. the sound on the left and the size of the picture on the
+                 right
+              3. the previous, play and next buttons in the middle
+              4. the line of the video with the time on both sides
+
+            The number of the size is not shown any more: the size button
+            itself says which size it is when it is pressed.
+        -->
         <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <ImageButton
-                android:id="@+id/btnPrev"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/player_round_btn"
-                android:contentDescription="Previous video"
-                android:src="@drawable/ic_player_prev" />
-
-            <ImageButton
-                android:id="@+id/btnPlay"
-                android:layout_width="72dp"
-                android:layout_height="72dp"
-                android:layout_marginStart="28dp"
-                android:layout_marginEnd="28dp"
-                android:background="@drawable/player_round_btn"
-                android:contentDescription="Play or pause"
-                android:src="@drawable/ic_player_pause" />
-
-            <ImageButton
-                android:id="@+id/btnNext"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/player_round_btn"
-                android:contentDescription="Next video"
-                android:src="@drawable/ic_player_next" />
-        </LinearLayout>
-
-        <LinearLayout
+            android:id="@+id/bottomBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
+            android:layout_marginBottom="60dp"
             android:background="@drawable/player_scrim_bottom"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
+            android:orientation="vertical"
             android:paddingStart="16dp"
-            android:paddingTop="28dp"
+            android:paddingTop="10dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="16dp">
+            android:paddingBottom="14dp">
 
-            <TextView
-                android:id="@+id/tvPosition"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="00:00"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp" />
+            <!--
+                Row 1: the floating window and the rotate button.
 
-            <SeekBar
-                android:id="@+id/seekBar"
-                android:layout_width="0dp"
+                They were in the bar at the top of the screen, where they
+                took the place of the title. Now they are here, above the
+                transport buttons.
+            -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:max="1000"
-                android:progressBackgroundTint="#55FFFFFF"
-                android:progressTint="#EC4899"
-                android:thumbTint="#FFFFFF" />
+                android:gravity="center_horizontal"
+                android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/tvDuration"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="00:00"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp" />
+                <!--
+                    The round background keeps the two buttons visible on a
+                    bright picture.
+                -->
+                <ImageButton
+                    android:id="@+id/btnPip"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="@drawable/player_side_btn"
+                    android:contentDescription="Floating window"
+                    android:padding="11dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_player_pip" />
 
-            <TextView
-                android:id="@+id/btnSpeed"
-                android:layout_width="wrap_content"
+                <ImageButton
+                    android:id="@+id/btnRotate"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="24dp"
+                    android:background="@drawable/player_side_btn"
+                    android:contentDescription="Rotate"
+                    android:padding="11dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_player_rotate" />
+            </LinearLayout>
+
+            <!--
+                Row 2: the sound on the left, the size of the picture on the
+                right.
+            -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:background="@drawable/player_chip_bg"
-                android:paddingStart="10dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="4dp"
-                android:text="1x"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:layout_marginTop="2dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <!--
+                    The sound of the audio.
+
+                    "EQ" changes the sound the way the phone does it - the
+                    voice can be made deeper or brighter. The presets are
+                    the ones that every phone has: Flat, Jazz, Rock, Pop and
+                    so on.
+                -->
+                <TextView
+                    android:id="@+id/btnEqualizer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/player_chip_bg"
+                    android:paddingStart="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="4dp"
+                    android:text="EQ"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnSpeed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/player_chip_bg"
+                    android:paddingStart="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="4dp"
+                    android:text="1x"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <!--
+                    The size of the picture.
+
+                    A tap on the button moves straight to the next size:
+                    16:9, 4:3, Fit, Fill - crop, Zoom 100% and Stretch.
+                    The number of the size is not written next to it any
+                    more, because it was in the way and the button says
+                    which size it is when it is pressed.
+                -->
+                <ImageButton
+                    android:id="@+id/btnResize"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="@drawable/player_side_btn"
+                    android:contentDescription="Change the size of the video"
+                    android:padding="10dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_player_resize" />
+            </LinearLayout>
+
+            <!--
+                Row 3: the previous, play and next buttons in the middle.
+            -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/btnPrev"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:background="@drawable/player_side_btn"
+                    android:contentDescription="Previous video"
+                    android:padding="14dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_player_prev" />
+
+                <ImageButton
+                    android:id="@+id/btnPlay"
+                    android:layout_width="68dp"
+                    android:layout_height="68dp"
+                    android:layout_marginStart="22dp"
+                    android:layout_marginEnd="22dp"
+                    android:background="@drawable/player_play_btn"
+                    android:contentDescription="Play or pause"
+                    android:padding="18dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_player_pause" />
+
+                <ImageButton
+                    android:id="@+id/btnNext"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:background="@drawable/player_side_btn"
+                    android:contentDescription="Next video"
+                    android:padding="14dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_player_next" />
+            </LinearLayout>
+
+            <!--
+                Row 4: the line of the video with the time on both sides.
+
+                It has a fixed height and a thick line, so that it can be
+                seen and taken hold of even on a phone with small buttons.
+                It used to be hidden behind the navigation buttons of the
+                phone.
+            -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvPosition"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="42dp"
+                    android:text="00:00"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <SeekBar
+                    android:id="@+id/seekBar"
+                    android:layout_width="0dp"
+                    android:layout_height="28dp"
+                    android:layout_weight="1"
+                    android:max="1000"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp"
+                    android:progressBackgroundTint="#88FFFFFF"
+                    android:progressTint="#EC4899"
+                    android:thumbTint="#FFFFFF" />
+
+                <TextView
+                    android:id="@+id/tvDuration"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="42dp"
+                    android:text="00:00"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
     </FrameLayout>
 
-    <ImageButton
-        android:id="@+id/btnUnlock"
-        android:layout_width="52dp"
-        android:layout_height="52dp"
-        android:layout_gravity="center_vertical|start"
-        android:layout_marginStart="20dp"
-        android:background="@drawable/player_round_btn"
-        android:contentDescription="Unlock screen"
-        android:src="@drawable/ic_player_unlock"
-        android:visibility="gone" />
 </FrameLayout>

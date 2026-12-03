@@ -48,25 +48,24 @@ object RemoteConfig {
     /**
      * The file that holds the settings.
      *
-     * It is read from the branch of the work, so that it is there as soon
-     * as the change is pushed. When the pull request is merged, the
-     * address of the main branch can be used instead:
+     * It is read from the main branch, so that it is the same on every
+     * phone and stays there when the branch of the work is closed:
      *
      *   https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/remote-config.json
      */
     private const val CONFIG_URL =
-        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/refs/heads/arena/4dca2cd3-asghardownloader-v2/remote-config.json"
-
-    /**
-     * The same file on the main branch. It is tried after the first one,
-     * so that the settings keep coming when the branch of the work is
-     * closed, and when the pull request has been merged.
-     */
-    private const val CONFIG_URL_MAIN =
         "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/remote-config.json"
 
+    /**
+     * The same file on the branch of the work. It is tried after the main
+     * branch, so that the settings keep coming even if the main branch
+     * is not there yet.
+     */
+    private const val CONFIG_URL_BRANCH =
+        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/refs/heads/arena/4dca2cd3-asghardownloader-v2/remote-config.json"
+
     /** The places the file is looked for, in order. */
-    private val CONFIG_URLS = listOf(CONFIG_URL, CONFIG_URL_MAIN)
+    private val CONFIG_URLS = listOf(CONFIG_URL, CONFIG_URL_BRANCH)
 
     /** How long the settings on the phone are used before the file is read again. */
     private const val REFRESH_AFTER_MS = 6L * 60L * 60L * 1000L
@@ -131,6 +130,12 @@ object RemoteConfig {
      * an error for them, the settings that are already there keep working.
      */
     fun refresh(context: Context, force: Boolean = false) {
+        // The whole remote system can be switched off from the settings
+        // file. Nothing is then read from the internet.
+        if (!feature(context, "remote_settings", true)) {
+            Log.i(TAG, "The settings from the internet are switched off")
+            return
+        }
         val app = context.applicationContext
         if (!running.compareAndSet(false, true)) return
         Thread {

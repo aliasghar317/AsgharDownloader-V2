@@ -53,6 +53,7 @@
     "downloads": "Downloads",
     "telegram": "Telegram",
     "update": "Update",
+    "updates": "Updates",
     "quality_4k": "4K Video",
     "quality_1080p": "1080p HD",
     "quality_720p": "720p HD",
@@ -75,6 +76,6 @@
     "fast_youtube": true,
     "remote_settings": true
   },
-  "cookies_url": "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/refs/heads/arena/4dca2cd3-asghardownloader-v2/app/src/main/assets/cookies/default_youtube_cookies.txt",
+  "cookies_url": "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/app/src/main/assets/cookies/default_youtube_cookies.txt",
   "theme": "dark"
 }

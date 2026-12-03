@@ -51,6 +51,8 @@ def main():
     remote = read(os.path.join(UTILS, "RemoteConfig.kt"))
     home = read(os.path.join(KT, "MainActivity.kt"))
     cookies = read(os.path.join(UTILS, "CookieStore.kt"))
+    player = read(os.path.join(KT, "VideoPlayerActivity.kt"))
+    service = read(os.path.join(KT, "services", "DownloadService.kt"))
     layout = read(LAYOUT)
 
     print("1) the settings file is read from the internet")
@@ -106,6 +108,16 @@ def main():
     check("there is a small window", "fun popup(" in remote)
     check("the window is shown once", "KEY_LAST_POPUP_ID" in remote)
     check("the window is shown on the screen", "showRemotePopup" in home)
+
+    print("4b) the switches of the features are really used")
+    # A switch that is read but never used is of no use to anybody.
+    check("the sound switch is used", 'feature(this, "eq"' in player)
+    check("the fast route switch is used",
+          'feature(this, "fast_youtube"' in service)
+    check("the whole remote system can be switched off",
+          'feature(context, "remote_settings"' in remote)
+    check("a switch that is not in the file keeps it on",
+          "if (!features.has(key)) return default" in remote)
 
     print("5) the fresh cookies from the internet")
     check("the address of the cookies is read", "fun cookiesUrl(" in remote)

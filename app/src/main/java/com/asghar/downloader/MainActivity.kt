@@ -94,6 +94,13 @@ class MainActivity : AppCompatActivity() {
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
                     applyRemoteSettings()
+                    // The message and the small window are shown now, when
+                    // the settings that were on the phone have been
+                    // replaced by the ones from the internet. They are
+                    // shown once each, so that the same one does not come
+                    // back every time the app is opened.
+                    showRemoteMessage()
+                    showRemotePopup()
                 }
             }
         }
@@ -186,6 +193,7 @@ class MainActivity : AppCompatActivity() {
         RemoteConfig.label(this, "downloads")?.let { binding.tvDownloadsLabel.text = it }
         RemoteConfig.label(this, "telegram")?.let { binding.tvTelegramLabel.text = it }
         RemoteConfig.label(this, "update")?.let { binding.btnUpdateYtDlpMain.text = it }
+        RemoteConfig.label(this, "updates")?.let { binding.btnRemoteRefresh.text = it }
 
         // 3) The list of the qualities.
         applyRemoteQualities()

@@ -135,7 +135,7 @@
     "_readme": [
       "The addresses of the buttons at the bottom of the home screen."
     ],
-    "whatsapp": "https://wa.me/999999999999",
+    "whatsapp": "https://wa.me/923093472919",
     "telegram": "https://t.me/FsOfFullMargin"
   },
   "dialogs": {
@@ -151,12 +151,12 @@
       "delete": "Delete",
       "delete_video": "Delete video?",
       "clear_cookies": "Clear which cookies?",
-      "get_started": "Z-TEST-START",
+      "get_started": "GET STARTED",
       "paste_first": "Paste cookies first",
       "close": "Close"
     },
     "welcome": {
-      "title": "Z-TEST-WELCOME",
+      "title": "ASGHAR DOWNLOADER",
       "body": "Welcome to Asghar Downloader\n\nPaste a video link, choose your preferred quality, and tap Download.\n\nPlease download only content you own or have permission to save."
     }
   },
@@ -169,14 +169,14 @@
       "  steps  - the steps that say how the cookies are taken"
     ],
     "parts": {
-      "help": false,
+      "help": true,
       "badge": true,
       "sets": true,
       "default": true,
       "form": true
     },
     "labels": {
-      "title": "Z-TEST-COOKIE",
+      "title": "YouTube Cookies",
       "your_sets": "Your cookie sets",
       "how_to": "How to get cookies:",
       "no_custom_sets": "No custom sets yet. Paste cookies below to create one.",
@@ -193,7 +193,7 @@
       "in_use": "YouTube downloads are using these cookies"
     },
     "steps": [
-      "Z-TEST-STEP-1",
+      "1. Open youtube.com in Chrome/Firefox on desktop",
       "2. Install browser extension: \"EditThisCookie\" or \"Get cookies.txt\"",
       "3. Go to youtube.com, log in, click the extension icon",
       "4. Export as \"Netscape\" format",
@@ -210,7 +210,7 @@
       "downloaded": "Downloaded",
       "available": "available",
       "videos": "Videos",
-      "audios": "Z-TEST-AUDIOS",
+      "audios": "Audios",
       "other": "Other"
     }
   },

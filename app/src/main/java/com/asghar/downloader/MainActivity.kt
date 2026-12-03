@@ -70,7 +70,6 @@ class MainActivity : AppCompatActivity() {
         // between, one tap is enough.
         binding.tvYtDlpDate.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         binding.btnUpdateYtDlpMain.setOnClickListener { updateEngineManually() }
-        binding.tvCookieHint.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         binding.btnOpenCookies.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         // The addresses come from the settings file, so that they can be
         // changed without a new APK.
@@ -208,6 +207,12 @@ class MainActivity : AppCompatActivity() {
 
         // 3) The list of the qualities.
         applyRemoteQualities()
+
+        // 4) The status of the cookies is written on the button that opens
+        // the cookies screen, so it is put back after the words of the
+        // settings have been put on the screen. Otherwise the button would
+        // say "Cookies" and the status would be lost.
+        refreshCookieHint()
 
         // 4) The theme.
         applyRemoteTheme()
@@ -422,32 +427,33 @@ class MainActivity : AppCompatActivity() {
      */
     private fun refreshCookieHint() {
         val active = CookieStore.activeCustomNamePublic(this)
-        val text: String
-        val color: Int
+        // The status is written on the button that opens the cookies
+        // screen, so that both things are in one place. The button says
+        // "Cookies" when the cookies are the ones that came with the app,
+        // and the name of the set when a custom one is being used.
+        val shortText: String
         if (active.isNotEmpty()) {
             val health = CookieStore.customHealth(this, active)
-            text = when {
-                health.expired -> "Cookies: \"$active\" expired - tap to renew"
-                !health.signedIn -> "Cookies: \"$active\" not signed in - tap to fix"
-                else -> "Cookies: \"$active\" active"
+            val name = if (active.length > 18) active.take(16) + "…" else active
+            shortText = when {
+                health.expired -> "$name expired"
+                !health.signedIn -> "$name not signed in"
+                else -> "$name active"
             }
-            color = if (health.expired || !health.signedIn) 0xFFF59E0B.toInt() else 0xFF22C55E.toInt()
         } else {
             val health = CookieStore.defaultHealth(this)
             // YouTube refuses the built-in cookies more and more often. When
-            // that has been seen, the line says so, because otherwise the
+            // that has been seen, the button says so, because otherwise the
             // person sees "active" while the downloads are being refused.
             val dead = CookieStore.defaultSessionDead(this)
-            text = when {
-                !health.exists -> "Cookies: none - tap to add your own (needed for VPN)"
-                health.expired -> "Cookies: built-in expired - tap to add your own"
-                dead -> "Cookies: built-in not accepted by YouTube - tap to add your own"
-                else -> "Cookies: built-in active"
+            shortText = when {
+                !health.exists -> "Cookies: none"
+                health.expired -> "Cookies: expired"
+                dead -> "Cookies: not accepted"
+                else -> "Cookies active"
             }
-            color = if (health.expired || dead) 0xFFF59E0B.toInt() else 0xFF22C55E.toInt()
         }
-        binding.tvCookieHint.text = text
-        binding.tvCookieHint.setTextColor(color)
+        binding.btnOpenCookies.text = shortText
     }
 
     private fun showOpeningMessage() {

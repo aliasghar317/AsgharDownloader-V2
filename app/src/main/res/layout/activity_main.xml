@@ -140,34 +140,29 @@
             android:paddingEnd="10dp"
             android:paddingBottom="10dp">
 
-            <TextView
-                android:id="@+id/tvCookieHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="Cookies: checking…"
-                android:textColor="#6B7280"
-                android:textSize="11sp" />
-
             <!--
-                The way to the cookies: the ones that are there, the ones
-                that are written by hand, and the ones that come from the
-                internet.
+                The button that opens the cookies screen.
+
+                It says how the cookies are as well, so that the status and
+                the way to open the screen are in one place. The word is
+                shortened to fit: the name of a custom set can be long.
             -->
             <TextView
                 android:id="@+id/btnOpenCookies"
                 android:layout_width="wrap_content"
-                android:layout_height="30dp"
+                android:layout_height="32dp"
                 android:layout_gravity="center_horizontal"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="2dp"
                 android:background="@drawable/premium_button_bg"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:includeFontPadding="false"
-                android:minWidth="90dp"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
+                android:maxWidth="260dp"
+                android:maxLines="1"
+                android:minWidth="110dp"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
                 android:text="Cookies"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"
@@ -191,21 +186,30 @@
                 android:gravity="center"
                 android:orientation="horizontal">
 
+                <!--
+                    The date of the release. It has the same background as
+                    the buttons, so that the whole line looks like one row.
+                -->
                 <TextView
                     android:id="@+id/tvYtDlpDate"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
+                    android:layout_height="32dp"
+                    android:background="@drawable/premium_button_bg"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:minWidth="104dp"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
                     android:text="Checking…"
-                    android:textColor="#8B5CF6"
-                    android:textSize="13sp"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/btnUpdateYtDlpMain"
                     android:layout_width="wrap_content"
-                    android:layout_height="30dp"
-                    android:layout_marginStart="12dp"
+                    android:layout_height="32dp"
+                    android:layout_marginStart="10dp"
                     android:background="@drawable/premium_button_bg"
                     android:clickable="true"
                     android:focusable="true"

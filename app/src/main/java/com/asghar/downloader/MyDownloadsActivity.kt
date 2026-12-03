@@ -32,17 +32,6 @@ class MyDownloadsActivity : AppCompatActivity() {
         }
     }
 
-    // The engine is brought up to date in the background when the app is
-    // opened, so the version line is looked at again from time to time. When
-    // the background update was done, the new date shows up by itself - no
-    // message is shown for it.
-    private val versionRunnable = object : Runnable {
-        override fun run() {
-            loadYtDlpVersion()
-            handler.postDelayed(this, 10_000L)
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMyDownloadsBinding.inflate(layoutInflater)
@@ -170,19 +159,16 @@ class MyDownloadsActivity : AppCompatActivity() {
         refresh()
         handler.removeCallbacks(refreshRunnable)
         handler.post(refreshRunnable)
-        handler.removeCallbacks(versionRunnable)
-        handler.post(versionRunnable)
+        handler.post(refreshRunnable)
     }
 
     override fun onPause() {
         handler.removeCallbacks(refreshRunnable)
-        handler.removeCallbacks(versionRunnable)
         super.onPause()
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        versionExecutor.shutdownNow()
         super.onDestroy()
     }
 

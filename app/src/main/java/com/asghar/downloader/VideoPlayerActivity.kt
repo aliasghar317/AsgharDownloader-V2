@@ -148,7 +148,6 @@ class VideoPlayerActivity : AppCompatActivity() {
     // phone cannot tell it itself, so it is kept here.
     private var equalizerSession = 0
     private lateinit var btnResize: ImageButton
-    private lateinit var tvResizeNumber: TextView
     private lateinit var bottomBar: View
     private lateinit var topBar: View
     private lateinit var indicator: View
@@ -218,7 +217,6 @@ class VideoPlayerActivity : AppCompatActivity() {
         btnSpeed = findViewById(R.id.btnSpeed)
         btnEqualizer = findViewById(R.id.btnEqualizer)
         btnResize = findViewById(R.id.btnResize)
-        tvResizeNumber = findViewById(R.id.tvResizeNumber)
         bottomBar = findViewById(R.id.bottomBar)
         topBar = findViewById(R.id.topBar)
         indicator = findViewById(R.id.indicator)
@@ -433,7 +431,6 @@ class VideoPlayerActivity : AppCompatActivity() {
                 as? AspectRatioFrameLayout
         if (frame == null) {
             Toast.makeText(this, "This video cannot be resized", Toast.LENGTH_SHORT).show()
-            updateResizeNumber()
             return
         }
         // Fill and Stretch need a TextureView, and the type of the surface
@@ -450,7 +447,6 @@ class VideoPlayerActivity : AppCompatActivity() {
             rebuildPlayerView(needsTexture)
             player?.seekTo(position)
             player?.playWhenReady = wasPlaying
-            updateResizeNumber()
             return
         }
         //
@@ -514,7 +510,6 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         // The number in front of the size button always says which size is
         // on, also right at the start.
-        updateResizeNumber()
     }
 
     /**
@@ -667,7 +662,6 @@ class VideoPlayerActivity : AppCompatActivity() {
             else -> RESIZE_16_9
         }
         applyResizeMode()
-        updateResizeNumber()
         Toast.makeText(this, "${resizeModeNumber(resizeMode)} - ${resizeModeName(resizeMode)}",
             Toast.LENGTH_SHORT).show()
         scheduleHide()
@@ -772,11 +766,6 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     /** Puts the number of the size that is on in front of the button. */
-    private fun updateResizeNumber() {
-        if (!::tvResizeNumber.isInitialized) return
-        tvResizeNumber.text = resizeModeNumber(resizeMode).toString()
-    }
-
     /** The name of a display mode, for the message after a long press. */
     private fun resizeModeName(mode: Int): String = when (mode) {
         RESIZE_FILL -> "Fill - crop"

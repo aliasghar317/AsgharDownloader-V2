@@ -175,7 +175,7 @@ class MainActivity : AppCompatActivity() {
                         YoutubeDLManager.UpdateResult.ENGINE_UNAVAILABLE ->
                             "The YouTube engine could not be started. Restart the app and try again."
                         YoutubeDLManager.UpdateResult.FAILED ->
-                            "The download did not finish. It needs about 3 MB - check the connection and try again."
+                            "The new engine could not be downloaded. Check the connection and try again."
                     }
                     Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 }

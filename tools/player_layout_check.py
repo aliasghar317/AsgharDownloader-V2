@@ -84,14 +84,18 @@ def main():
         check("the two buttons are in the same place",
               layout.count('android:layout_gravity="bottom|start"') == 0,
               layout.count('android:layout_gravity="bottom|start"'))
-        top_start = layout.find('@+id/topBar')
-        top_end = layout.find("</LinearLayout>", top_start) if top_start >= 0 else -1
-        check("the lock button is in the top bar",
-              top_start >= 0 and top_start < lock_id < top_end,
-              (top_start, lock_id, top_end))
-        check("the unlock button is in the top bar",
-              top_start >= 0 and top_start < unlock_id < top_end,
-              (top_start, unlock_id, top_end))
+        # The lock button and the unlock button sit on the left side of the
+        # video, in one slot, so that one always takes the place of the other.
+        slot = layout.find('@+id/lockSlot')
+        check("the two buttons have a slot of their own", slot >= 0)
+        if slot >= 0:
+            slot_end = layout.find("</FrameLayout>", slot)
+            check("the lock button is in that slot",
+                  slot < lock_id < slot_end, (slot, lock_id, slot_end))
+            check("the unlock button is in that slot",
+                  slot < unlock_id < slot_end, (slot, unlock_id, slot_end))
+        check("the slot is on the left of the video",
+              'android:layout_gravity="center_vertical|start"' in layout)
     check("unlocking brings the lock button back", "btnLock.visibility = View.VISIBLE" in activity)
     check("locking hides the lock button", "btnLock.visibility = View.GONE" in activity)
     check("the unlock button is only shown while locked",
@@ -104,11 +108,11 @@ def main():
     # disappeared with the frame and there was nothing left to tap. There
     # must be an unlock button OUTSIDE the hidden frame.
     controls_start = layout.find('@+id/controls')
-    top_start = layout.find('@+id/topBar')
+    slot_start = layout.find('@+id/lockSlot')
     overlay = layout.find("@+id/btnUnlock")
-    check("the unlock button is in the top bar",
-          overlay > 0 and top_start >= 0 and top_start < overlay,
-          (top_start, overlay))
+    check("the unlock button is in the slot on the left",
+          overlay > 0 and slot_start >= 0 and slot_start < overlay,
+          (slot_start, overlay))
     # The old bug: the whole "controls" frame was hidden when the screen was
     # locked, and the unlock button was inside that frame, so it went away
     # with it. The top bar has to stay visible while the screen is locked.
@@ -299,18 +303,18 @@ def main():
           "showResizeMenu" not in activity and
           "R.menu.player_resize" not in activity)
     check("the resize button is in the layout", "@+id/btnResize" in layout)
-    check("the resize button is after the next button",
-          layout.find("@+id/btnNext") < layout.find("@+id/btnResize"))
-    check("the number of the size is in the layout",
-          "@+id/tvResizeNumber" in layout)
-    check("the number is in front of the button",
-          layout.find("@+id/tvResizeNumber") < layout.find("@+id/btnResize"))
+    check("the resize button is in the layout", "@+id/btnResize" in layout)
+    # The number of the size was in the way, so it is not on the screen any
+    # more. The button says which size it is when it is pressed.
+    check("the number of the size is not on the screen",
+          "@+id/tvResizeNumber" not in layout)
+    check("the size is shown when the button is pressed",
+          "resizeModeNumber(resizeMode)" in activity)
     check("the resize icon exists", os.path.exists(os.path.join(SRC, "res", "drawable", "ic_player_resize.xml")))
     check("the resize button is handled", "btnResize.setOnClickListener" in activity)
     # A tap moves straight to the next size.
     check("a tap moves to the next size", "cycleResizeMode()" in activity)
     check("the number of the size is worked out", "resizeModeNumber" in activity)
-    check("the number is put on the screen", "updateResizeNumber" in activity)
     check("the number of the first size is 1",
           "RESIZE_16_9 -> 1" in activity)
     check("the number of the last size is 6",
@@ -422,22 +426,43 @@ def main():
     check("the speed button is still there", "@+id/btnSpeed" in layout)
     check("the speed button is handled", "btnSpeed.setOnClickListener" in activity)
 
-    print("9) the title of the video sits under the video")
-    # The title is not in the top bar any more - it sits in the empty strip
-    # under the video, right above the bar of the buttons.
-    check("the top bar has no title", "tvTitle" not in layout[layout.find("@+id/topBar"):
-                                                       layout.find("</LinearLayout>", layout.find("@+id/topBar"))])
-    check("the title is under the top bar",
-          layout.find("@+id/tvTitle") > layout.find("@+id/topBar"))
+    print("9) the title of the video sits in the top bar")
+    # The title went back into the top bar, a little lower than the back
+    # button. The dark gradient of the top bar used to go over the title
+    # and hid it, so that gradient is not used any more.
+    top_start = layout.find("@+id/topBar")
+    check("the top bar has no dark gradient",
+          "player_scrim_top" not in layout[top_start:top_start + 800],
+          layout[top_start:top_start + 800])
+    check("the title is in the top bar",
+          top_start >= 0 and layout.find("@+id/tvTitle") > top_start)
     check("the title is above the bottom bar",
           layout.find("@+id/tvTitle") < layout.find("@+id/bottomBar"))
-    # The title must not be hidden behind the bar of the buttons. The bar
-    # is about 135dp tall, so the title needs more room than that.
-    title_block = layout[layout.find("@+id/tvTitle"):]
-    title_block = title_block[:title_block.find("/>")]
-    check("the title is lifted above the bar of the buttons",
-          'android:layout_marginBottom="139dp"' in title_block,
-          title_block[:400])
+    # The title has a dark strip of its own, so that it can be read.
+    check("the title has a dark strip of its own",
+          "@drawable/player_title_bg" in layout)
+    check("the strip of the title exists",
+          os.path.exists(os.path.join(SRC, "res", "drawable", "player_title_bg.xml")))
+
+    print("9b) the buttons are where the person expects them")
+    # The floating window and the rotate button went down into the bar of
+    # the buttons, above the previous, play and next buttons.
+    check("the floating window button is in the bottom bar",
+          layout.find("@+id/btnPip") > layout.find("@+id/bottomBar"))
+    check("the rotate button is in the bottom bar",
+          layout.find("@+id/btnRotate") > layout.find("@+id/bottomBar"))
+    check("the floating window button is above the transport row",
+          layout.find("@+id/btnPip") < layout.find("@+id/btnPrev"))
+    check("the rotate button is above the transport row",
+          layout.find("@+id/btnRotate") < layout.find("@+id/btnPrev"))
+    # The sound is on the left, the size of the picture on the right.
+    check("the sound button is on the left of the bar",
+          layout.find("@+id/btnEqualizer") < layout.find("@+id/btnResize"))
+    check("the size button is on the right of the bar",
+          layout.find("@+id/btnResize") > layout.find("@+id/btnEqualizer"))
+    # The line of the video is in the middle of the bar.
+    check("the line of the video is below the transport row",
+          layout.find("@+id/seekBar") > layout.find("@+id/btnNext"))
 
     print()
     if FAILURES:

@@ -160,13 +160,19 @@ def main():
         REPO_ROOT, "app", "src", "main", "java", "com", "asghar", "downloader",
         "MainActivity.kt")
     home_src = open(home_kt, encoding="utf-8").read() if os.path.exists(home_kt) else ""
+
+    def strip_comments(text):
+        text = re.sub(r"//[^\n]*", "", text)
+        text = re.sub(r"/\*(?:.|\n)*?\*/", "", text)
+        return text
+
     all_msgs = home_src + dl_src
     check("the success message is in English",
           "yt-dlp updated" in all_msgs)
     check("the up to date message is in English",
           "already up to date" in all_msgs)
     check("the failure message is in English",
-          "The download did not finish" in all_msgs)
+          "The new engine could not be downloaded" in all_msgs)
     check("the short in progress message is in English",
           "Update in progress" in all_msgs)
     check("there is no Roman Urdu message left",
@@ -292,9 +298,34 @@ def main():
     check("the version of the library is used as a second answer",
           "installedForCompare" in manager_src)
     check("the answer of the library is used for the comparison",
-          "installedForCompare != null" in manager_src)
+          "installedForCompare" in manager_src and
+          "libraryTagFull" in manager_src)
     check("the newest engine gives the answer ALREADY_LATEST",
           "return UpdateResult.ALREADY_LATEST" in manager_src)
+    # The rule is the date that the person sees on the home screen: when the
+    # date on GitHub is the same as the date on the phone, the engine is the
+    # newest one.
+    check("the dates are compared", "latestDate" in manager_src and "installedDate" in manager_src)
+    check("the same day means up to date", "sameDay" in manager_src)
+    # The version of the app is the last answer, so that there is always an
+    # answer and the message about 3 MB cannot show up for an engine that
+    # is already the newest one.
+    check("the version of the app is the last answer",
+          "bundledFallback" in manager_src and "BUNDLED_VERSION" in manager_src)
+    # When the download does not work out, the engine on the phone is looked
+    # at once more, so that the message about the download is only shown
+    # when there really is something new.
+    check("a failed download is looked at again",
+          "currentInstalledVersion" in manager_src)
+    check("the file is looked at as a second answer",
+          "installedFileVersion" in manager_src)
+    # Two addresses are tried, so that a failure of one of them does not
+    # stop the update.
+    check("a second address is tried", "assetApiUrl" in manager_src)
+    # The message about 3 MB is gone: it was wrong, because the size of the
+    # file is not the reason.
+    check("the message about 3 MB is gone",
+          "It needs about 3 MB" not in home_src)
     check("there is an answer for the newest engine",
           "ALREADY_LATEST" in manager_src)
     # The engine that cannot even be started is not a network problem, so it
@@ -304,8 +335,10 @@ def main():
     # GitHub that does not answer is not a download that did not go through.
     check("there is an answer for a server that does not answer",
           "GITHUB_UNREACHABLE" in manager_src)
-    check("the message about 3 MB is only for a download that failed",
-          "The download did not finish" in home_src)
+    check("the message about the failed download is there",
+          "The new engine could not be downloaded" in home_src)
+    check("the message about 3 MB is gone",
+          "3 MB" not in strip_comments(home_src))
     check("the broken engine does not claim to need 3 MB",
           "ENGINE_UNAVAILABLE" in home_src)
     # The date is shown as the day, the short name of the month and the

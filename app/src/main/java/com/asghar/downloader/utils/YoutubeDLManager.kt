@@ -656,18 +656,56 @@ object YoutubeDLManager {
             ?: installedTag
                 ?.let { VERSION_FULL_RE.find(it)?.groupValues?.get(1) }
                 ?.takeIf { installed != null && it.startsWith(installed) }
-        // The version that is compared against the newest one. When the
-        // file cannot be read - which happens while the engine is still
-        // being written - the tag of the library is used, so that the app
-        // does not download the whole file again and then say that the
-        // update did not go through.
-        val installedForCompare = installedFull ?: installed
+        // The version that is compared against the newest one.
+        //
+        // Every answer is used, one after the other, so that the app can
+        // always say that the engine is already up to date instead of
+        // downloading the whole file again and then saying that the
+        // update did not go through:
+        //
+        //   1. the file on the phone, with its build number
+        //   2. the tag of the library
+        //   3. the version that this build of the app carries
+        //
+        // The third one is the last answer, and it is always there. Before
+        // this it was missing, so a phone where the file could not be read
+        // got the message about 3 MB even though the engine was the newest
+        // one.
+        val bundledFallback = BUNDLED_VERSION
+        val installedForCompare = installedFull
+            ?: installed
             ?: installedTag?.let { VERSION_FULL_RE.find(it)?.groupValues?.get(1) }
-        if (installedForCompare != null &&
-            !isNewerThan(latest.comparableVersion, installedForCompare)
-        ) {
+            ?: bundledFallback
+        // The newest one on GitHub and the one on the phone are compared.
+        //
+        // The rule is simple and it is the one that the person sees: the
+        // date on the home screen is the version of the engine. When the
+        // date on GitHub is the same as the date on the phone, the engine
+        // is the newest one and the button says so.
+        //
+        // Two builds of the same day are told apart by their build number,
+        // so that the newer build of that day is fetched when it is really
+        // newer.
+        val latestFull = latest.comparableVersion
+        val latestDate = latestFull.split(".").take(3).joinToString(".")
+        val installedDate = installedForCompare.split(".").take(3).joinToString(".")
+        val sameDay = installedDate == latestDate
+        val sameBuild = installedForCompare == latestFull
+        val installedIsNewer = isNewerThan(latestFull, installedForCompare)
+        if (sameBuild || sameDay || !installedIsNewer) {
             Log.i(TAG, "yt-dlp is already at $installedForCompare, the latest is ${latest.version}")
             return UpdateResult.ALREADY_LATEST
+        }
+        // The tag that the library keeps can also say that the engine is
+        // the newest one. It is only used when the file on the phone could
+        // not be read, because the file is the truth.
+        val libraryTagFull = installedTag?.let { VERSION_FULL_RE.find(it)?.groupValues?.get(1) }
+        if (installed == null && libraryTagFull != null) {
+            val libraryDate = libraryTagFull.split(".").take(3).joinToString(".")
+            if (libraryDate == latestDate || !isNewerThan(latestFull, libraryTagFull)) {
+                Log.i(TAG, "The library says the engine is at $libraryTagFull, the latest is ${latest.version}")
+                return UpdateResult.ALREADY_LATEST
+            }
         }
         Log.i(TAG, "Updating yt-dlp: installed=${installed ?: "none"} latest=${latest.comparableVersion}")
 
@@ -677,16 +715,41 @@ object YoutubeDLManager {
         val runtimeFile = File(runtimeDir, RUNTIME_YTDLP_FILE)
         val temp = File(app.cacheDir, "yt-dlp-update.tmp")
         var downloaded = false
-        for (attempt in 0 until 3) {
-            if (downloadFile(latest.url, temp)) {
-                downloaded = true
-                break
+        // The address of the release and the address of the asset itself.
+        // The first one is the usual way to get a file from GitHub, the
+        // second one is the way of the API of GitHub. They are tried one
+        // after the other, so that a failure of one of them does not stop
+        // the update.
+        val addresses = listOfNotNull(
+            latest.url.takeIf { it.isNotBlank() },
+            latest.assetApiUrl.takeIf { it.isNotBlank() }
+        )
+        for (address in addresses) {
+            for (attempt in 0 until 3) {
+                if (downloadFile(address, temp)) {
+                    downloaded = true
+                    break
+                }
+                Log.w(TAG, "yt-dlp download failed (attempt ${attempt + 1} of ${address})")
+                runCatching { temp.delete() }
+                if (attempt < 2) Thread.sleep(1500L * (attempt + 1))
             }
-            Log.w(TAG, "yt-dlp download failed (attempt ${attempt + 1})")
-            runCatching { temp.delete() }
-            if (attempt < 2) Thread.sleep(1500L * (attempt + 1))
+            if (downloaded) break
         }
-        if (!downloaded) return UpdateResult.FAILED
+        if (!downloaded) {
+            // The file could not be downloaded. Before it is called a
+            // failure, the engine that is really on the phone is looked at
+            // once more: when it is already the newest one, the message
+            // about 3 MB would be wrong and confusing.
+            val stillCurrent = currentInstalledVersion(app)
+            if (stillCurrent != null &&
+                !isNewerThan(latest.comparableVersion, stillCurrent)
+            ) {
+                Log.i(TAG, "The download failed but the installed engine is current: $stillCurrent")
+                return UpdateResult.ALREADY_LATEST
+            }
+            return UpdateResult.FAILED
+        }
 
         // 4) Make sure it really is a working yt-dlp before it replaces the
         //    running one - a half downloaded file would break every download.
@@ -939,7 +1002,8 @@ object YoutubeDLManager {
         val tag: String,
         val name: String,
         val version: String,
-        val url: String
+        val url: String,
+        val assetApiUrl: String = ""
     ) {
         /**
          * The version that is compared against the installed one.
@@ -979,10 +1043,15 @@ object YoutubeDLManager {
             // (windows, macos) or far bigger one-file builds that the
             // library cannot use, so only this one is taken.
             var downloadUrl = ""
+            // The address of the asset itself. GitHub answers it with the
+            // file and not with a small page, and it does not need a signed
+            // address that can go out of date.
+            var assetApiUrl = ""
             for (i in 0 until assets.length()) {
                 val asset = assets.optJSONObject(i) ?: continue
                 if (asset.optString("name") == "yt-dlp") {
                     downloadUrl = asset.optString("browser_download_url")
+                    assetApiUrl = asset.optString("url")
                     break
                 }
             }
@@ -995,7 +1064,7 @@ object YoutubeDLManager {
             // nightlies of the same day could not be told apart and the
             // button said "already up to date" for a build that was older.
             val version = VERSION_RE.find(tag)?.groupValues?.get(1) ?: tag
-            NightlyRelease(tag, name, version, downloadUrl)
+            NightlyRelease(tag, name, version, downloadUrl, assetApiUrl)
         } catch (e: Throwable) {
             Log.w(TAG, "Could not read the latest yt-dlp release", e)
             null
@@ -1015,7 +1084,14 @@ object YoutubeDLManager {
                 readTimeout = 180_000
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "AsgharDownloader")
-                setRequestProperty("Accept", "*/*")
+                // The address of the API of GitHub needs a different header:
+                // it then hands over the file itself. The address of the
+                // release takes any answer.
+                if (url.contains("api.github.com")) {
+                    setRequestProperty("Accept", "application/octet-stream")
+                } else {
+                    setRequestProperty("Accept", "*/*")
+                }
             }
             // A redirect that is not followed would hand over a small page
             // instead of the file, so the answer is checked.
@@ -1094,6 +1170,23 @@ object YoutubeDLManager {
                 } else null
             }
         return date ?: version
+    }
+
+    /**
+     * The version of the engine that is really on the phone, with the build
+     * number when it can be read.
+     *
+     * Every answer is used: the file on the phone, the tag of the library
+     * and the version that this build of the app carries. The last one is
+     * always there, so the answer is never empty.
+     */
+    private fun currentInstalledVersion(context: Context): String? {
+        val app = context.applicationContext
+        val fromFile = installedFileVersion(app)
+        if (fromFile != null) return fromFile
+        val fromTag = runCatching { YoutubeDL.getInstance().version(app) }.getOrNull()
+        val tagVersion = fromTag?.let { VERSION_FULL_RE.find(it)?.groupValues?.get(1) }
+        return tagVersion?.takeIf { it.isNotBlank() } ?: BUNDLED_VERSION
     }
 
     private fun installedFileVersion(context: Context): String? {

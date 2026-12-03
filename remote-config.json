@@ -18,7 +18,7 @@
     "  theme     - the look of the app: dark, purple or light"
   ],
   "message": {
-    "show": false,
+    "show": true,
     "id": "welcome-1",
     "text": "Hello! The app checks itself every few hours."
   },

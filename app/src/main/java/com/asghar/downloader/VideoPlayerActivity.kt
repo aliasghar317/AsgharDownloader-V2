@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Matrix
 import android.media.AudioManager
+import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -136,8 +137,20 @@ class VideoPlayerActivity : AppCompatActivity() {
     // The unlock button that lives outside the hidden "controls" frame, so it
     // stays on the screen while the screen is locked.
     private lateinit var btnSpeed: TextView
+    private lateinit var btnEqualizer: TextView
+
+    // The equalizer of the phone. It changes the sound of the audio the
+    // way the music app of the phone does it.
+    private var equalizer: Equalizer? = null
+    private var equalizerIndex = 0
+    private var equalizerAttached = false
+    // The audio session the equalizer was made for. The equalizer of the
+    // phone cannot tell it itself, so it is kept here.
+    private var equalizerSession = 0
     private lateinit var btnResize: ImageButton
     private lateinit var tvResizeNumber: TextView
+    private lateinit var bottomBar: View
+    private lateinit var topBar: View
     private lateinit var indicator: View
     private lateinit var indIcon: ImageView
     private lateinit var indText: TextView
@@ -203,8 +216,11 @@ class VideoPlayerActivity : AppCompatActivity() {
         btnLock = findViewById(R.id.btnLock)
         btnUnlock = findViewById(R.id.btnUnlock)
         btnSpeed = findViewById(R.id.btnSpeed)
+        btnEqualizer = findViewById(R.id.btnEqualizer)
         btnResize = findViewById(R.id.btnResize)
         tvResizeNumber = findViewById(R.id.tvResizeNumber)
+        bottomBar = findViewById(R.id.bottomBar)
+        topBar = findViewById(R.id.topBar)
         indicator = findViewById(R.id.indicator)
         indIcon = findViewById(R.id.indIcon)
         indText = findViewById(R.id.indText)
@@ -657,6 +673,87 @@ class VideoPlayerActivity : AppCompatActivity() {
         scheduleHide()
     }
 
+    // ------------------------------------------------------------------ sound
+    /**
+     * The sound of the audio is changed with the equalizer of the phone.
+     *
+     * The presets are the ones that every phone has - Flat, Jazz, Rock,
+     * Pop, Classical, Hip-Hop, Dance and Bass. A tap on the button moves to
+     * the next one, and the name of the preset is shown.
+     *
+     * The equalizer needs the audio session of the player, so it can only
+     * be made once the sound is really playing. When the phone has no
+     * equalizer, the button says so and nothing else happens.
+     */
+    private fun cycleEqualizer() {
+        val eq = ensureEqualizer()
+        if (eq == null) {
+            Toast.makeText(this, "This phone has no sound effects", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val presets = eq.numberOfPresets.toInt()
+        if (presets <= 1) {
+            Toast.makeText(this, "This phone has only one sound effect", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // The button shows the sound that is on, so the person knows which
+        // one it is. The phone gives every preset a name of its own
+        // ("Flat", "Jazz", "Rock", "Pop" and so on), and a tap walks
+        // through all of them, one after the other.
+        equalizerIndex = (equalizerIndex + 1) % presets
+        try {
+            eq.usePreset(equalizerIndex.toShort())
+            val name = eq.getPresetName(equalizerIndex.toShort())
+            btnEqualizer.text = if (name.isNullOrBlank()) "EQ" else name
+            Toast.makeText(this, "Sound: ${if (name.isNullOrBlank()) equalizerIndex else name}",
+                Toast.LENGTH_SHORT).show()
+        } catch (e: Throwable) {
+            Log.w(TAG, "The sound effect could not be changed", e)
+        }
+    }
+
+    /**
+     * Makes the equalizer of the phone and connects it to the player.
+     *
+     * It is made again when the audio session of the player changes, because
+     * the equalizer belongs to that session.
+     */
+    private fun ensureEqualizer(): Equalizer? {
+        val p = player ?: return null
+        val session = runCatching { p.audioSessionId }.getOrNull() ?: return null
+        // 0 means the sound of the whole phone (the old way) and -1 means
+        // the player has not opened an audio session yet. In both cases the
+        // equalizer cannot be made.
+        if (session <= 0) return null
+        if (equalizerAttached && equalizer != null && equalizerSession == session) {
+            return equalizer
+        }
+        equalizerAttached = false
+        runCatching { equalizer?.release() }
+        equalizer = null
+        try {
+            val eq = Equalizer(0, session)
+            eq.enabled = true
+            equalizer = eq
+            equalizerAttached = true
+            equalizerSession = session
+            return eq
+        } catch (e: Throwable) {
+            Log.w(TAG, "This phone has no equalizer", e)
+            equalizer = null
+            equalizerAttached = false
+            return null
+        }
+    }
+
+    /** Puts the sound of the phone back the way it was. */
+    private fun releaseEqualizer() {
+        runCatching { equalizer?.release() }
+        equalizer = null
+        equalizerAttached = false
+        equalizerSession = 0
+    }
+
     /**
      * The number of the size that is on: 1 is 16:9, 2 is 4:3, 3 is Fit,
      * 4 is Fill - crop, 5 is Zoom 100% and 6 is Stretch.
@@ -723,6 +820,10 @@ class VideoPlayerActivity : AppCompatActivity() {
             player?.setPlaybackSpeed(speeds[speedIndex])
             val s = speeds[speedIndex]
             btnSpeed.text = if (s == s.toInt().toFloat()) "${s.toInt()}x" else "${s}x"
+            scheduleHide()
+        }
+        btnEqualizer.setOnClickListener {
+            cycleEqualizer()
             scheduleHide()
         }
         // A tap on the button moves straight to the next size. There is no
@@ -801,19 +902,21 @@ class VideoPlayerActivity : AppCompatActivity() {
     private fun showControls() {
         if (inPip) return
         if (locked) {
-            // While the screen is locked the buttons come back for a moment
-            // as well, so that the lock button is there to tap when the
-            // person wants to unlock. They go away again on their own, so
-            // the lock button is never lying on the screen the whole time.
-            showUnlockTemporarily()
+            // While the screen is locked only the top bar stays, because the
+            // unlock button is in it. Without it there would be nothing left
+            // to tap to unlock the phone.
             controls?.visibility = View.VISIBLE
+            topBar.visibility = View.VISIBLE
+            bottomBar.visibility = View.GONE
+            showUnlockTemporarily()
             showSystemBars()
             handler.removeCallbacks(hideControlsRunnable)
             handler.postDelayed(hideControlsRunnable, 3500L)
             return
         }
         controls?.visibility = View.VISIBLE
-        // The lock button is in its own layer, so it comes back by hand.
+        topBar.visibility = View.VISIBLE
+        // The lock button is in the top bar, so it comes back by hand.
         if (!locked) btnLock.visibility = View.VISIBLE
         showSystemBars()
         scheduleHide()
@@ -827,11 +930,20 @@ class VideoPlayerActivity : AppCompatActivity() {
      */
     private fun hideControls() {
         if (audioMode) return            // nothing else to look at, keep controls on screen
-        controls?.visibility = View.GONE
-        // The lock button is in its own layer, so it has to be put away by
-        // hand. While the screen is locked it is the unlock button that
-        // stays, and that one is left alone.
-        if (!locked) btnLock.visibility = View.GONE
+        // The lock button is in the top bar. While the screen is locked the
+        // top bar stays, because the unlock button is in it - without it
+        // there would be nothing left to tap to unlock the phone. The rest
+        // of the controls go away.
+        if (locked) {
+            controls?.visibility = View.VISIBLE
+            topBar.visibility = View.VISIBLE
+            bottomBar.visibility = View.GONE
+            btnLock.visibility = View.GONE
+            btnUnlock.visibility = View.VISIBLE
+        } else {
+            controls?.visibility = View.GONE
+            btnLock.visibility = View.GONE
+        }
         hideSystemBars()
     }
 
@@ -867,11 +979,11 @@ class VideoPlayerActivity : AppCompatActivity() {
         locked = value
         handler.removeCallbacks(hideControlsRunnable)
         if (value) {
-            // Everything goes away: the buttons of the player, the lock
-            // button and the navigation buttons of the phone. The unlock
-            // button stays in the same place on the screen, so that the
-            // screen can be unlocked again.
-            controls?.visibility = View.GONE
+            // The bar of the buttons goes away, and so do the navigation
+            // buttons of the phone. The top bar stays, because the unlock
+            // button is in it - without it there would be nothing left to
+            // tap to unlock the phone.
+            bottomBar.visibility = View.GONE
             indicator.visibility = View.GONE
             btnLock.visibility = View.GONE
             btnUnlock.visibility = View.VISIBLE
@@ -884,6 +996,8 @@ class VideoPlayerActivity : AppCompatActivity() {
             // another.
             btnUnlock.visibility = View.GONE
             btnLock.visibility = View.VISIBLE
+            bottomBar.visibility = View.VISIBLE
+            topBar.visibility = View.VISIBLE
             controls?.visibility = View.VISIBLE
             scheduleHide()
         }
@@ -892,10 +1006,10 @@ class VideoPlayerActivity : AppCompatActivity() {
     /**
      * Makes sure that the way to unlock the screen is there.
      *
-     * There are two unlock buttons. The one in the bottom bar takes the
-     * place of the lock button, and the one outside the controls frame is
-     * the one that can really be seen while the screen is locked, because
-     * the whole controls frame is hidden then.
+     * The unlock button sits in the top bar, in the same slot as the lock
+     * button, so that one always takes the place of the other. The top bar
+     * stays on the screen while the screen is locked, so there is always
+     * something to tap to unlock the phone.
      *
      * The button used to disappear again after three seconds, which meant
      * that the lock could not be undone: the button was gone and the lock
@@ -1130,6 +1244,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        releaseEqualizer()
         handler.removeCallbacksAndMessages(null)
         player?.removeListener(playerListener)
         player?.release()

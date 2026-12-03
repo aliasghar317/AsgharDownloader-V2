@@ -747,6 +747,20 @@ class DownloadService : Service() {
                 request.addOption("-x")
                 request.addOption("--audio-format", "mp3")
                 request.addOption("--audio-quality", "0")
+                // The sound of the file has to be the sound of the video.
+                //
+                // FFmpeg keeps the rate of the source when no rate is asked
+                // for, and both 44100 Hz and 48000 Hz are rates that MP3 can
+                // hold. So the sound is not resampled and the voice stays
+                // the voice of the video.
+                //
+                // Nothing is asked of FFmpeg here. Every extra word (a
+                // rate, a number of channels) would change the sound of the
+                // voice, and the point of this change is that the voice
+                // stays the voice of the video.
+                //
+                // The best quality of the MP3 encoder is used above, so the
+                // sound is not made smaller than it was.
                 // Keep only the audio track and transcode when the source codec cannot be copied
                 // into an MP3 container. "--audio-selector" does not exist in yt-dlp, so the video
                 // track is removed by the extract-audio post-processor itself ("-vn").

@@ -198,6 +198,50 @@ def main():
     check("the size is shown while the file comes in",
           "sizeLabel = if (total > 0)" in svc)
 
+    print("10) the cookies screen keeps its two buttons together")
+    # The Save and the Clear button used to sit inside the scroll area, so
+    # on a small phone they went under the navigation buttons of the phone
+    # and one of them could not be pressed. They are now in a bar of their
+    # own below the scroll area.
+    layout = read(os.path.join(REPO_ROOT, "app", "src", "main", "res",
+                               "layout", "activity_youtube_cookies.xml"))
+    activity = read(os.path.join(SOURCE_DIR, "YouTubeCookiesActivity.kt"))
+    check("the cookies screen is in the layout", "@+id/btnSave" in layout)
+    check("the clear button is in the layout", "@+id/btnClear" in layout)
+    bar_start = layout.find('@+id/cookieButtonBar')
+    bar_end = layout.find("</LinearLayout>", bar_start) if bar_start >= 0 else -1
+    check("the two buttons have a bar of their own", bar_start >= 0)
+    if bar_start >= 0:
+        bar = layout[bar_start:bar_end]
+        check("the save button is in that bar", "@+id/btnSave" in bar, bar[:200])
+        check("the clear button is in that bar", "@+id/btnClear" in bar, bar[:200])
+        # They are next to each other, not one below the other.
+        check("the two buttons are side by side",
+              bar.find("@+id/btnClear") < bar.find("@+id/btnSave"))
+        # The bar is small, so that both of them fit on the screen.
+        check("the buttons are not too tall", 'android:layout_height="40dp"' in bar)
+    # The bar is lifted above the navigation buttons of the phone.
+    check("the bar is moved above the navigation buttons",
+          "WindowInsetsCompat.Type.navigationBars()" in activity and
+          "R.id.cookieButtonBar" in activity)
+
+    print("11) the sound of the downloaded audio stays the same")
+    # FFmpeg keeps the rate of the source when no rate is asked for, and
+    # both 44100 Hz and 48000 Hz are rates that MP3 can hold. So nothing
+    # must be forced here - asking for a rate resamples the sound and the
+    # voice is heard as thinner and a little higher.
+    service = read(os.path.join(SOURCE_DIR, "services", "DownloadService.kt"))
+    check("the audio is made into an mp3", '--audio-format", "mp3"' in service)
+    check("the best quality of mp3 is used", '--audio-quality", "0"' in service)
+    check("no rate is forced on the sound", "ExtractAudio:-ar" not in service)
+    check("no rate is asked of ffmpeg at all",
+          "ExtractAudio:" not in service,
+          service[service.find("--audio-format"):][:800])
+    check("the sound of the video is used as it is",
+          "-ar" not in service[service.find('"mp3"'):][:1200])
+    # The sound comes from a real audio track, never from a silent video.
+    check("a real audio track is asked for", "acodec!=none" in service)
+
     print()
     if FAILURES:
         print("FAILED: %d check(s): %s" % (len(FAILURES), ", ".join(FAILURES)))

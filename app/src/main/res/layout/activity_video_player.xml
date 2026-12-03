@@ -113,6 +113,7 @@
         android:layout_height="match_parent">
 
         <LinearLayout
+            android:id="@+id/topBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="top"
@@ -133,18 +134,38 @@
                 android:src="@drawable/ic_back"
                 app:tint="#FFFFFF" />
 
-            <TextView
-                android:id="@+id/tvTitle"
+            <!--
+                The lock button and the unlock button.
+
+                They sit in the same slot of the top bar, so that the one
+                always takes the place of the other.
+            -->
+            <FrameLayout
+                android:layout_width="44dp"
+                android:layout_height="44dp">
+
+                <ImageButton
+                    android:id="@+id/btnLock"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Lock screen"
+                    android:src="@drawable/ic_player_lock" />
+
+                <ImageButton
+                    android:id="@+id/btnUnlock"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Unlock screen"
+                    android:src="@drawable/ic_player_unlock"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <View
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:textColor="#FFFFFF"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                android:layout_height="1dp"
+                android:layout_weight="1" />
 
             <ImageButton
                 android:id="@+id/btnPip"
@@ -164,13 +185,35 @@
         </LinearLayout>
 
         <!--
+            The title of the video.
+
+            It sits in the empty strip under the video, above the bar of the
+            buttons, so that it does not take the space of the top bar.
+        -->
+        <TextView
+            android:id="@+id/tvTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="139dp"
+            android:background="@drawable/player_scrim_bottom"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <!--
             Bottom bar:
             the transport buttons (previous / play-pause / next) sit in the
             space right under the video, and the progress line is below them.
 
             That is the layout that was asked for: the play/pause/next setup
-            was moved up into the empty strip under the video, and the lock
-            button stays in the same strip on the left side.
+            was moved up into the empty strip under the video.
         -->
         <LinearLayout
             android:id="@+id/bottomBar"
@@ -194,19 +237,6 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
-
-                <!--
-                    The space where the lock button goes.
-
-                    The lock button itself is in its own layer below the bar
-                    of the buttons, in the same place on the screen. That
-                    way it stays visible when the screen is locked - the
-                    whole bar of the buttons is hidden then, and without this
-                    there would be nothing left to tap to unlock the phone.
-                -->
-                <View
-                    android:layout_width="44dp"
-                    android:layout_height="44dp" />
 
                 <View
                     android:layout_width="0dp"
@@ -328,11 +358,34 @@
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
+                <!--
+                    The sound of the audio.
+
+                    "EQ" changes the sound the way the phone does it - the
+                    voice can be made deeper or brighter. The presets are
+                    the ones that every phone has: Flat, Jazz, Rock, Pop and
+                    so on.
+                -->
+                <TextView
+                    android:id="@+id/btnEqualizer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:background="@drawable/player_chip_bg"
+                    android:paddingStart="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="4dp"
+                    android:text="EQ"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
                 <TextView
                     android:id="@+id/btnSpeed"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="10dp"
                     android:background="@drawable/player_chip_bg"
                     android:paddingStart="10dp"
                     android:paddingTop="4dp"
@@ -346,39 +399,4 @@
         </LinearLayout>
     </FrameLayout>
 
-    <!--
-        The unlock button.
-
-        It lives outside the "controls" frame on purpose. That frame is
-        hidden while the screen is locked, so a button inside it would go
-        away with it and there would be nothing left to tap to unlock the
-        phone. It sits in the same place on the screen as the lock button,
-        so the two never appear in different places.
-    -->
-    <ImageButton
-        android:id="@+id/btnUnlock"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:layout_gravity="bottom|start"
-        android:layout_marginStart="16dp"
-        android:layout_marginBottom="60dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="Unlock screen"
-        android:src="@drawable/ic_player_unlock"
-        android:visibility="gone" />
-
-    <!--
-        The lock button. It is in the same place on the screen as the
-        unlock button, so that the one always takes the place of the other.
-    -->
-    <ImageButton
-        android:id="@+id/btnLock"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:layout_gravity="bottom|start"
-        android:layout_marginStart="16dp"
-        android:layout_marginBottom="60dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="Lock screen"
-        android:src="@drawable/ic_player_lock" />
 </FrameLayout>

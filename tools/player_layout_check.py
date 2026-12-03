@@ -77,19 +77,23 @@ def main():
     unlock_id = layout.find('@+id/btnUnlock')
     check("both buttons are in the layout", lock_id >= 0 and unlock_id >= 0)
     if lock_id >= 0 and unlock_id >= 0:
-        # Both buttons are in their own layer now, in the same place on the
-        # screen: the one that is not needed is hidden.
         check("the lock button is in the layout", "@+id/btnLock" in layout)
         check("the unlock button is in the layout", "@+id/btnUnlock" in layout)
+        # Both buttons are in the SAME slot of the TOP bar, so that one
+        # always takes the place of the other.
         check("the two buttons are in the same place",
-              layout.count('android:layout_gravity="bottom|start"') == 2,
+              layout.count('android:layout_gravity="bottom|start"') == 0,
               layout.count('android:layout_gravity="bottom|start"'))
-    check("the lock button is not inside the hidden controls frame",
-          layout.find("btnLock") > layout.find("</FrameLayout>", layout.find("@+id/controls")))
+        top_start = layout.find('@+id/topBar')
+        top_end = layout.find("</LinearLayout>", top_start) if top_start >= 0 else -1
+        check("the lock button is in the top bar",
+              top_start >= 0 and top_start < lock_id < top_end,
+              (top_start, lock_id, top_end))
+        check("the unlock button is in the top bar",
+              top_start >= 0 and top_start < unlock_id < top_end,
+              (top_start, unlock_id, top_end))
     check("unlocking brings the lock button back", "btnLock.visibility = View.VISIBLE" in activity)
     check("locking hides the lock button", "btnLock.visibility = View.GONE" in activity)
-    # The button inside the bottom bar is only shown while the screen is
-    # locked; it is hidden again when the screen is unlocked.
     check("the unlock button is only shown while locked",
           "btnUnlock.visibility = View.GONE" in activity and
           "btnUnlock.visibility = View.VISIBLE" in activity)
@@ -100,11 +104,24 @@ def main():
     # disappeared with the frame and there was nothing left to tap. There
     # must be an unlock button OUTSIDE the hidden frame.
     controls_start = layout.find('@+id/controls')
-    controls_end = layout.find("</FrameLayout>", controls_start) if controls_start >= 0 else -1
+    top_start = layout.find('@+id/topBar')
     overlay = layout.find("@+id/btnUnlock")
-    check("there is an unlock button outside the controls frame",
-          overlay > 0 and (controls_end < 0 or overlay > controls_end),
-          (controls_start, controls_end, overlay))
+    check("the unlock button is in the top bar",
+          overlay > 0 and top_start >= 0 and top_start < overlay,
+          (top_start, overlay))
+    # The old bug: the whole "controls" frame was hidden when the screen was
+    # locked, and the unlock button was inside that frame, so it went away
+    # with it. The top bar has to stay visible while the screen is locked.
+    hide_block = activity[activity.find("private fun hideControls"):]
+    hide_block = hide_block[:hide_block.find("\n    }")]
+    check("the controls frame stays visible while the screen is locked",
+          "if (locked) {" in hide_block and
+          "controls?.visibility = View.VISIBLE" in hide_block,
+          hide_block[:400])
+    check("the bottom bar goes away while the screen is locked",
+          "bottomBar.visibility = View.GONE" in hide_block)
+    check("the unlock button stays while the screen is locked",
+          "btnUnlock.visibility = View.VISIBLE" in hide_block)
     check("the unlock button is found in the code", "findViewById(R.id.btnUnlock)" in activity)
     check("the unlock button is shown when the screen is locked",
           "btnUnlock.visibility = View.VISIBLE" in activity)
@@ -223,7 +240,7 @@ def main():
     title = re.search(r'android:id="@\+id/tvTitle".*?/>', layout, re.S)
     check("the title is still in the layout", title is not None)
     check("the title is still set from the item", "tvTitle.text = title" in activity)
-    check("the title view was not moved into the bottom bar",
+    check("the title view is not inside the bottom bar",
           layout.find("@+id/tvTitle") < layout.find("@+id/bottomBar"))
 
     print("4b) the transport row sits under the video")
@@ -247,13 +264,12 @@ def main():
         check("the transport row is there", min(row_prev, row_play, row_next) >= 0)
         check("the transport row is ABOVE the progress line",
               row_play >= 0 and progress > row_play, (row_play, progress))
-        # The lock button is in its own layer now, in the same place on the
-        # screen as the unlock button. In the bar there is only the space
-        # that it takes.
-        check("the space for the lock button is in the transport row",
-              row_lock >= 0 and row_lock < row_prev, (row_lock, row_prev))
-        check("the lock button itself is not in the bar of the buttons",
-              layout.find("@+id/btnLock") > layout.find("</FrameLayout>", layout.find("@+id/bottomBar")))
+        # The lock button moved UP into the top bar, so the transport row
+        # has no lock button in it any more.
+        check("the lock button is not in the bar of the buttons",
+              bar.find("@+id/btnLock") < 0 and bar.find("@+id/btnUnlock") < 0)
+        check("the previous, play and next buttons are still together",
+              row_prev < row_play < row_next, (row_prev, row_play, row_next))
         check("the progress line is at the very bottom",
               progress > row_next and position > row_next and duration > row_next)
 
@@ -384,6 +400,44 @@ def main():
           layout.find("@+id/tvPosition") > layout.find("@+id/bottomBar"))
     check("the seek bar is in the bottom bar",
           layout.find("@+id/seekBar") > layout.find("@+id/bottomBar"))
+
+    print("8) the sound of the audio")
+    # The phone has an equalizer with named presets (Flat, Jazz, Rock...).
+    # The button cycles through them, so the sound of the video can be
+    # changed without leaving the player.
+    check("the equalizer button is in the layout", "@+id/btnEqualizer" in layout)
+    check("the equalizer button is handled", "btnEqualizer.setOnClickListener" in activity)
+    check("the equalizer of the phone is used", "android.media.audiofx.Equalizer" in activity)
+    check("the presets are used", "usePreset" in activity)
+    check("the name of the preset is shown", "getPresetName" in activity)
+    # The equalizer needs the audio session of the player.
+    check("the audio session of the player is read", "audioSessionId" in activity)
+    check("the equalizer is made for that session", "Equalizer(0, session)" in activity)
+    # A phone without an equalizer must not crash the app.
+    check("a missing equalizer does not crash the app",
+          "catch (e: Throwable)" in activity)
+    check("the equalizer is freed when the player is closed",
+          "releaseEqualizer()" in activity)
+    # The speed button was there before and has to stay.
+    check("the speed button is still there", "@+id/btnSpeed" in layout)
+    check("the speed button is handled", "btnSpeed.setOnClickListener" in activity)
+
+    print("9) the title of the video sits under the video")
+    # The title is not in the top bar any more - it sits in the empty strip
+    # under the video, right above the bar of the buttons.
+    check("the top bar has no title", "tvTitle" not in layout[layout.find("@+id/topBar"):
+                                                       layout.find("</LinearLayout>", layout.find("@+id/topBar"))])
+    check("the title is under the top bar",
+          layout.find("@+id/tvTitle") > layout.find("@+id/topBar"))
+    check("the title is above the bottom bar",
+          layout.find("@+id/tvTitle") < layout.find("@+id/bottomBar"))
+    # The title must not be hidden behind the bar of the buttons. The bar
+    # is about 135dp tall, so the title needs more room than that.
+    title_block = layout[layout.find("@+id/tvTitle"):]
+    title_block = title_block[:title_block.find("/>")]
+    check("the title is lifted above the bar of the buttons",
+          'android:layout_marginBottom="139dp"' in title_block,
+          title_block[:400])
 
     print()
     if FAILURES:

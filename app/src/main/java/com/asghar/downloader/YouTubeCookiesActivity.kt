@@ -11,6 +11,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.asghar.downloader.utils.CookieStore
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -74,6 +76,17 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         tvNoCustomSets = findViewById(R.id.tvNoCustomSets)
         cookieSetsContainer = findViewById(R.id.cookieSetsContainer)
         rbDefaultSet = findViewById(R.id.rbDefaultSet)
+
+        // The buttons at the bottom must stay above the navigation buttons
+        // of the phone, otherwise they are half hidden and cannot be
+        // pressed.
+        val buttonBar = findViewById<LinearLayout>(R.id.cookieButtonBar)
+        val basePadding = buttonBar.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(buttonBar) { view, insets ->
+            val bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, basePadding + bottom)
+            insets
+        }
 
         findViewById<ImageButton>(R.id.btnClose).setOnClickListener { finish() }
 

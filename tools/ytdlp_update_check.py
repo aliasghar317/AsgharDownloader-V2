@@ -285,6 +285,16 @@ def main():
           "VERSION_EXACT_RE" in manager_src)
     check("the build number is used for the comparison",
           "installedFull" in manager_src)
+    # When the file cannot be read - it happens while the engine is being
+    # written - the tag of the library is used, so that the button says
+    # "already up to date" instead of downloading the whole file again and
+    # then saying that the update did not go through.
+    check("the version of the library is used as a second answer",
+          "installedForCompare" in manager_src)
+    check("the answer of the library is used for the comparison",
+          "installedForCompare != null" in manager_src)
+    check("the newest engine gives the answer ALREADY_LATEST",
+          "return UpdateResult.ALREADY_LATEST" in manager_src)
     check("there is an answer for the newest engine",
           "ALREADY_LATEST" in manager_src)
     # The engine that cannot even be started is not a network problem, so it

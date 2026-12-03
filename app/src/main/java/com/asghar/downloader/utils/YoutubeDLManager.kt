@@ -656,8 +656,17 @@ object YoutubeDLManager {
             ?: installedTag
                 ?.let { VERSION_FULL_RE.find(it)?.groupValues?.get(1) }
                 ?.takeIf { installed != null && it.startsWith(installed) }
-        if (installed != null && !isNewerThan(latest.comparableVersion, installedFull ?: installed)) {
-            Log.i(TAG, "yt-dlp is already at $installed, the latest is ${latest.version}")
+        // The version that is compared against the newest one. When the
+        // file cannot be read - which happens while the engine is still
+        // being written - the tag of the library is used, so that the app
+        // does not download the whole file again and then say that the
+        // update did not go through.
+        val installedForCompare = installedFull ?: installed
+            ?: installedTag?.let { VERSION_FULL_RE.find(it)?.groupValues?.get(1) }
+        if (installedForCompare != null &&
+            !isNewerThan(latest.comparableVersion, installedForCompare)
+        ) {
+            Log.i(TAG, "yt-dlp is already at $installedForCompare, the latest is ${latest.version}")
             return UpdateResult.ALREADY_LATEST
         }
         Log.i(TAG, "Updating yt-dlp: installed=${installed ?: "none"} latest=${latest.comparableVersion}")

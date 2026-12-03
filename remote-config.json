@@ -23,20 +23,19 @@
   "message": {
     "show": false,
     "id": "welcome-1",
-    "text": "T-MESSAGE"
+    "text": "Hello! The app checks itself every few hours."
   },
   "popup": {
     "show": false,
     "id": "news-1",
-    "title": "T-POPUP",
+    "title": "Asghar Downloader",
     "body": "Something new is here."
   },
   "sections": [
     {
       "id": "url",
       "order": 1,
-      "visible": true,
-      "label": "T-SECTION"
+      "visible": true
     },
     {
       "id": "quality",
@@ -55,7 +54,7 @@
     }
   ],
   "labels": {
-    "download": "T-DOWNLOAD",
+    "download": "DOWNLOAD",
     "quality": "Select quality",
     "url_hint": "Paste video link here...",
     "whatsapp": "WhatsApp",
@@ -73,17 +72,21 @@
     "quality_mp3": "MP3 Audio"
   },
   "qualities": [
-    "T-Q1",
-    "T-Q2"
+    "4k",
+    "1080p",
+    "720p",
+    "480p",
+    "360p",
+    "240p",
+    "mp3"
   ],
   "features": {
     "eq": true,
     "fast_youtube": true,
-    "remote_settings": true,
-    "cookies": false
+    "remote_settings": true
   },
   "cookies_url": "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/app/src/main/assets/cookies/default_youtube_cookies.txt",
-  "theme": "#123456",
+  "theme": "dark",
   "downloads": {
     "_readme": [
       "The downloads screen.",
@@ -100,7 +103,7 @@
       "empty": true
     },
     "labels": {
-      "title": "T-DL-TITLE",
+      "title": "Downloads",
       "videos_title": "Videos",
       "cookies": "Cookies:",
       "build": "App build:",
@@ -132,7 +135,7 @@
     "_readme": [
       "The addresses of the buttons at the bottom of the home screen."
     ],
-    "whatsapp": "https://wa.me/111111111111",
+    "whatsapp": "https://wa.me/923093472919",
     "telegram": "https://t.me/FsOfFullMargin"
   },
   "dialogs": {
@@ -143,7 +146,7 @@
       "            opened. The names are title and body"
     ],
     "labels": {
-      "ok": "T-OK",
+      "ok": "OK",
       "cancel": "Cancel",
       "delete": "Delete",
       "delete_video": "Delete video?",
@@ -173,7 +176,7 @@
       "form": true
     },
     "labels": {
-      "title": "T-COOKIES",
+      "title": "YouTube Cookies",
       "your_sets": "Your cookie sets",
       "how_to": "How to get cookies:",
       "no_custom_sets": "No custom sets yet. Paste cookies below to create one.",
@@ -206,7 +209,7 @@
       "downloading": "Downloading",
       "downloaded": "Downloaded",
       "available": "available",
-      "videos": "T-FOLDERS",
+      "videos": "Videos",
       "audios": "Audios",
       "other": "Other"
     }
@@ -236,8 +239,7 @@
       "eq": "EQ",
       "speed": "1x",
       "audio": "Sound",
-      "brand": "Asghar Downloader",
-      "play": "T-PLAY"
+      "brand": "Asghar Downloader"
     },
     "speeds": [
       0.5,

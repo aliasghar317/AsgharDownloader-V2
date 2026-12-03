@@ -138,6 +138,27 @@ WHAT IS IN THE FILE
 
   cookies_url  where the fresh cookies are taken from.
 
+  ytdlp        the engine of the app (yt-dlp):
+                  interval_minutes  how long is waited before the engine
+                                   is looked at again in the background.
+                                   A new build of yt-dlp comes out at
+                                   night, so a smaller number picks it
+                                   up the same night. The smallest is 5
+                                   minutes, the biggest a day.
+                  show_build        true shows the build number after
+                                   the date. Two builds of the same day
+                                   cannot be told apart by the date alone,
+                                   so it was not clear whether the
+                                   engine was the newest one.
+
+  settings     how the app reads this file:
+                  interval_minutes  how long is waited before this file
+                                   is read again. A smaller number means
+                                   a change is seen sooner. The smallest
+                                   is 5 minutes, the biggest a day.
+                  The title of the home screen can be pressed and held
+                  to read this file right now, whatever this number says.
+
 
 ----------------------------------------------------------------
 WHAT CANNOT BE CHANGED THIS WAY

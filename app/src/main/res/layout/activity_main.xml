@@ -113,22 +113,6 @@
         app:layout_constraintTop_toBottomOf="@id/btnYoutubeSignIn" />
 
     <TextView
-        android:id="@+id/tvCookieHint"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
-        android:gravity="center"
-        android:paddingStart="4dp"
-        android:paddingEnd="4dp"
-        android:paddingBottom="2dp"
-        android:text="Cookies: checking…"
-        android:textColor="#6B7280"
-        android:textSize="11sp"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/btnYoutubeSignIn" />
-
-    <TextView
         android:id="@+id/tvQualityLabel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

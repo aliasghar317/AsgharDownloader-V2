@@ -165,6 +165,27 @@ def main():
     check("the build number can be shown",
           "RemoteConfig.ytdlpShowBuild(" in manager)
 
+    print("4f) the settings file reaches the phone at once")
+    # When there is nothing on the phone yet, the file is read at once.
+    check("the file is read at once when the phone has nothing",
+          "nothingOnPhone" in remote)
+    # The file on github is compared with the one on the phone, so that a
+    # change shows up without waiting for the next time.
+    check("the file on github is compared with the one on the phone",
+          "markOf(" in remote and "KEY_LAST_HASH" in remote)
+    check("the same file does not put the screen on again",
+          "The settings on github are the same" in remote)
+    # The screen of the downloads reads the file as well.
+    check("the downloads screen reads the file too",
+          "RemoteConfig.refresh(" in downloads)
+    # The state of the engine is looked at, not only the date.
+    check("the state of the engine is found out",
+          "fun engineState(" in manager and "enum class EngineState" in manager)
+    check("the mark of the state is shown next to the date",
+          "markEngineState(" in home and "refreshEngineState(" in home)
+    check("the newest build that was seen is kept on the phone",
+          "KEY_LATEST_SEEN" in manager and "fun latestSeen(" in manager)
+
     print("4c) the video player")
     check("the player has its own part in the settings",
           "fun playerPart(" in remote and "fun playerLabel(" in remote and
@@ -231,6 +252,10 @@ def main():
             check("the file names the player", "player" in data)
             check("the file names the downloads", "downloads" in data)
             check("the file names the engine", "ytdlp" in data)
+            if "labels" in data:
+                lb = data["labels"]
+                check("the words of the state of the engine are there",
+                      "engine_latest" in lb and "engine_newer" in lb)
             check("the file names its own reading", "settings" in data)
             if "settings" in data:
                 st = data["settings"]

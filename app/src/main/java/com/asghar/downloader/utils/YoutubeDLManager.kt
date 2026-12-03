@@ -706,6 +706,9 @@ object YoutubeDLManager {
         val installedIsNewer = isNewerThan(latestFull, installedForCompare)
         if (sameBuild || !installedIsNewer) {
             Log.i(TAG, "yt-dlp is already at $installedForCompare, the latest is ${latest.version}")
+            runCatching {
+                prefs(app).edit().putString(KEY_LATEST_SEEN, latestFull).apply()
+            }
             return UpdateResult.ALREADY_LATEST
         }
         // The tag that the library keeps can also say that the engine is
@@ -719,6 +722,12 @@ object YoutubeDLManager {
             }
         }
         Log.i(TAG, "Updating yt-dlp: installed=${installed ?: "none"} latest=${latest.comparableVersion}")
+        // The number of the newest build is written down, so that the
+        // screen can say whether the engine on the phone is the newest
+        // one without asking github again.
+        runCatching {
+            prefs(app).edit().putString(KEY_LATEST_SEEN, latest.comparableVersion).apply()
+        }
 
         // 3) Download it.
         val runtimeDir = File(File(app.noBackupFilesDir, RUNTIME_BASE_DIR), RUNTIME_YTDLP_DIR)
@@ -1185,6 +1194,155 @@ object YoutubeDLManager {
      * written in a short form as well ("02 Dec 2026"), so that it can be
      * read at a glance.
      */
+    /** Where the number of the newest build that was seen is kept. */
+    private const val KEY_LATEST_SEEN = "ytdlp_latest_seen"
+
+    /**
+     * The number of the newest build that was seen the last time.
+     *
+     * It is kept on the phone, so that the newest one on github does not
+     * have to be asked for every time the app is opened. The background
+     * check writes it down when it looks.
+     */
+    fun latestSeen(context: Context): String {
+        val app = context.applicationContext
+        return runCatching {
+            prefs(app).getString(KEY_LATEST_SEEN, "") ?: ""
+        }.getOrDefault("")
+    }
+
+    /**
+     * Says what the state of the engine is: whether the one that is on
+     * the phone is the newest one, or whether a newer one is there.
+     *
+     * The date alone cannot say this. Two builds of the same day cannot
+     * be told apart by the date, and a new build of yt-dlp comes out at
+     * night. So the build number of the newest one is compared with the
+     * build number that is really on the phone.
+     *
+     * The answer is one of:
+     *   LATEST      the engine on the phone is the newest one
+     *   NEWER       a newer engine is there, the phone has an older one
+     *   UNKNOWN     it could not be found out (no internet, and so on)
+     */
+    enum class EngineState { LATEST, NEWER, UNKNOWN }
+
+    /**
+     * Compares the engine that is on the phone with the newest one that
+     * is on github.
+     *
+     * Nothing is shown to the person and nothing is written: it only
+     * reads. The check is done in the background, so the screen does not
+     * wait for it.
+     */
+    fun engineState(context: Context, onResult: (EngineState) -> Unit) {
+        val app = context.applicationContext
+        Thread {
+            val state = try {
+                if (!hasInternet(app)) {
+                    EngineState.UNKNOWN
+                } else {
+                    // The newest one that was seen the last time is used
+                    // when it is there. It was written down by the check
+                    // in the background, so that github is not asked for
+                    // the same thing again and again. When there is none,
+                    // github is asked now.
+                    val cachedLatest = latestSeen(app)
+                    val latestFull = if (cachedLatest.isNotBlank()) {
+                        cachedLatest
+                    } else {
+                        val latest = fetchLatestNightly(app)
+                        if (latest == null) {
+                            ""
+                        } else {
+                            val v = latest.comparableVersion
+                            runCatching {
+                                prefs(app).edit().putString(KEY_LATEST_SEEN, v).apply()
+                            }
+                            v
+                        }
+                    }
+                    if (latestFull.isBlank()) {
+                        EngineState.UNKNOWN
+                    } else {
+                        val installed = installedFileVersion(app)
+                        val installedFull = installed
+                            ?.takeIf { VERSION_EXACT_RE.matches(it) }
+                            ?: installed?.takeIf { it.length >= 10 && it.count { ch -> ch == '.' } >= 2 }
+                        val installedForCompare = installedFull
+                            ?: installed?.let { VERSION_FULL_RE.find(it)?.groupValues?.get(1) }
+                            ?: ""
+                        if (installedForCompare.isBlank()) {
+                            EngineState.UNKNOWN
+                        } else if (installedForCompare == latestFull) {
+                            EngineState.LATEST
+                        } else if (isNewerThan(latestFull, installedForCompare)) {
+                            EngineState.NEWER
+                        } else {
+                            EngineState.LATEST
+                        }
+                    }
+                }
+            } catch (e: Throwable) {
+                Log.w(TAG, "The state of the engine could not be found out", e)
+                EngineState.UNKNOWN
+            }
+            try {
+                onResult(state)
+            } catch (e: Throwable) {
+                Log.w(TAG, "The state of the engine could not be shown", e)
+            }
+        }.apply {
+            isDaemon = true
+            name = "ytdlp-state"
+        }.start()
+    }
+
+    /**
+     * The date of the engine that is on the phone, without the number of
+     * the build.
+     *
+     * The home screen uses this one, because the line has to stay short:
+     * the number of the build is only shown when there is something to
+     * say about it.
+     */
+    fun installedEngineDateOnly(context: Context): String {
+        return installedEngineVersion(context).let { full ->
+            if (full.isBlank()) return ""
+            val version = VERSION_FULL_RE.find(full)?.groupValues?.get(1) ?: full.trim()
+            val p = version.split(".")
+            if (p.size < 3) return version
+            val month = MONTH_NAMES.getOrNull(p[1].toIntOrNull()?.minus(1) ?: 0) ?: p[1]
+            "${p[2]}/$month/${p[0]}"
+        }
+    }
+
+    /**
+     * The number of the build of the engine that is on the phone, or an
+     * empty text when it is not known.
+     */
+    fun installedEngineBuild(context: Context): String {
+        val full = installedEngineVersion(context)
+        if (full.isBlank()) return ""
+        val version = VERSION_FULL_RE.find(full)?.groupValues?.get(1) ?: full.trim()
+        return version.split(".").getOrNull(3).orEmpty()
+    }
+
+    /**
+     * The full version of the engine that is on the phone, with the number
+     * of the build.
+     */
+    private fun installedEngineVersion(context: Context): String {
+        val app = context.applicationContext
+        if (!ready) {
+            runCatching { init(app) }
+        }
+        return installedFileVersion(app)
+            ?: runCatching { YoutubeDL.getInstance().version(app) }.getOrNull()?.trim()
+            ?: runCatching { YoutubeDL.getInstance().versionName(app) }.getOrNull()?.trim()
+            ?: ""
+    }
+
     fun installedEngineDate(context: Context): String {
         val app = context.applicationContext
         if (!ready) {

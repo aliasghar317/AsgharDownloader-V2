@@ -74,6 +74,7 @@ object RemoteConfig {
     private const val REFRESH_AFTER_MS = 6L * 60L * 60L * 1000L
 
     private const val KEY_LAST_CHECK = "remote_config_last_check"
+    private const val KEY_LAST_HASH = "remote_config_last_hash"
     private const val KEY_LAST_MESSAGE_ID = "remote_config_last_message_id"
     private const val KEY_LAST_POPUP_ID = "remote_config_last_popup_id"
 
@@ -102,6 +103,23 @@ object RemoteConfig {
         context.applicationContext.getSharedPreferences("remote_config", Context.MODE_PRIVATE)
 
     private fun cacheFile(context: Context) = File(context.applicationContext.filesDir, CACHE_FILE)
+
+    /**
+     * A short mark of the settings file, so that it is known whether the
+     * file on github is the same one that is on the phone.
+     *
+     * The mark is not a secret and it is not a password: it only says
+     * whether the two files are the same or not.
+     */
+    private fun markOf(text: String): String {
+        return try {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            digest.update(text.toByteArray(Charsets.UTF_8))
+            digest.digest().take(8).joinToString("") { "%02x".format(it) }
+        } catch (e: Throwable) {
+            ""
+        }
+    }
 
     /**
      * Reads the settings from the phone and returns them.
@@ -150,9 +168,27 @@ object RemoteConfig {
                 val intervalMs = settingsIntervalMinutes(
                     app, (REFRESH_AFTER_MS / 60000L).toInt()
                 ).toLong() * 60L * 1000L
-                if (!force && now - last < intervalMs) {
-                    Log.i(TAG, "The settings were read recently; nothing to do")
-                    return@Thread
+                // When there is nothing on the phone yet - a fresh
+                // installation, or the data of the app was cleared - the
+                // file is read at once. There is nothing to lose by it,
+                // and without it the screen would show things that the
+                // file says are to be hidden until the next time.
+                val nothingOnPhone = !cacheFile(app).exists() || cacheFile(app).length() == 0L
+                if (!force && !nothingOnPhone && now - last < intervalMs) {
+                    // The file was read a little while ago. The file on
+                    // github is still asked, but only to see whether it
+                    // has changed: the file is small, and this is what
+                    // makes a change show up on the phone right away.
+                    val seen = markOf(downloadLatest())
+                    if (seen.isNotEmpty() && seen == prefs(app).getString(KEY_LAST_HASH, null)) {
+                        Log.i(TAG, "The settings were read recently, and they have not changed")
+                        prefs(app).edit().putLong(KEY_LAST_CHECK, now).apply()
+                        return@Thread
+                    }
+                    // The file on github has changed. It is read properly
+                    // below, so that everything that is in it comes at
+                    // once.
+                    Log.i(TAG, "The settings on github have changed")
                 }
                 // Every place is tried, so that one broken address does not
                 // stop the settings.
@@ -172,6 +208,18 @@ object RemoteConfig {
                     return@Thread
                 }
                 val goodText = text ?: return@Thread
+                // When the file on github is the same file that is already
+                // on the phone, nothing is changed. When it is a new one,
+                // the screen is put on at once. This is what makes a
+                // change on github show up on the phone right away.
+                val mark = markOf(goodText)
+                if (!force && mark.isNotEmpty() && mark == prefs(app).getString(KEY_LAST_HASH, null)) {
+                    // The time of the last check is moved forward, so that
+                    // the next check is not made too soon.
+                    prefs(app).edit().putLong(KEY_LAST_CHECK, now).apply()
+                    Log.i(TAG, "The settings on github are the same as the ones on the phone")
+                    return@Thread
+                }
                 val json = runCatching { JSONObject(goodText) }.getOrNull()
                 if (json == null) {
                     Log.w(TAG, "The settings file could not be read")
@@ -189,6 +237,9 @@ object RemoteConfig {
                 fromInternet = json
                 cached = json
                 prefs(app).edit().putLong(KEY_LAST_CHECK, now).apply()
+                if (mark.isNotEmpty()) {
+                    prefs(app).edit().putString(KEY_LAST_HASH, mark).apply()
+                }
                 Log.i(TAG, "The settings were read from the internet")
                 // The screen is put on at once, so that the new settings
                 // are there without waiting for the next time the app is
@@ -203,6 +254,20 @@ object RemoteConfig {
             isDaemon = true
             name = "remote-config"
         }.start()
+    }
+
+    /**
+     * Reads the settings file from the internet and gives it back.
+     *
+     * Every place is tried, so that one broken address does not stop the
+     * settings. Nothing is shown to the person when it does not work.
+     */
+    private fun downloadLatest(): String {
+        for (url in CONFIG_URLS) {
+            val got = download(url)
+            if (!got.isNullOrBlank()) return got
+        }
+        return ""
     }
 
     /** Reads a text file from the internet. Returns null when it does not work. */

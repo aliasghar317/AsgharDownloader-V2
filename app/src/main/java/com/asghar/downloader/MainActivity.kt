@@ -50,6 +50,26 @@ class MainActivity : AppCompatActivity() {
     @Volatile
     private var updateRunning = false
 
+    // The date of the engine, and the word that is written after it.
+    //
+    // The date is put on the screen again and again, because the engine
+    // is written to the phone while the app is being prepared. The word
+    // says whether the engine on the phone is the newest one, and it is
+    // put back after the date every time, so that it does not get lost.
+    //
+    // The word can be anything: it comes from the settings file.
+    @Volatile
+    private var engineDate: String = ""
+
+    @Volatile
+    private var engineMarkWord: String = ""
+
+    // The number of the build of the engine on the phone. It is only
+    // shown when the engine on the phone is not the newest one, so that
+    // the person can see how old it is.
+    @Volatile
+    private var engineBuild: String = ""
+
     // The date of the engine is looked at again from time to time. The
     // engine is written to the phone while the app is being prepared, so
     // the date is not known right at the start.
@@ -391,6 +411,11 @@ class MainActivity : AppCompatActivity() {
         engineExecutor.execute {
             runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
         }
+        // Whether the engine on the phone is the newest one is found out
+        // when the app comes to the front, not every few seconds.
+        engineExecutor.execute {
+            runCatching { refreshEngineState() }
+        }
         // The date is looked at again from time to time. The engine is
         // written to the phone while the app is being prepared, and the
         // date is only known after that.
@@ -406,19 +431,92 @@ class MainActivity : AppCompatActivity() {
      * shown in the log of the app and on the Downloads screen.
      */
     private fun refreshEngineDate() {
-        binding.tvYtDlpDate.text = "Checking…"
+        engineDate = "Checking…"
+        showEngineLine()
         dateExecutor.execute {
-            val date = YoutubeDLManager.installedEngineDate(this)
+            val date = YoutubeDLManager.installedEngineDateOnly(this)
+            val build = YoutubeDLManager.installedEngineBuild(this)
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
-                    binding.tvYtDlpDate.text = if (date.isNullOrBlank()) {
-                        "Date unknown"
-                    } else {
-                        date
-                    }
+                    engineDate = if (date.isNullOrBlank()) "Date unknown" else date
+                    engineBuild = build
+                    showEngineLine()
                 }
             }
         }
+    }
+
+    /**
+     * Puts the date of the engine on the screen, with the word that says
+     * whether it is the newest one after it.
+     *
+     * The number of the build is a part of the date, so that the two can
+     * be put back together. It is only shown when there is something to
+     * say about it: when the engine on the phone is not the newest one.
+     * When it is the newest one, the date and the word are enough.
+     */
+    private fun showEngineLine() {
+        val date = engineDate
+        val word = engineMarkWord
+        val build = engineBuild
+        val text = when {
+            // The engine on the phone is the newest one: the date and the
+            // word are enough.
+            word.isBlank() -> date
+            word == LATEST_WORD -> "$date · $word"
+            // The engine on the phone is older: the number of the build
+            // is shown as well, so that the person can see which one it
+            // is.
+            build.isBlank() -> "$date · $word"
+            else -> "$date · $build · $word"
+        }
+        binding.tvYtDlpDate.text = text
+    }
+
+    /**
+     * Says whether the engine on the phone is the newest one, and shows a
+     * small mark next to the date when it can be found out.
+     *
+     * This is not done every few seconds: the date on the screen is put
+     * on again and again, but the newest one on github is only looked at
+     * from time to time, so that the phone does not keep asking.
+     */
+    private fun refreshEngineState() {
+        YoutubeDLManager.engineState(this) { state ->
+            mainHandler.post {
+                if (!isFinishing && !isDestroyed) markEngineState(state)
+            }
+        }
+    }
+
+    /**
+     * The word that says the engine on the phone is the newest one.
+     *
+     * It is the word of the settings file. When the file names another
+     * word, that one is used, and the number of the build is then shown
+     * together with it, because the line is then a bit longer anyway.
+     */
+    private val LATEST_WORD: String
+        get() = RemoteConfig.label(this, "engine_latest") ?: "Latest"
+
+    /**
+     * Shows a small mark next to the date of the engine: whether the
+     * engine on the phone is the newest one, or whether a newer one is
+     * there.
+     *
+     * The words come from the settings file, so that they can be changed
+     * without a new APK. When the file does not name them, the English
+     * words are used.
+     */
+    private fun markEngineState(state: YoutubeDLManager.EngineState) {
+        if (state == YoutubeDLManager.EngineState.UNKNOWN) return
+        val word = if (state == YoutubeDLManager.EngineState.LATEST) {
+            RemoteConfig.label(this, "engine_latest") ?: "Latest"
+        } else {
+            RemoteConfig.label(this, "engine_newer") ?: "New build"
+        }
+        engineMarkWord = word
+        showEngineLine()
     }
 
     /**
@@ -445,11 +543,12 @@ class MainActivity : AppCompatActivity() {
                 if (!isFinishing && !isDestroyed) {
                     binding.btnUpdateYtDlpMain.isEnabled = true
                     binding.btnUpdateYtDlpMain.alpha = 1f
-                    binding.tvYtDlpDate.text = if (date.isNullOrBlank()) {
-                        "Date unknown"
-                    } else {
-                        date
-                    }
+                    engineDate = if (date.isNullOrBlank()) "Date unknown" else date
+                    showEngineLine()
+                    // The mark next to the date is put right again, so
+                    // that it shows the state of the engine that is on the
+                    // phone after the update.
+                    refreshEngineState()
                     val msg = when (result) {
                         YoutubeDLManager.UpdateResult.UPDATED ->
                             "yt-dlp updated to $date"

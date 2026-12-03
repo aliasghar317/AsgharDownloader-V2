@@ -64,7 +64,9 @@
     "quality_480p": "480p",
     "quality_360p": "360p",
     "quality_240p": "240p",
-    "quality_mp3": "MP3 Audio"
+    "quality_mp3": "MP3 Audio",
+    "engine_latest": "Latest",
+    "engine_newer": "New build"
   },
   "qualities": [
     "4k",

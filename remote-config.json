@@ -15,7 +15,10 @@
     "  qualities - the list of the qualities",
     "  features  - the switches of the features",
     "  cookies_url - where the fresh cookies are taken from",
-    "  theme     - the look of the app: dark, purple or light"
+    "  theme     - the look of the app: dark, purple or light",
+    "  player    - the parts of the video player, the words on the",
+    "             buttons, the speeds, the order of the sizes of the",
+    "             picture and the sound settings"
   ],
   "message": {
     "show": false,
@@ -82,8 +85,52 @@
     "fast_youtube": true,
     "remote_settings": true
   },
-  "cookies_url": "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/app/src/main/assets/cookies/default_youtube_cookies.txt",
+  "cookies_url": "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/app/src/main/assets/cookies/default_youtube_cookies.txt",
   "theme": "dark",
+  "downloads": {
+    "_readme": [
+      "The downloads screen.",
+      "  parts  - the lines of the screen. false hides them.",
+      "           cookies, build, crash, empty",
+      "  labels - the words on the screen and on the buttons",
+      "  status - the words that say what state a download is in",
+      "  show   - what is shown in the list"
+    ],
+    "parts": {
+      "cookies": true,
+      "build": true,
+      "crash": true,
+      "empty": true
+    },
+    "labels": {
+      "title": "Downloads",
+      "videos_title": "Videos",
+      "cookies": "Cookies:",
+      "build": "App build:",
+      "crash": "Last crash:",
+      "empty": "No downloads yet",
+      "pause": "Pause",
+      "resume": "Resume",
+      "play": "Play",
+      "retry": "Retry",
+      "delete": "Delete",
+      "delete_title": "Delete download?",
+      "this_download": "This download",
+      "cancel": "Cancel",
+      "starting": "Starting",
+      "videos": "videos"
+    },
+    "status": {
+      "paused": "Paused",
+      "failed": "Failed",
+      "watched": "watched",
+      "not_open": "Not open",
+      "finished": "Finished"
+    },
+    "show": {
+      "meta": true
+    }
+  },
   "player": {
     "_readme": [
       "The parts of the video player.",

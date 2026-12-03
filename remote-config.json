@@ -85,7 +85,7 @@
     "fast_youtube": true,
     "remote_settings": true
   },
-  "cookies_url": "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/NEW_COOKIES_HERE.txt",
+  "cookies_url": "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/app/src/main/assets/cookies/default_youtube_cookies.txt",
   "theme": "dark",
   "downloads": {
     "_readme": [

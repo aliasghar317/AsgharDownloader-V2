@@ -105,7 +105,7 @@ jobs:
       id: version
       run: |
         name=$(grep -E 'versionName' app/build.gradle | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
-        code=$(grep -E 'versionCode' app/build.gradle | head -1 | sed -E 's/.*([0-9]+).*/\1/')
+        code=$(grep -E '^\s*versionCode\s+' app/build.gradle | head -1 | tr -cd '0-9')
         echo "name=${name}-${code}" >> "$GITHUB_OUTPUT"
         echo "The app is version ${name} (${code})"
 

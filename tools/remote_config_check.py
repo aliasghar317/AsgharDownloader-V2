@@ -155,6 +155,13 @@ def main():
     check("the single slot is not used by the screens any more",
           "RemoteConfig.onSettingsChanged =" not in home and
           "RemoteConfig.onSettingsChanged =" not in downloads)
+    # The line about the cookies is written again and again. Every time
+    # it is written, the line is put right as the settings file says, so
+    # that a line that is to be hidden cannot come back by itself.
+    check("the line about the cookies is put right after it is written",
+          downloads.count("hideDownloadPart(\"cookies\"") >= 2)
+    check("the parts of the downloads are put right when the screen comes back",
+          "applyRemoteDownloadsSettings()" in downloads)
     check("the build number can be shown",
           "RemoteConfig.ytdlpShowBuild(" in manager)
 

@@ -26,7 +26,8 @@ class PlatformVideosActivity : AppCompatActivity() {
         setContentView(R.layout.activity_platform_videos)
         findViewById<android.widget.ImageButton>(R.id.btnBack).setOnClickListener { finish() }
 
-        val platform = intent.getStringExtra("PLATFORM") ?: "Videos"
+        val platform = intent.getStringExtra("PLATFORM")
+            ?: (com.asghar.downloader.utils.RemoteConfig.downloadsLabel(this, "videos_title") ?: "Videos")
         findViewById<TextView>(R.id.tvTitle).text = platform
         val ids = intent.getStringArrayListExtra("TASK_IDS") ?: arrayListOf()
         val recycler = findViewById<RecyclerView>(R.id.rvVideos)

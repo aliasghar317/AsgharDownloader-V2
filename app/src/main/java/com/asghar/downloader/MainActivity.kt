@@ -230,6 +230,15 @@ class MainActivity : AppCompatActivity() {
         val hidden = ArrayList<View>()
         for ((id, visible) in sections) {
             val view = sectionView(id) ?: continue
+            // A part that is not a direct child of the container cannot be
+            // put in it: the engine of the engine says that a view can
+            // only have one parent, and the app stops when it is given a
+            // second one. The part of the engine lives inside the box of
+            // the cookies now, so it is only hidden or shown there.
+            if (view.parent !== container) {
+                view.visibility = if (visible) View.VISIBLE else View.GONE
+                continue
+            }
             if (visible) wanted.add(view) else hidden.add(view)
         }
         if (wanted.isEmpty() && hidden.isEmpty()) return
@@ -254,7 +263,9 @@ class MainActivity : AppCompatActivity() {
         "url" -> binding.sectionUrl
         "quality" -> binding.sectionQuality
         "cookies" -> binding.sectionCookies
-        "ytdlp" -> binding.sectionYtDlp
+        // The engine is inside the box of the cookies now, so it is not a
+        // part of the screen on its own.
+        "ytdlp" -> null
         else -> null
     }
 

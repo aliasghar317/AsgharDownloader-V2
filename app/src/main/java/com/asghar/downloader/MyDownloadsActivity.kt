@@ -69,9 +69,29 @@ class MyDownloadsActivity : AppCompatActivity() {
         binding.btnUpdateYtDlp.setOnClickListener { showUpdateMenu(it) }
         loadYtDlpVersion()
         loadCookieStatus()
+        // The engine is also brought up to date when the Downloads screen is
+        // opened, not only on the home screen. The person often comes
+        // straight here, and the engine should be current either way.
+        // Nothing is said about it: the date in the version line changes by
+        // itself.
+        versionExecutor.execute {
+            runCatching { YoutubeDLManager.init(this@MyDownloadsActivity) }
+            runCatching { YoutubeDLManager.updateInBackground(this@MyDownloadsActivity) }
+        }
     }
 
     private val updateExecutor = Executors.newSingleThreadExecutor()
+
+    // The version is read on its own thread. The update thread can be busy
+    // for minutes with a download of 3 MB, and the version line must not
+    // wait for that.
+    private val versionExecutor = Executors.newSingleThreadExecutor()
+
+    // True while an update of the engine is running. Without it every tap
+    // on the button started another update, and they were done one after the
+    // other - so the person had to wait for all of them.
+    @Volatile
+    private var updateRunning = false
 
     /**
      * Shows which build of the app is running. This is the quickest way to see
@@ -128,10 +148,20 @@ class MyDownloadsActivity : AppCompatActivity() {
      * list, and the entry in the list is the action itself.
      */
     private fun showUpdateMenu(anchor: View) {
+        if (updateRunning) {
+            // An update is already on its way. Starting a second one would
+            // only make the person wait longer, because the updates are done
+            // one after the other.
+            Toast.makeText(this, "An update is already running…", Toast.LENGTH_SHORT).show()
+            return
+        }
         val popup = android.widget.PopupMenu(this, anchor)
         popup.menuInflater.inflate(R.menu.menu_update_ytdlp, popup.menu)
         popup.setOnMenuItemClickListener { item ->
             if (item.itemId == R.id.menu_update_ytdlp) {
+                // The menu is closed first, so that a tap on the button
+                // again cannot start a second update.
+                popup.dismiss()
                 onUpdateYtDlpClicked()
             }
             true
@@ -140,7 +170,10 @@ class MyDownloadsActivity : AppCompatActivity() {
     }
 
     private fun onUpdateYtDlpClicked() {
+        if (updateRunning) return
+        updateRunning = true
         binding.btnUpdateYtDlp.isEnabled = false
+        binding.btnUpdateYtDlp.alpha = 0.5f
         Toast.makeText(this, "Checking for the latest YouTube engine…", Toast.LENGTH_SHORT).show()
         updateExecutor.execute {
             val result = YoutubeDLManager.updateToLatest(this)
@@ -149,7 +182,9 @@ class MyDownloadsActivity : AppCompatActivity() {
                 YoutubeDLManager.runtimeVersion(this).let { "yt-dlp $it" }
             } else version
             runOnUiThread {
+                updateRunning = false
                 binding.btnUpdateYtDlp.isEnabled = true
+                binding.btnUpdateYtDlp.alpha = 1f
                 val msg = when (result) {
                     YoutubeDLManager.UpdateResult.UPDATED ->
                         "yt-dlp updated successfully. Running version: $display"
@@ -177,7 +212,7 @@ class MyDownloadsActivity : AppCompatActivity() {
         ) {
             binding.tvYtDlpVersion.text = "Installed yt-dlp version: Checking…"
         }
-        updateExecutor.execute {
+        versionExecutor.execute {
             val version = YoutubeDLManager.installedVersion(this)
             // "Version unavailable" is shown when the library has no stored version, which is
             // the case until the update button has been used once. The runtime that ships
@@ -255,6 +290,7 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        versionExecutor.shutdownNow()
         super.onDestroy()
     }
 

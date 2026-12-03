@@ -178,6 +178,25 @@ def main():
     check("the button is a small text button", 'android:text="Update"' in layout_src)
     check("the button is called Update", "@+id/btnUpdateYtDlp" in layout_src)
 
+    print("5f) only one update runs at a time")
+    # Every tap on the button used to start another update, and they were
+    # done one after the other - so the person had to wait for all of them.
+    check("there is a flag for a running update", "updateRunning" in dl_src)
+    check("the button does not start a second update",
+          "if (updateRunning) return" in dl_src)
+    check("the menu is closed first", "popup.dismiss()" in dl_src)
+    check("the button is shown as not ready", "alpha = 0.5f" in dl_src)
+    # The version line must not wait for a download of 3 MB.
+    check("the version is read on its own thread", "versionExecutor" in dl_src)
+    check("the version does not use the update thread",
+          "versionExecutor.execute" in dl_src)
+
+    print("5g) the engine is brought up to date on the Downloads screen too")
+    check("the Downloads screen starts the background update",
+          "updateInBackground" in dl_src)
+    check("the engine is prepared there as well",
+          "YoutubeDLManager.init(this@MyDownloadsActivity)" in dl_src)
+
     print("6) the bundled runtime is still installed on a fresh install")
     check("the bundled runtime is installed", "installBundledYtDlp" in src)
     check("the bundled runtime is current", "BUNDLED_VERSION" in src)

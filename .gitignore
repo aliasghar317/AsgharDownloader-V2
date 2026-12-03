@@ -85,3 +85,6 @@ app/src/main/assets/yt-dlp/yt-dlp
 
 # Generated preview images of the UI (not part of the app)
 preview/
+
+# The backup copy of the whole history for AsgharDownloader-V3
+.backup/

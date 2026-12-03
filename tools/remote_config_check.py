@@ -178,6 +178,20 @@ def main():
     check("a text can be put in the place of a hidden part",
           "fun downloadsExtraText(" in remote and
           "RemoteConfig.downloadsExtraText(" in downloads)
+    # The name of the part is looked for in the "parts" box and NOT in
+    # the "downloads" box. Before, it was looked for in both, and it was
+    # never in the "downloads" box - so it always gave nothing, and a
+    # line that the settings file says is to be hidden was never hidden.
+    # The name of the part is looked for in the "parts" box and NOT in the
+    # box of the screen. Before, it was looked for in both, and it was
+    # never in the box of the screen - so it always gave nothing, and a
+    # part that the settings file says is to be hidden was never hidden.
+    # This was the case for the downloads, for the cookies and for the
+    # player.
+    check("the parts are looked for in the parts box",
+          'if (!box.has(key)) return null' not in remote and
+          'if (!player.has(key)) return null' not in remote and
+          remote.count('optJSONObject("parts")') >= 3)
     check("the build number can be shown",
           "RemoteConfig.ytdlpShowBuild(" in manager)
 

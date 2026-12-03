@@ -34,11 +34,14 @@ class DownloadsAdapter(
     /**
      * A word for the list, from the settings file.
      *
-     * The word that is built into the app is used when the file does not
-     * name one.
+     * The names of the folders come from the "folders" part of the file,
+     * and the other words from the "downloads" part. The word that is
+     * built into the app is used when the file does not name one.
      */
     private fun word(key: String, fallback: String): String =
-        RemoteConfig.downloadsLabel(context, key) ?: fallback
+        RemoteConfig.folderLabel(context, key)
+            ?: RemoteConfig.downloadsLabel(context, key)
+            ?: fallback
 
     /** A word for the state of a download, from the settings file. */
     private fun stateWord(key: String, fallback: String): String =

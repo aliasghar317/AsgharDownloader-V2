@@ -136,6 +136,9 @@ def main():
           "fun ytdlpShowBuild(" in remote)
     check("the time between the checks comes from the file",
           "RemoteConfig.ytdlpIntervalMinutes(" in manager)
+    check("the time between the readings comes from the file",
+          "fun settingsIntervalMinutes(" in remote and
+          "settingsIntervalMinutes(" in remote)
     check("the build number can be shown",
           "RemoteConfig.ytdlpShowBuild(" in manager)
 
@@ -205,6 +208,13 @@ def main():
             check("the file names the player", "player" in data)
             check("the file names the downloads", "downloads" in data)
             check("the file names the engine", "ytdlp" in data)
+            check("the file names its own reading", "settings" in data)
+            if "settings" in data:
+                st = data["settings"]
+                minutes = st.get("interval_minutes")
+                check("the time between the readings makes sense",
+                      isinstance(minutes, int) and 5 <= minutes <= 1440,
+                      minutes)
             if "ytdlp" in data:
                 yt = data["ytdlp"]
                 check("the engine names the time between the checks",

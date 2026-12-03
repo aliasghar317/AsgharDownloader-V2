@@ -144,7 +144,12 @@ object RemoteConfig {
             try {
                 val now = System.currentTimeMillis()
                 val last = prefs(app).getLong(KEY_LAST_CHECK, 0L)
-                if (!force && now - last < REFRESH_AFTER_MS) {
+                // How long is waited is taken from the settings file, so
+                // that a change can be seen sooner when it is wanted.
+                val intervalMs = settingsIntervalMinutes(
+                    app, (REFRESH_AFTER_MS / 60000L).toInt()
+                ).toLong() * 60L * 1000L
+                if (!force && now - last < intervalMs) {
                     Log.i(TAG, "The settings were read recently; nothing to do")
                     return@Thread
                 }
@@ -162,21 +167,21 @@ object RemoteConfig {
                     Log.w(TAG, "The settings file did not answer")
                     // A failed check is tried again a little later, but not
                     // on every single start of the app.
-                    prefs(app).edit().putLong(KEY_LAST_CHECK, now - REFRESH_AFTER_MS / 4).apply()
+                    prefs(app).edit().putLong(KEY_LAST_CHECK, now - intervalMs / 4).apply()
                     return@Thread
                 }
                 val goodText = text ?: return@Thread
                 val json = runCatching { JSONObject(goodText) }.getOrNull()
                 if (json == null) {
                     Log.w(TAG, "The settings file could not be read")
-                    prefs(app).edit().putLong(KEY_LAST_CHECK, now - REFRESH_AFTER_MS / 4).apply()
+                    prefs(app).edit().putLong(KEY_LAST_CHECK, now - intervalMs / 4).apply()
                     return@Thread
                 }
                 // Only a file that really is a settings file is kept. A
                 // wrong file must never break the app.
                 if (json.length() == 0) {
                     Log.w(TAG, "The settings file is empty")
-                    prefs(app).edit().putLong(KEY_LAST_CHECK, now - REFRESH_AFTER_MS / 4).apply()
+                    prefs(app).edit().putLong(KEY_LAST_CHECK, now - intervalMs / 4).apply()
                     return@Thread
                 }
                 runCatching { cacheFile(app).writeText(goodText) }
@@ -488,6 +493,21 @@ object RemoteConfig {
         val box = json.optJSONObject("ytdlp") ?: return defaultMinutes
         val minutes = box.optInt("interval_minutes", defaultMinutes)
         // The value has to make sense: not zero, and not once a second.
+        if (minutes < 5) return 5
+        if (minutes > 24 * 60) return 24 * 60
+        return minutes
+    }
+
+    /**
+     * How many minutes are waited before the settings file is read again.
+     *
+     * The person can make this time shorter, so that a change is seen
+     * sooner, or longer, so that the phone asks GitHub less often.
+     */
+    fun settingsIntervalMinutes(context: Context, defaultMinutes: Int): Int {
+        val json = load(context)
+        val box = json.optJSONObject("settings") ?: return defaultMinutes
+        val minutes = box.optInt("interval_minutes", defaultMinutes)
         if (minutes < 5) return 5
         if (minutes > 24 * 60) return 24 * 60
         return minutes

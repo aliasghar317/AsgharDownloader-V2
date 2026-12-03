@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -109,11 +110,33 @@ class MyDownloadsActivity : AppCompatActivity() {
         }
     }
 
-    /** Hides a part of this screen when the settings file says so. */
+    /**
+     * Hides a part of this screen when the settings file says so.
+     *
+     * When the part is hidden and the settings file has a text for that
+     * place, the text is put there instead. That way the person sees
+     * something instead of an empty space, and the text can be changed
+     * from the settings file without a new APK.
+     */
     private fun hideDownloadPart(key: String, view: View?) {
         if (view == null) return
-        val wanted = RemoteConfig.downloadsPart(this, key) ?: return
-        view.visibility = if (wanted) View.VISIBLE else View.GONE
+        val wanted = RemoteConfig.downloadsPart(this, key)
+        if (wanted == null) {
+            // The settings file does not name this part. It is left as it
+            // is, so that an old file does not change the screen.
+            return
+        }
+        if (wanted) {
+            view.visibility = View.VISIBLE
+            return
+        }
+        val extra = RemoteConfig.downloadsExtraText(this, key)
+        if (!extra.isNullOrBlank() && view is TextView) {
+            view.text = extra
+            view.visibility = View.VISIBLE
+            return
+        }
+        view.visibility = View.GONE
     }
 
     private val updateExecutor = Executors.newSingleThreadExecutor()

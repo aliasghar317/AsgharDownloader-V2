@@ -133,6 +133,21 @@ if isinstance(st, dict):
         problems.append("the 'interval_minutes' of the settings must be a "
                         "number between 5 and 1440")
 
+# The text that is put in the place of a hidden part of the downloads
+# screen.
+dl = data.get("downloads")
+if isinstance(dl, dict):
+    extra = dl.get("extra_text", {})
+    if isinstance(extra, dict):
+        for k, v in extra.items():
+            if k.startswith("_"):
+                continue
+            if k not in ("cookies", "build"):
+                problems.append("the extra text '%s' is not for a part that "
+                                "the app knows" % k)
+            if not isinstance(v, str) or not v.strip():
+                problems.append("the extra text for '%s' is empty" % k)
+
 # The qualities.
 known_q = {"4k", "1080p", "720p", "480p", "360p", "240p", "mp3"}
 for q in data.get("qualities", []):

@@ -124,6 +124,13 @@ WHAT IS IN THE FILE
                   labels   the words on the screen and on the buttons
                   status   the words that say what state a download is in
                   show     what is shown in the list
+                  extra_text
+                           a text that is put in the place of a line
+                           that is hidden, so that the person sees
+                           something instead of an empty space. The
+                           parts are cookies and build. When the line is
+                           not hidden, this text is not used. "{part}" in
+                           the text is put for the name of the part.
 
   folders     the names of the folders in the list of downloads:
                  downloading, downloaded, available, videos, audios, other

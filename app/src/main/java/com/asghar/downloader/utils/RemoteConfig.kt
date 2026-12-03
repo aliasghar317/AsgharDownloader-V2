@@ -130,15 +130,25 @@ object RemoteConfig {
     fun load(context: Context): JSONObject {
         val app = context.applicationContext
         synchronized(this) {
-            if (cached.length() > 0) return cached
-            cached = runCatching {
-                val file = cacheFile(app)
-                if (file.exists() && file.length() > 0) {
-                    JSONObject(file.readText())
-                } else {
-                    JSONObject()
+            // The file on the phone is read every time. The file is very
+            // small, so this costs nothing, and it means that a change
+            // that has come from the internet is seen at once - even when
+            // the file that is in the memory of the app is an old one.
+            //
+            // Before, the file was only read once, and the old one was
+            // used for the whole time the app was open. That is why a
+            // line that the settings file says is to be hidden could
+            // stay on the screen.
+            val file = cacheFile(app)
+            if (file.exists() && file.length() > 0) {
+                val fresh = runCatching { JSONObject(file.readText()) }.getOrNull()
+                if (fresh != null) {
+                    cached = fresh
+                    return fresh
                 }
-            }.getOrDefault(JSONObject())
+            }
+            if (cached.length() > 0) return cached
+            cached = JSONObject()
             return cached
         }
     }
@@ -188,6 +198,9 @@ object RemoteConfig {
                     // The file on github has changed. It is read properly
                     // below, so that everything that is in it comes at
                     // once.
+                    // The file on github has changed. It is read properly
+                    // below, so that everything that is in it comes at
+                    // once.
                     Log.i(TAG, "The settings on github have changed")
                 }
                 // Every place is tried, so that one broken address does not
@@ -217,6 +230,12 @@ object RemoteConfig {
                     // The time of the last check is moved forward, so that
                     // the next check is not made too soon.
                     prefs(app).edit().putLong(KEY_LAST_CHECK, now).apply()
+                    // The file on the phone is written down as well. It
+                    // can be old - for example when the app was updated
+                    // and the file that was written by the old app was
+                    // still on the phone. Writing it down again makes
+                    // sure that the phone and the file on github agree.
+                    runCatching { cacheFile(app).writeText(goodText) }
                     Log.i(TAG, "The settings on github are the same as the ones on the phone")
                     return@Thread
                 }
@@ -506,6 +525,29 @@ object RemoteConfig {
         val parts = box.optJSONObject("parts") ?: return null
         if (!parts.has(key)) return null
         return parts.optBoolean(key, true)
+    }
+
+    /**
+     * A line of text that is put in the place of a part that is hidden.
+     *
+     * The line about the cookies and the line about the build can be
+     * hidden from the settings file. When they are hidden and this text
+     * is there, the text is put in their place, so that the person sees
+     * something instead of an empty space.
+     *
+     * The text is taken from "downloads.extra_text". The name of the
+     * part can be put in front of it, with "{part}" in the text, so that
+     * one text can be used for more than one part.
+     */
+    fun downloadsExtraText(context: Context, key: String): String? {
+        val json = load(context)
+        val box = json.optJSONObject("downloads") ?: return null
+        val extra = box.optJSONObject("extra_text") ?: return null
+        var text = extra.optString(key).trim()
+        if (text.isEmpty()) return null
+        // The name of the part can be put in the text.
+        text = text.replace("{part}", key)
+        return text
     }
 
     /**

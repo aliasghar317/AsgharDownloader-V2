@@ -71,6 +71,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvYtDlpDate.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         binding.btnUpdateYtDlpMain.setOnClickListener { updateEngineManually() }
         binding.tvCookieHint.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
+        binding.btnOpenCookies.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         binding.btnWhatsapp.setOnClickListener { openUrl("https://wa.me/923093472919") }
         binding.btnTelegram.setOnClickListener { openUrl("https://t.me/FsOfFullMargin") }
         binding.btnDownloads.setOnClickListener { startActivity(Intent(this, MyDownloadsActivity::class.java)) }
@@ -194,6 +195,7 @@ class MainActivity : AppCompatActivity() {
         RemoteConfig.label(this, "telegram")?.let { binding.tvTelegramLabel.text = it }
         RemoteConfig.label(this, "update")?.let { binding.btnUpdateYtDlpMain.text = it }
         RemoteConfig.label(this, "updates")?.let { binding.btnRemoteRefresh.text = it }
+        RemoteConfig.label(this, "cookies")?.let { binding.btnOpenCookies.text = it }
 
         // 3) The list of the qualities.
         applyRemoteQualities()
@@ -237,7 +239,8 @@ class MainActivity : AppCompatActivity() {
     private fun sectionView(id: String): View? = when (id) {
         "url" -> binding.sectionUrl
         "quality" -> binding.sectionQuality
-        "cookies", "ytdlp" -> binding.sectionCookies
+        "cookies" -> binding.sectionCookies
+        "ytdlp" -> binding.sectionYtDlp
         else -> null
     }
 

@@ -159,6 +159,43 @@ def main():
     tap = tap[:tap.find("\n            }")]
     check("a tap while locked shows the controls", "if (locked) showControls()" in tap, tap[:300])
 
+    print("3e) the player does not go down when it is opened")
+    # The crash: replacing the player view takes the player away for a
+    # moment, and the library tells the app about the size of the video at
+    # that moment. That call comes back into this class, and without a guard
+    # it would start the replacement again - and again, until the app goes
+    # down.
+    check("there is a guard against a second rebuild", "rebuildingPlayerView" in activity)
+    check("the rebuild does not start again while it runs",
+          "if (rebuildingPlayerView) return" in activity)
+    check("the flag is set while the view is replaced",
+          "rebuildingPlayerView = true" in activity)
+    check("the flag is cleared afterwards",
+          "rebuildingPlayerView = false" in activity)
+    # The frame of the player is looked up without a cast that could fail.
+    check("the frame is looked up safely",
+          "as? AspectRatioFrameLayout" in activity)
+    check("there is no cast that could fail",
+          "findViewById<AspectRatioFrameLayout>(" not in activity)
+    # A failure while the view is replaced must not close the app.
+    check("the old view is put back when it fails",
+          "oldView.player = player" in activity)
+    check("the failure is written in the log", "Log.w(TAG" in activity)
+    # The position of the video is kept when the view is replaced.
+    check("the position of the video is kept", "player?.seekTo(position)" in activity)
+
+    print("3f) a crash is written down so that it can be read on the phone")
+    crash = os.path.join(KT, "utils", "CrashReporter.kt")
+    check("the crash reporter exists", os.path.exists(crash))
+    if os.path.exists(crash):
+        crash_src = read(crash)
+        check("the crash is written into a file", "last_crash.txt" in crash_src)
+        check("the whole stack is kept", "printStackTrace" in crash_src)
+    app = os.path.join(KT, "utils", "App.kt")
+    check("the handler is put in place", "CrashReporter.install" in read(app))
+    my_downloads_layout = os.path.join(SRC, "res", "layout", "activity_my_downloads.xml")
+    check("the last crash is shown", "@+id/tvCrashReport" in read(my_downloads_layout))
+
     print("4) the top title bar is untouched")
     title = re.search(r'android:id="@\+id/tvTitle".*?/>', layout, re.S)
     check("the title is still in the layout", title is not None)

@@ -138,6 +138,12 @@ class MainActivity : AppCompatActivity() {
             // Startup is strictly offline: only initialize the bundled engine.
             val initialized = YoutubeDLManager.init(this@MainActivity)
             val ok = initialized && YoutubeDLManager.ready
+            // The engine is brought up to date in the background. Nothing is
+            // said about it: the person sees the new date in the version
+            // line on the Downloads screen, and nothing else changes.
+            if (ok) {
+                runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
+            }
             runOnUiThread {
                 engineReady = ok
                 binding.tvEngineStatus.text = if (ok) "Downloader ready" else "Downloader unavailable"

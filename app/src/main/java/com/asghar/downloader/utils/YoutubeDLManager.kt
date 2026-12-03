@@ -44,6 +44,9 @@ object YoutubeDLManager {
     /** The name of the preferences file that the library uses for its version. */
     private const val LIBRARY_PREFS_NAME = "youtubedl-android"
 
+    // The settings of the app itself.
+    private const val APP_PREFS_NAME = "asghar-downloader"
+
     /**
      * Matches a yt-dlp release date inside a version string, e.g.
      * "yt-dlp nightly 2026.12.02.020153" -> "2026.12.02", "2026.08.19" -> "2026.08.19".
@@ -53,6 +56,17 @@ object YoutubeDLManager {
     // The same as VERSION_RE, but it also takes the build number that a
     // nightly tag carries after the date ("2026.12.02.154008").
     private val VERSION_FULL_RE = Regex("""(\d{4}\.\d{2}\.\d{2}(?:\.\d+)?)""")
+
+    // How long it is waited before the engine is looked at again in the
+    // background. A new build comes out once a day, so there is no sense in
+    // asking GitHub every time the app is opened.
+    private const val AUTO_UPDATE_INTERVAL_MS = 12L * 60L * 60L * 1000L
+
+    private const val KEY_LAST_AUTO_UPDATE = "ytdlp_last_auto_update"
+
+    // True while the background update is running, so that it does not start
+    // a second time.
+    private val autoUpdateRunning = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /**
      * Cached runtime version. Reading it costs one extra yt-dlp process launch, so it is
@@ -384,11 +398,15 @@ object YoutubeDLManager {
         val c = parts(candidate)
         val m = parts(minimum)
         if (c.size < 3 || m.size < 3) return true // unknown -> keep what is there
-        val length = maxOf(c.size, m.size)
-        for (i in 0 until length) {
-            val cv = c.getOrNull(i) ?: 0
-            val mv = m.getOrNull(i) ?: 0
-            if (cv != mv) return cv > mv
+        // The version that is read out of the file carries only the date
+        // ("2026.12.02"), while the tag of the release carries the build
+        // number as well ("2026.12.02.233149"). The date is the same, so
+        // the file is the build that is wanted - the number after the date
+        // says how late that build was made, not that it is a different
+        // release.
+        val dateOnly = minOf(c.size, m.size)
+        for (i in 0 until dateOnly) {
+            if (c[i] != m[i]) return c[i] > m[i]
         }
         return true
     }
@@ -412,15 +430,23 @@ object YoutubeDLManager {
         val m = parts(installed)
         // A date that cannot be read: go and update, never say "up to date".
         if (c.size < 3 || m.size < 3) return true
-        // The date is compared first, then the build number that a nightly
-        // tag carries after it ("2026.12.02.154008"). Without that part two
-        // nightlies of the same day looked the same and the button said
-        // "already up to date" even though a newer build was out.
-        val length = maxOf(c.size, m.size)
-        for (i in 0 until length) {
-            val cv = c.getOrNull(i) ?: 0
-            val mv = m.getOrNull(i) ?: 0
-            if (cv != mv) return cv > mv
+        // The date is compared first. The build number that a nightly tag
+        // carries after it ("2026.12.02.154008") is only looked at when
+        // both sides carry one: the version that is read out of the
+        // installed file has only the date, so a build of the same day
+        // counts as the one that is wanted.
+        val dateOnly = minOf(c.size, m.size)
+        for (i in 0 until dateOnly) {
+            if (c[i] != m[i]) return c[i] > m[i]
+        }
+        // Both sides carry a build number: the smaller one is the older
+        // build of that day.
+        if (c.size > dateOnly && m.size > dateOnly) {
+            for (i in dateOnly until maxOf(c.size, m.size)) {
+                val cv = c.getOrNull(i) ?: 0
+                val mv = m.getOrNull(i) ?: 0
+                if (cv != mv) return cv > mv
+            }
         }
         return false
     }
@@ -567,8 +593,18 @@ object YoutubeDLManager {
         val latest = release ?: return UpdateResult.FAILED
 
         // 2) Compare with the version that is really installed.
+        //
+        //    The file on the phone is the truth, but it carries only the date
+        //    of the release. The tag of the release carries the build number
+        //    as well, and it is used when it belongs to the file that is
+        //    installed - otherwise a build of the same day would be
+        //    downloaded again and again.
         val installed = installedFileVersion(app)
-        if (installed != null && !isNewerThan(latest.comparableVersion, installed)) {
+        val installedTag = runCatching { YoutubeDL.getInstance().version(app) }.getOrNull()
+        val installedFull = installedTag
+            ?.let { VERSION_FULL_RE.find(it)?.groupValues?.get(1) }
+            ?.takeIf { installed != null && it.startsWith(installed) }
+        if (installed != null && !isNewerThan(latest.comparableVersion, installedFull ?: installed)) {
             Log.i(TAG, "yt-dlp is already at $installed, the latest is ${latest.version}")
             return UpdateResult.ALREADY_LATEST
         }
@@ -625,17 +661,22 @@ object YoutubeDLManager {
         }
 
         // 6) The settings of the library are brought in line with the file
-        //    that is now installed. This is the same call the library makes
-        //    itself at the end of its own update, so the version it shows and
-        //    the version the app shows are the same.
+        //    that is now installed.
         //
-        //    The official update of the library is used for that, with the
-        //    nightly channel. It is called after the file has been put in
-        //    place, because the library compares the tag in its settings with
-        //    the tag of GitHub: when both are the same it says "already up to
-        //    date" and does not touch the working file that was just
-        //    installed. That is the wanted behaviour - the file stays, the
-        //    settings are correct.
+        //    This has to happen BEFORE the update of the library is called.
+        //    The library compares the tag in its settings with the tag of
+        //    GitHub: when the two are the same it says "already up to date"
+        //    and downloads nothing. When the settings still carried the old
+        //    tag, the library would download the whole file a second time -
+        //    with its own short timeouts, so that download would fail, and
+        //    the button would say that the update did not go through even
+        //    though the new file was already in place. That is exactly what
+        //    was seen.
+        writeLibraryVersion(app, latest.tag, latest.name)
+
+        //    The official update of the library is called as well, with the
+        //    nightly channel. It finds the tag in its settings and leaves the
+        //    working file alone. Its answer is only written in the log.
         val libraryStatus = try {
             YoutubeDL.getInstance().updateYoutubeDL(app, YoutubeDL.UpdateChannel._NIGHTLY)
         } catch (e: Throwable) {
@@ -674,8 +715,9 @@ object YoutubeDLManager {
         }
 
         // The library keeps the release tag in its own settings; that is
-        // what its own update button compares against, so it is written
-        // here as well when the library did not do it itself.
+        // what its own update button compares against. It was written above,
+        // but the library may have changed it while it was updating, so it
+        // is written once more when it is not the tag that is wanted.
         val stored = runCatching { YoutubeDL.getInstance().version(app) }.getOrNull()
         if (stored.isNullOrBlank() || stored != latest.tag) {
             writeLibraryVersion(app, latest.tag, latest.name)
@@ -769,6 +811,54 @@ object YoutubeDLManager {
             Log.w(TAG, "Could not check the downloaded yt-dlp", e)
             false
         }
+    }
+
+    /**
+     * Brings the engine up to date in the background, without saying
+     * anything to the person.
+     *
+     * This is called once when the app is opened. The new yt-dlp is only put
+     * in place when it really is a newer one; when the network is not there
+     * or the download does not work, the engine that is already there keeps
+     * running and nothing is said about it.
+     *
+     * The person sees the result in the version line on the Downloads
+     * screen - the date there changes by itself.
+     */
+    fun updateInBackground(context: Context) {
+        val app = context.applicationContext
+        if (autoUpdateRunning.getAndSet(true)) return
+        Thread {
+            try {
+                if (!hasInternet(app)) {
+                    Log.i(TAG, "No internet: the engine is left as it is")
+                    return@Thread
+                }
+                // Only once a day. A new build of yt-dlp comes out at night,
+                // and there is no sense in asking GitHub every time the app is
+                // opened.
+                val last = prefs(app).getLong(KEY_LAST_AUTO_UPDATE, 0L)
+                val now = System.currentTimeMillis()
+                if (now - last < AUTO_UPDATE_INTERVAL_MS) {
+                    Log.i(TAG, "The engine was checked recently; nothing to do")
+                    return@Thread
+                }
+                prefs(app).edit().putLong(KEY_LAST_AUTO_UPDATE, now).apply()
+
+                val result = updateToLatest(app)
+                Log.i(TAG, "The engine was brought up to date in the background: $result")
+            } catch (e: Throwable) {
+                // Nothing is said to the person: a failed update in the
+                // background is not an error for them, the engine that is
+                // already there keeps working.
+                Log.w(TAG, "The background update did not go through", e)
+            } finally {
+                autoUpdateRunning.set(false)
+            }
+        }.apply {
+            isDaemon = true
+            name = "yt-dlp-auto-update"
+        }.start()
     }
 
     /** A nightly release of yt-dlp. */
@@ -913,6 +1003,10 @@ object YoutubeDLManager {
      * The same file is written here, so the library and the app always name
      * the same version.
      */
+    /** The settings of the app itself (not the ones of the library). */
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(APP_PREFS_NAME, Context.MODE_PRIVATE)
+
     private fun writeLibraryVersion(context: Context, tag: String, name: String) {
         runCatching {
             context.applicationContext

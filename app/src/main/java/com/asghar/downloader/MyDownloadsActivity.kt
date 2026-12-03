@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -11,6 +12,7 @@ import com.asghar.downloader.adapters.DownloadsAdapter
 import com.asghar.downloader.databinding.ActivityMyDownloadsBinding
 import com.asghar.downloader.services.DownloadService
 import com.asghar.downloader.utils.CookieStore
+import com.asghar.downloader.utils.CrashReporter
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.EdgeToEdge
 import com.asghar.downloader.utils.YoutubeDLManager
@@ -28,6 +30,17 @@ class MyDownloadsActivity : AppCompatActivity() {
         override fun run() {
             refresh()
             handler.postDelayed(this, 600L)
+        }
+    }
+
+    // The engine is brought up to date in the background when the app is
+    // opened, so the version line is looked at again from time to time. When
+    // the background update was done, the new date shows up by itself - no
+    // message is shown for it.
+    private val versionRunnable = object : Runnable {
+        override fun run() {
+            loadYtDlpVersion()
+            handler.postDelayed(this, 10_000L)
         }
     }
 
@@ -53,7 +66,7 @@ class MyDownloadsActivity : AppCompatActivity() {
         binding.rvMain.setItemViewCacheSize(6)
         showAppBuild()
         binding.btnBack.setOnClickListener { finish() }
-        binding.btnUpdateYtDlp.setOnClickListener { onUpdateYtDlpClicked() }
+        binding.btnUpdateYtDlp.setOnClickListener { showUpdateMenu(it) }
         loadYtDlpVersion()
         loadCookieStatus()
     }
@@ -76,11 +89,56 @@ class MyDownloadsActivity : AppCompatActivity() {
         }.getOrDefault(0)
         val kind = if (BuildConfig.DEBUG) "debug" else "release"
         binding.tvAppBuild.text = "App build: $version ($code, $kind)"
+        showLastCrash()
+    }
+
+    /**
+     * Shows the last crash, when there was one.
+     *
+     * The text is the whole stack of the crash, so the exact place where the
+     * app went down can be read on the phone itself. It can be shared from
+     * here, and it is forgotten as soon as it has been read.
+     */
+    private fun showLastCrash() {
+        val crash = runCatching { CrashReporter.lastCrash(this) }.getOrDefault("")
+        if (crash.isBlank()) {
+            binding.tvCrashReport.visibility = View.GONE
+            return
+        }
+        binding.tvCrashReport.visibility = View.VISIBLE
+        binding.tvCrashReport.text = "Last crash:\n$crash\n\nTap to copy and to forget it."
+        binding.tvCrashReport.setOnClickListener {
+            runCatching {
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("crash", crash))
+                Toast.makeText(this, "The crash was copied. Paste it in the chat.", Toast.LENGTH_LONG).show()
+            }
+            CrashReporter.clear(this)
+            binding.tvCrashReport.visibility = View.GONE
+        }
+    }
+
+    /**
+     * Opens the small menu of the "Update" button.
+     *
+     * It works the same way as the size button of the player: a tap opens a
+     * list, and the entry in the list is the action itself.
+     */
+    private fun showUpdateMenu(anchor: View) {
+        val popup = android.widget.PopupMenu(this, anchor)
+        popup.menuInflater.inflate(R.menu.menu_update_ytdlp, popup.menu)
+        popup.setOnMenuItemClickListener { item ->
+            if (item.itemId == R.id.menu_update_ytdlp) {
+                onUpdateYtDlpClicked()
+            }
+            true
+        }
+        popup.show()
     }
 
     private fun onUpdateYtDlpClicked() {
         binding.btnUpdateYtDlp.isEnabled = false
-        Toast.makeText(this, "Latest YouTube engine dhoondha ja raha hai…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Checking for the latest YouTube engine…", Toast.LENGTH_SHORT).show()
         updateExecutor.execute {
             val result = YoutubeDLManager.updateToLatest(this)
             val version = YoutubeDLManager.installedVersion(this)
@@ -91,13 +149,13 @@ class MyDownloadsActivity : AppCompatActivity() {
                 binding.btnUpdateYtDlp.isEnabled = true
                 val msg = when (result) {
                     YoutubeDLManager.UpdateResult.UPDATED ->
-                        "yt-dlp update ho gaya. Jo chal raha hai woh hai: $display"
+                        "yt-dlp updated successfully. Running version: $display"
                     YoutubeDLManager.UpdateResult.ALREADY_LATEST ->
-                        "Aap ka yt-dlp pehle se hi latest hai ($display)."
+                        "Your yt-dlp is already up to date ($display)."
                     YoutubeDLManager.UpdateResult.NO_INTERNET ->
-                        "Internet nahi chal raha. Connect karke dobara dabayein."
+                        "No internet connection. Connect and try again."
                     YoutubeDLManager.UpdateResult.FAILED ->
-                        "Update nahi hua. Ye lagbhag 3 MB ka file hai - connection check karke dobara dabayein."
+                        "The update did not go through. It needs about 3 MB - check the connection and try again."
                 }
                 binding.tvYtDlpVersion.text = "Installed yt-dlp version: $display"
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
@@ -107,7 +165,15 @@ class MyDownloadsActivity : AppCompatActivity() {
 
 
     private fun loadYtDlpVersion() {
-        binding.tvYtDlpVersion.text = "Installed yt-dlp version: Checking…"
+        // The text is only cleared the first time. When it is looked at again
+        // later - for example because the engine was brought up to date in
+        // the background - the old text stays until the new one is there, so
+        // the line does not jump around.
+        if (binding.tvYtDlpVersion.text.isNullOrBlank() ||
+            binding.tvYtDlpVersion.text == "Installed yt-dlp version: Checking…"
+        ) {
+            binding.tvYtDlpVersion.text = "Installed yt-dlp version: Checking…"
+        }
         updateExecutor.execute {
             val version = YoutubeDLManager.installedVersion(this)
             // "Version unavailable" is shown when the library has no stored version, which is
@@ -174,10 +240,13 @@ class MyDownloadsActivity : AppCompatActivity() {
         refresh()
         handler.removeCallbacks(refreshRunnable)
         handler.post(refreshRunnable)
+        handler.removeCallbacks(versionRunnable)
+        handler.post(versionRunnable)
     }
 
     override fun onPause() {
         handler.removeCallbacks(refreshRunnable)
+        handler.removeCallbacks(versionRunnable)
         super.onPause()
     }
 

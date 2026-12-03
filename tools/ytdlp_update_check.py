@@ -123,6 +123,61 @@ def main():
     check("the build number is compared too",
           "maxOf(c.size, m.size)" in strict_new, strict_new[-200:])
 
+    print("5c) the engine is brought up to date in the background, silently")
+    # The engine is looked at when the app is opened. Nothing is said about
+    # it: the person sees the new date in the version line and nothing else.
+    check("there is a background update", "fun updateInBackground" in src)
+    check("it runs in its own thread", "yt-dlp-auto-update" in src)
+    check("it waits before it asks again", "AUTO_UPDATE_INTERVAL_MS" in src)
+    check("the time of the last check is kept", "KEY_LAST_AUTO_UPDATE" in src)
+    check("it does not start twice", "autoUpdateRunning" in src)
+    # The background update must not say anything to the person.
+    background = src[src.find("fun updateInBackground"):]
+    background = background[:background.find("\n    }")]
+    check("the background update shows no message",
+          "Toast" not in background and "setText" not in background, background[:200])
+    # The app starts it when it is opened.
+    main = os.path.join(
+        REPO_ROOT, "app", "src", "main", "java", "com", "asghar", "downloader",
+        "MainActivity.kt")
+    main_src = open(main, encoding="utf-8").read() if os.path.exists(main) else ""
+    check("the app starts it", "updateInBackground" in main_src)
+    check("the app starts it after the engine is ready",
+          "YoutubeDLManager.updateInBackground" in main_src)
+
+    print("5d) the messages of the update button are in English")
+    downloads = os.path.join(
+        REPO_ROOT, "app", "src", "main", "java", "com", "asghar", "downloader",
+        "MyDownloadsActivity.kt")
+    dl_src = open(downloads, encoding="utf-8").read() if os.path.exists(downloads) else ""
+    check("the success message is in English",
+          "yt-dlp updated successfully" in dl_src)
+    check("the up to date message is in English",
+          "Your yt-dlp is already up to date" in dl_src)
+    check("the failure message is in English",
+          "The update did not go through" in dl_src)
+    check("there is no Roman Urdu message left",
+          "ho gaya" not in dl_src and "nahi hua" not in dl_src and
+          "Aap ka yt-dlp" not in dl_src)
+    # The long Roman Urdu paragraph about the update is gone.
+    my_downloads_layout = os.path.join(
+        REPO_ROOT, "app", "src", "main", "res", "layout", "activity_my_downloads.xml")
+    layout_src = open(my_downloads_layout, encoding="utf-8").read() if os.path.exists(my_downloads_layout) else ""
+    check("the long Roman Urdu text is gone",
+          "Update ka masla" not in layout_src and "tvYtDlpHelp" not in layout_src)
+
+    print("5e) the update button opens a small menu with the word Update")
+    menu_path = os.path.join(REPO_ROOT, "app", "src", "main", "res", "menu", "menu_update_ytdlp.xml")
+    check("the menu of the update button exists", os.path.exists(menu_path))
+    if os.path.exists(menu_path):
+        menu = open(menu_path, encoding="utf-8").read()
+        check("the menu says Update", 'android:title="Update"' in menu)
+        check("the menu has an id", "@+id/menu_update_ytdlp" in menu)
+    check("the button opens the menu", "showUpdateMenu" in dl_src)
+    check("the menu is inflated", "R.menu.menu_update_ytdlp" in dl_src)
+    check("the button is a small text button", 'android:text="Update"' in layout_src)
+    check("the button is called Update", "@+id/btnUpdateYtDlp" in layout_src)
+
     print("6) the bundled runtime is still installed on a fresh install")
     check("the bundled runtime is installed", "installBundledYtDlp" in src)
     check("the bundled runtime is current", "BUNDLED_VERSION" in src)

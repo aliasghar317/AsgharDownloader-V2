@@ -29,15 +29,27 @@
             android:textColor="#FFFFFF"
             android:textSize="30sp"
             android:textStyle="bold" />
-        <ImageButton
+        <!--
+            The small "Update" button in the top bar. A tap on it opens a
+            small menu with the word "Update" in it - the same way the size
+            button of the player opens its list of the sizes.
+        -->
+        <TextView
             android:id="@+id/btnUpdateYtDlp"
-            android:layout_width="42dp"
-            android:layout_height="54dp"
-            android:background="@android:color/transparent"
-            android:contentDescription="Update YouTube engine"
-            android:padding="8dp"
-            android:src="@drawable/ic_refresh"
-            android:tint="#8B5CF6" />
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="10dp"
+            android:background="@drawable/player_chip_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingStart="14dp"
+            android:paddingTop="7dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="7dp"
+            android:text="Update"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold" />
     </LinearLayout>
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#262626" />
 
@@ -52,21 +64,6 @@
         android:text="yt-dlp version: Checking…"
         android:textColor="#B9A5F4"
         android:textSize="12sp" />
-
-    <!--
-        A short explanation of the update button, in Roman Urdu, so that it is
-        clear where the new engine comes from and how it is put in place.
-    -->
-    <TextView
-        android:id="@+id/tvYtDlpHelp"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingStart="18dp"
-        android:paddingEnd="18dp"
-        android:paddingBottom="6dp"
-        android:text="Update ka masla: ye button GitHub par yt-dlp ka latest nightly build (qareeb 3 MB) utaarta hai aur use app ke andar (noBackupFilesDir/youtubedl-android/yt-dlp/yt-dlp) daal deta hai - yahi file asli download chalati hai. Agar purana version phone par qarar ho to woh naya file ke saath badal diya jata hai, aur koi na koi kaam na chala to purani file wapas aa jati hai. Slow network par thoda intezaar karein."
-        android:textColor="#8E8E93"
-        android:textSize="11sp" />
 
     <TextView
         android:id="@+id/tvCookieStatus"
@@ -91,6 +88,22 @@
         android:text="App: …"
         android:textColor="#7E7E7E"
         android:textSize="11sp" />
+
+    <!--
+        The last crash, if there was one. It is shown here so that the exact
+        place where the app went down can be read on the phone itself.
+    -->
+    <TextView
+        android:id="@+id/tvCrashReport"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="9dp"
+        android:text=""
+        android:textColor="#FF6B6B"
+        android:textSize="11sp"
+        android:visibility="gone" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvMain"

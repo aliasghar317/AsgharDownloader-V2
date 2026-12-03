@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -65,6 +66,7 @@ import kotlin.math.roundToInt
 class VideoPlayerActivity : AppCompatActivity() {
 
     private companion object {
+        const val TAG = "VideoPlayer"
         const val G_NONE = 0
         const val G_BRIGHT = 1
         const val G_VOLUME = 2
@@ -97,6 +99,14 @@ class VideoPlayerActivity : AppCompatActivity() {
      * SurfaceView is drawn in its own layer and cannot be scaled or cropped.
      */
     private var usingTextureSurface = false
+
+    // True while the player view is being replaced.
+    //
+    // Replacing the view takes the player away for a moment, and the library
+    // tells the app about the size of the video at that moment. That call
+    // comes straight back into this class, and without this flag it would
+    // start the replacement again - and again, until the app goes down.
+    private var rebuildingPlayerView = false
 
     private var player: ExoPlayer? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -394,7 +404,11 @@ class VideoPlayerActivity : AppCompatActivity() {
     private fun applyResizeMode() {
         // The content frame of the player is the AspectRatioFrameLayout of the
         // Media3 library - it is the one that carries the aspect ratio.
-        val frame = playerView.findViewById<AspectRatioFrameLayout>(androidx.media3.ui.R.id.exo_content_frame)
+        // The frame is looked up without a cast that could fail: if the
+        // library ever puts another view there, the video still plays and
+        // only the resizing does not work.
+        val frame = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
+                as? AspectRatioFrameLayout
         if (frame == null) {
             Toast.makeText(this, "This video cannot be resized", Toast.LENGTH_SHORT).show()
             return
@@ -403,8 +417,16 @@ class VideoPlayerActivity : AppCompatActivity() {
         // cannot be changed while the player runs - so the player view is
         // built again when the type has to change.
         val needsTexture = resizeMode == RESIZE_FILL || resizeMode == RESIZE_STRETCH
-        if (needsTexture != usingTextureSurface) {
+        if (needsTexture != usingTextureSurface && !rebuildingPlayerView) {
+            // The player is put aside for a moment while the view is
+            // replaced, and it is attached again right afterwards. The
+            // position of the video is kept, so that the video does not
+            // start again from the beginning.
+            val position = player?.currentPosition ?: 0L
+            val wasPlaying = player?.playWhenReady == true
             rebuildPlayerView(needsTexture)
+            player?.seekTo(position)
+            player?.playWhenReady = wasPlaying
             return
         }
         when (resizeMode) {
@@ -517,18 +539,41 @@ class VideoPlayerActivity : AppCompatActivity() {
      * cannot be changed while the player runs, so the view is replaced.
      */
     private fun rebuildPlayerView(texture: Boolean) {
+        if (rebuildingPlayerView) return
         val parent = playerView.parent as? ViewGroup ?: return
         val index = parent.indexOfChild(playerView)
         val layoutParams = playerView.layoutParams
-        playerView.player = null
-        parent.removeView(playerView)
-        val newView = LayoutInflater.from(this)
-            .inflate(
-                if (texture) R.layout.view_player_surface_texture else R.layout.view_player_surface,
-                parent, false
-            ) as PlayerView
-        newView.layoutParams = layoutParams
-        parent.addView(newView, index)
+        val oldView = playerView
+        // The old view is put aside first and only thrown away when the new
+        // one is really there. If anything goes wrong on the way, the old
+        // one is put back, so that the player keeps working instead of the
+        // app closing.
+        var newView: PlayerView? = null
+        rebuildingPlayerView = true
+        try {
+            oldView.player = null
+            parent.removeView(oldView)
+            newView = LayoutInflater.from(this)
+                .inflate(
+                    if (texture) R.layout.view_player_surface_texture else R.layout.view_player_surface,
+                    parent, false
+                ) as PlayerView
+            newView.layoutParams = layoutParams
+            parent.addView(newView, index)
+        } catch (e: Throwable) {
+            Log.w(TAG, "The player view could not be rebuilt", e)
+            // Put the old view back, so that the video keeps playing.
+            runCatching {
+                if (newView?.parent == null && oldView.parent == null) {
+                    parent.addView(oldView, index.coerceAtMost(parent.childCount))
+                }
+                oldView.player = player
+            }
+            usingTextureSurface = !texture
+            return
+        } finally {
+            rebuildingPlayerView = false
+        }
         playerView = newView
         usingTextureSurface = texture
         newView.player = player

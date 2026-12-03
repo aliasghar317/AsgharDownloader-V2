@@ -871,6 +871,82 @@ built-in session has been ended by YouTube or has expired. The earlier
 failure of the built-in set happened before the current route was in place,
 which is why it worked in the end.
 
+## 10c. Round 8: the crash, the update button and the silent update
+
+### 1. The app went down when a video was opened
+
+**What was reported:** a video was played and the app closed itself
+("Asghar Downloader keeps stopping").
+
+**The reason:** the "Fill" and "Stretch" modes need a TextureView, and the
+type of the surface cannot be changed while the player runs, so the player
+view is replaced. Replacing it takes the player away for a moment, and the
+library tells the app about the size of the video at that moment. That call
+comes straight back into the same place, and without a guard it started the
+replacement again - and again, until the app went down.
+
+**What was changed:**
+
+* A flag (`rebuildingPlayerView`) stops a second replacement while one is
+  running.
+* The frame of the player is looked up without a cast that could fail, so a
+  change in the library cannot close the app.
+* If the replacement fails, the old view is put back and the video keeps
+  playing instead of the app closing.
+* The position of the video and the state of the player are kept when the
+  view is replaced.
+* A crash handler now writes the whole stack of a crash into a file, and the
+  Downloads screen shows it ("Last crash"), so the exact place where the app
+  went down can be read on the phone itself.
+
+### 2. The update button
+
+* The button in the top bar of the Downloads screen is now a small **"Update"**
+  button. A tap on it opens a small menu with the word **Update** in it, the
+  same way the size button of the player opens its list of the sizes.
+* The messages of the button are in English again: "yt-dlp updated
+  successfully", "Your yt-dlp is already up to date", "The update did not go
+  through" and "No internet connection".
+* The long Roman Urdu paragraph about the update has been removed.
+
+### 3. The update was slow and the message was wrong
+
+**What was reported:** the update took a long time and it needed many taps,
+and even then it said that the update did not go through - while the version
+on the phone had actually changed.
+
+**The reason:** the file was downloaded **twice**. The app downloaded it
+with its own timeouts, put it in place, and only then called the official
+update of the library. The library compared the tag in its settings with the
+tag of GitHub, found the old tag there, and downloaded the whole file again
+- with its own short timeouts (5 and 10 seconds), so that download failed on
+a slow connection. The library then put the bundled (older) yt-dlp back, and
+the button reported a failure even though the new file had been there.
+
+**What was changed:**
+
+* The tag is written into the settings of the library **before** the official
+  update is called. The library then sees that it is up to date and downloads
+  nothing. There is **one** download now, not two, so the update is quick.
+* The comparison of the versions was wrong: the version that is read out of
+  the installed file carries only the date ("2026.12.02"), while the tag of
+  the release carries the build number as well ("2026.12.02.233149"). The
+  two were compared part by part, so a build of the same day looked older
+  than it was and the button said "the update did not go through" while the
+  new file was already in place. Now only the date is compared when one side
+  has no build number.
+
+### 4. The engine comes up to date by itself, quietly
+
+When the app is opened, the engine is looked at in the background. Nothing is
+said about it - no message, no window, nothing on the screen. The person sees
+the new date in the version line of the Downloads screen, and that is all.
+
+* It runs in its own thread and never gets in the way of the app.
+* It asks GitHub at most once every twelve hours.
+* When there is no network, or the download does not work, the engine that is
+  already there keeps running and nothing is said about it.
+
 ## 11. Round 6: the built-in cookies, the 5-minute hang, the small APK and the new build
 
 ### What was reported

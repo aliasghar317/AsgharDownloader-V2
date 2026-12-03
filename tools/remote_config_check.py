@@ -112,7 +112,7 @@ def main():
     check("the cookies are brought up to date",
           "refreshDefaultCookiesFromInternet" in cookies)
     check("the fresh cookies are really put in place",
-          "target.writeText(fresh)" in cookies)
+          "target.writeText(good)" in cookies)
     check("the file has to look like a cookie file",
           "looksLikeCookies" in cookies)
     check("a wrong page cannot replace the cookies",

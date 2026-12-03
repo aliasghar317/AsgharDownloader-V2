@@ -836,14 +836,37 @@ object YoutubeDLManager {
             isAtLeastAsNew(versionAfter, latest.comparableVersion)
         if (versionAfter == null || !isNewerInstalled) {
             Log.w(TAG, "The library left an older yt-dlp in place ($versionAfter); the downloaded file is put back")
-            try {
-                installRuntime(temp, runtimeFile)
-            } catch (e: Throwable) {
-                Log.e(TAG, "Could not put the downloaded yt-dlp back", e)
+            // The file that was downloaded is put back. It has to be there
+            // still: when the library puts the older bundled file back, the
+            // file that was just downloaded is the only one that is really
+            // the new release.
+            var putBack = false
+            if (temp.exists() && temp.length() > MIN_RUNTIME_SIZE) {
+                putBack = try {
+                    installRuntime(temp, runtimeFile)
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Could not put the downloaded yt-dlp back", e)
+                    false
+                }
+            } else {
+                Log.w(TAG, "The downloaded file is gone, so it cannot be put back")
             }
             cachedRuntimeVersion = ""
             versionAfter = installedFileVersion(app)
-            if (versionAfter == null) {
+            if (!putBack || versionAfter == null) {
+                // The update really did not go through. But when the engine
+                // that is on the phone is at least the one that was wanted
+                // before, the person is told that it is up to date and not
+                // that something failed - the message about a failure
+                // would be wrong, because the phone is left with a working
+                // engine.
+                val stillCurrent = currentInstalledVersion(app)
+                if (stillCurrent != null &&
+                    !isNewerThan(latest.comparableVersion, stillCurrent)
+                ) {
+                    Log.i(TAG, "The file could not be put back, but the engine is current: $stillCurrent")
+                    return UpdateResult.ALREADY_LATEST
+                }
                 runCatching { temp.delete() }
                 return UpdateResult.FAILED
             }

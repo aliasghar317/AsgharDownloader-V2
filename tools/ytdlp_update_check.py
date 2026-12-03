@@ -230,8 +230,12 @@ def main():
     # The date and the button sit in the middle of the cookie box.
     check("the date and the button are in the cookie box",
           main_src.find("@+id/btnYoutubeSignIn") < main_src.find("@+id/tvYtDlpDate"))
+    # The status of the cookies is written on the button that opens the
+    # cookies screen, so the separate line for it is not there any more.
     check("the cookie box holds the date",
-          main_src.find("@+id/btnYoutubeSignIn") < main_src.find("@+id/tvCookieHint"))
+          main_src.find("@+id/btnYoutubeSignIn") < main_src.find("@+id/btnOpenCookies"))
+    check("the status is on the cookies button",
+          "@+id/tvCookieHint" not in main_src)
     # The cookie box is under the list of the qualities, not in between the
     # video and the quality.
     check("the quality comes right after the DOWNLOAD button",

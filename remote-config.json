@@ -43,13 +43,8 @@
       "visible": true
     },
     {
-      "id": "ytdlp",
-      "order": 3,
-      "visible": true
-    },
-    {
       "id": "cookies",
-      "order": 4,
+      "order": 3,
       "visible": true
     }
   ],

@@ -436,9 +436,12 @@ class MainActivity : AppCompatActivity() {
             val health = CookieStore.customHealth(this, active)
             val name = if (active.length > 18) active.take(16) + "…" else active
             shortText = when {
-                health.expired -> "$name expired"
-                !health.signedIn -> "$name not signed in"
-                else -> "$name active"
+                health.expired -> RemoteConfig.cookiesLabel(this, "custom_expired")
+                    ?.replace("{name}", name) ?: "$name expired"
+                !health.signedIn -> RemoteConfig.cookiesLabel(this, "custom_not_signed_in")
+                    ?.replace("{name}", name) ?: "$name not signed in"
+                else -> RemoteConfig.cookiesLabel(this, "custom_active")
+                    ?.replace("{name}", name) ?: "$name active"
             }
         } else {
             val health = CookieStore.defaultHealth(this)
@@ -447,10 +450,14 @@ class MainActivity : AppCompatActivity() {
             // person sees "active" while the downloads are being refused.
             val dead = CookieStore.defaultSessionDead(this)
             shortText = when {
-                !health.exists -> "Cookies: none"
-                health.expired -> "Cookies: expired"
-                dead -> "Cookies: not accepted"
-                else -> "Cookies active"
+                !health.exists -> RemoteConfig.cookiesLabel(this, "none")
+                    ?: "Cookies: none"
+                health.expired -> RemoteConfig.cookiesLabel(this, "expired")
+                    ?: "Cookies: expired"
+                dead -> RemoteConfig.cookiesLabel(this, "not_accepted")
+                    ?: "Cookies: not accepted"
+                else -> RemoteConfig.cookiesLabel(this, "default_active")
+                    ?: "Cookies active"
             }
         }
         binding.btnOpenCookies.text = shortText

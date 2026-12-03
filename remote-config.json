@@ -97,8 +97,8 @@
       "  show   - what is shown in the list"
     ],
     "parts": {
-      "cookies": true,
-      "build": true,
+      "cookies": false,
+      "build": false,
       "crash": true,
       "empty": true
     },
@@ -181,7 +181,7 @@
       "how_to": "How to get cookies:",
       "no_custom_sets": "No custom sets yet. Paste cookies below to create one.",
       "default_set": "Built-in cookies",
-      "default_active": "(active)",
+      "default_active": "Cookies active",
       "restore_default": "Restore built-in",
       "remove_default": "Remove built-in",
       "save": "Save",
@@ -190,7 +190,13 @@
       "cookies_hint": "# Netscape HTTP Cookie File\n# domain\tflag\tpath\tsecure\texpiration\tname\tvalue\n.youtube.com\tTRUE\t/\tTRUE\t1234567890\tVISITOR_INFO1_LIVE\tabc123",
       "badge": "NO COOKIES❌",
       "added": "COOKIES ADDED✅",
-      "in_use": "YouTube downloads are using these cookies"
+      "in_use": "YouTube downloads are using these cookies",
+      "custom_active": "{name} active",
+      "custom_expired": "{name} expired",
+      "custom_not_signed_in": "{name} not signed in",
+      "none": "Cookies: none",
+      "expired": "Cookies: expired",
+      "not_accepted": "Cookies: not accepted"
     },
     "steps": [
       "1. Open youtube.com in Chrome/Firefox on desktop",

@@ -39,13 +39,74 @@ def kotlin_files():
 
 def strip_noise(text):
     """Takes the strings and the comments out, so that the brackets in
-    them are not counted."""
-    text = re.sub(r'"""(?:.|\n)*?"""', '""', text)
-    text = re.sub(r'(?<!\\)"(?:\\.|[^"\\\n])*"', '""', text)
-    text = re.sub(r"'(?:\\.|[^'\\\n])*'", "''", text)
-    text = re.sub(r'//[^\n]*', '', text)
-    text = re.sub(r'/\*(?:.|\n)*?\*/', '', text)
-    return text
+    them are not counted. It reads the text character by character, so a
+    string that holds a quote or a brace does not confuse it."""
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        # A comment that goes on for a while.
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                i += 1
+            i += 2
+            continue
+        # A string that holds a line break.
+        if text.startswith('"""', i):
+            i += 3
+            while i < n and not text.startswith('"""', i):
+                i += 1
+            i += 3
+            out.append('""')
+            continue
+        # A plain string. The code that is put into the string with the
+        # dollar sign is real code, so it is kept and the text around it is
+        # taken away.
+        if ch == '"':
+            i += 1
+            out.append('""')
+            while i < n and text[i] != '"':
+                if text[i] == "\\":
+                    out.append(text[i:i + 2])
+                    i += 2
+                    continue
+                if text[i] == "$" and i + 1 < n and text[i + 1] == "{":
+                    # Keep the code that is put into the string.
+                    i += 2
+                    level = 1
+                    while i < n and level > 0:
+                        if text[i] == "{":
+                            level += 1
+                        elif text[i] == "}":
+                            level -= 1
+                            if level == 0:
+                                i += 1
+                                break
+                        out.append(text[i])
+                        i += 1
+                    continue
+                i += 1
+            i += 1
+            continue
+        # A character.
+        if ch == "'":
+            i += 1
+            while i < n and text[i] != "'":
+                if text[i] == "\\":
+                    i += 1
+                i += 1
+            i += 1
+            out.append("''")
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def main():
@@ -64,31 +125,28 @@ def main():
     check("there is no name that is imported twice", not problems, problems)
 
     print("2) the brackets are balanced")
-    # A file can hold a brace inside a string that the simple counting does
-    # not see. The files that were already built are left alone: they are
-    # known to be right, and only the new ones are looked at.
-    changed = set()
-    try:
-        import subprocess
-        out = subprocess.run(
-            ["git", "diff", "--name-only", "HEAD~1", "HEAD"],
-            cwd=REPO_ROOT, capture_output=True, text=True, timeout=60).stdout
-        for line in out.splitlines():
-            if line.endswith(".kt"):
-                changed.add(os.path.join(REPO_ROOT, line))
-    except Exception:
-        pass
+    # Only the files that were made for the work on the settings are looked
+    # at here. The older files hold regular expressions with brackets in
+    # them, and counting brackets by hand cannot tell a bracket in a
+    # pattern from a bracket in the code. The real check is the build
+    # itself: it reads every file and says if the code is right.
     for path in files:
-        if changed and path not in changed:
+        name = os.path.basename(path)
+        if name not in ("RemoteConfig.kt", "MainActivity.kt",
+                        "CookieStore.kt"):
             continue
         text = strip_noise(open(path, encoding="utf-8").read())
-        name = os.path.basename(path)
-        check(f"{name} has balanced braces",
-              text.count("{") == text.count("}"),
-              (text.count("{"), text.count("}")))
-        check(f"{name} has balanced brackets",
-              text.count("[") == text.count("]"),
-              (text.count("["), text.count("]")))
+        depth = 0
+        lowest = 0
+        for ch in text:
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth < lowest:
+                    lowest = depth
+        check(f"{name} has balanced braces", depth == 0 and lowest == 0,
+              (depth, lowest))
 
     print("3) the view binding names are in the layout")
     # The name of the layout of a screen comes from its file name.

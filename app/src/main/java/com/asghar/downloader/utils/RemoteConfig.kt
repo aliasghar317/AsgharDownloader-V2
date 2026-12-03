@@ -425,7 +425,10 @@ object RemoteConfig {
     fun cookiesPart(context: Context, key: String): Boolean? {
         val json = load(context)
         val box = json.optJSONObject("cookies") ?: return null
-        if (!box.has(key)) return null
+        // The parts are inside the "parts" box. Before, the name of the
+        // part was looked for in the "cookies" box as well, where it
+        // never is - so this always gave nothing, and a part that the
+        // settings file says is to be hidden was never hidden.
         val parts = box.optJSONObject("parts") ?: return null
         if (!parts.has(key)) return null
         return parts.optBoolean(key, true)
@@ -521,7 +524,10 @@ object RemoteConfig {
     fun downloadsPart(context: Context, key: String): Boolean? {
         val json = load(context)
         val box = json.optJSONObject("downloads") ?: return null
-        if (!box.has(key)) return null
+        // The parts are inside the "parts" box. Before, the name of the
+        // part was looked for in the "downloads" box as well, where it
+        // never is - so this always gave nothing, and a line that the
+        // settings file says is to be hidden was never hidden.
         val parts = box.optJSONObject("parts") ?: return null
         if (!parts.has(key)) return null
         return parts.optBoolean(key, true)
@@ -647,7 +653,10 @@ object RemoteConfig {
     fun playerPart(context: Context, key: String): Boolean? {
         val json = load(context)
         val player = json.optJSONObject("player") ?: return null
-        if (!player.has(key)) return null
+        // The parts are inside the "parts" box. Before, the name of the
+        // part was looked for in the "player" box as well, where it never
+        // is - so this always gave nothing, and a part that the settings
+        // file says is to be hidden was never hidden.
         val part = player.optJSONObject("parts") ?: return null
         if (!part.has(key)) return null
         return part.optBoolean(key, true)

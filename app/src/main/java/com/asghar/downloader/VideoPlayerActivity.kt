@@ -216,6 +216,10 @@ class VideoPlayerActivity : AppCompatActivity() {
         btnUnlock = findViewById(R.id.btnUnlock)
         btnSpeed = findViewById(R.id.btnSpeed)
         btnEqualizer = findViewById(R.id.btnEqualizer)
+        // The sound button can be hidden from the settings file.
+        btnEqualizer.visibility =
+            if (com.asghar.downloader.utils.RemoteConfig.feature(this, "eq", true))
+                android.view.View.VISIBLE else android.view.View.GONE
         btnResize = findViewById(R.id.btnResize)
         bottomBar = findViewById(R.id.bottomBar)
         topBar = findViewById(R.id.topBar)

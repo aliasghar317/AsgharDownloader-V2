@@ -220,6 +220,9 @@ class DownloadService : Service() {
             val plan = when {
                 platform != "YouTube" -> listOf("normal")
                 savedMode == "full" -> listOf("full")
+                // The fast route can be switched off from the settings file.
+                !com.asghar.downloader.utils.RemoteConfig.feature(this, "fast_youtube", true) ->
+                    listOf("full")
                 else -> listOf("fast", "full")
             }
 

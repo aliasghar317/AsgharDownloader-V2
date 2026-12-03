@@ -22,6 +22,10 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class MyDownloadsActivity : AppCompatActivity() {
+
+    /** The place of this screen in the list of those that want to know
+     *  when new settings have arrived. */
+    private var settingsListener: (() -> Unit)? = null
     private lateinit var binding: ActivityMyDownloadsBinding
     private lateinit var mainAdapter: DownloadsAdapter
     private val handler = Handler(Looper.getMainLooper())
@@ -65,11 +69,15 @@ class MyDownloadsActivity : AppCompatActivity() {
         // right again - otherwise the line about the cookies or the line
         // about the build would stay on the screen until the app is opened
         // the next time.
-        RemoteConfig.onSettingsChanged = {
+        settingsListener = {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) applyRemoteDownloadsSettings()
             }
         }
+        // The screen is put in the list of those that want to know when
+        // new settings have arrived. The home screen can be open at the
+        // same time, so neither one may take the place of the other one.
+        settingsListener?.let { RemoteConfig.addSettingsListener(it) }
     }
 
     /**
@@ -231,9 +239,10 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        // The hook of this screen is taken away, so that a screen that is
+        // The screen is taken out of the list, so that a screen that is
         // closed does not keep the screen alive.
-        if (RemoteConfig.onSettingsChanged != null) RemoteConfig.onSettingsChanged = null
+        RemoteConfig.removeSettingsListener(settingsListener)
+        settingsListener = null
         super.onDestroy()
     }
 

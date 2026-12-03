@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -192,7 +193,7 @@ object RemoteConfig {
                 // The screen is put on at once, so that the new settings
                 // are there without waiting for the next time the app is
                 // opened.
-                runCatching { onSettingsChanged?.invoke() }
+                tellSettingsChanged()
             } catch (e: Throwable) {
                 Log.w(TAG, "The settings could not be read", e)
             } finally {
@@ -636,12 +637,41 @@ object RemoteConfig {
         prefs(context.applicationContext).getLong(KEY_LAST_CHECK, 0L)
 
     /**
-     * Called when the settings were read, so that the screen can be put
-     * on at once and the person does not have to wait for the next time
-     * the app is opened.
+     * The screens that want to know when new settings have arrived.
+     *
+     * There can be more than one screen at a time: the home screen and
+     * the screen of the downloads can both be open. They are kept in a
+     * list, so that one screen does not take the place of another one.
      */
-    @Volatile
-    var onSettingsChanged: (() -> Unit)? = null
+    private val settingsListeners = CopyOnWriteArrayList<(() -> Unit)>()
+
+    /** Adds a screen to the list of those that want to know about new settings. */
+    fun addSettingsListener(listener: () -> Unit) {
+        settingsListeners.add(listener)
+    }
+
+    /**
+     * Takes a screen out of the list again, when it is closed.
+     *
+     * The same thing that was given to [addSettingsListener] has to be
+     * given here, so that the screen really goes away.
+     */
+    fun removeSettingsListener(listener: (() -> Unit)?) {
+        if (listener == null) return
+        settingsListeners.remove(listener)
+    }
+
+    /**
+     * Tells every screen that is listening that new settings have arrived.
+     *
+     * The screens are put on at once, so that the person does not have to
+     * wait for the next time the app is opened.
+     */
+    private fun tellSettingsChanged() {
+        for (listener in settingsListeners) {
+            runCatching { listener() }
+        }
+    }
 
     /** True when the settings that came from the internet are newer than the ones on the phone. */
     fun hasFreshSettings(): Boolean = fromInternet.length() > 0

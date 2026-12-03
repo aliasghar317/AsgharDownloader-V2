@@ -28,6 +28,10 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
+
+    /** The place of this screen in the list of those that want to know
+     *  when new settings have arrived. */
+    private var settingsListener: (() -> Unit)? = null
     private lateinit var binding: ActivityMainBinding
     private var engineReady = false
 
@@ -104,7 +108,7 @@ class MainActivity : AppCompatActivity() {
         // opened, the new settings are there.
         applyRemoteSettings()
         // When the settings have been read, the screen is put on at once.
-        RemoteConfig.onSettingsChanged = {
+        settingsListener = {
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
                     applyRemoteSettings()
@@ -118,6 +122,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        settingsListener?.let { RemoteConfig.addSettingsListener(it) }
         RemoteConfig.refresh(this)
         showRemoteMessage()
         showRemotePopup()
@@ -362,7 +367,12 @@ class MainActivity : AppCompatActivity() {
         dateExecutor.shutdownNow()
         mainHandler.removeCallbacks(dateRunnable)
         mainHandler.removeCallbacksAndMessages(null)
-        RemoteConfig.onSettingsChanged = null
+        // The screen is taken out of the list of those that want to know
+        // about new settings. The home screen and the screen of the
+        // downloads can both be open, so neither one may take the place
+        // of the other one.
+        RemoteConfig.removeSettingsListener(settingsListener)
+        settingsListener = null
         super.onDestroy()
     }
 

@@ -322,6 +322,102 @@ object RemoteConfig {
         return features.optBoolean(key, default)
     }
 
+    // ---------------------------------------------------------- the cookies
+
+    /**
+     * A part of the cookies screen, and whether it is shown.
+     *
+     * The parts are: "help" (the note about the VPN), "badge" (the small
+     * badge at the top), "sets" (the list of the own sets), "default"
+     * (the built-in set), "form" (the boxes to paste a new set) and
+     * "status" (the line that says the cookies were added).
+     */
+    fun cookiesPart(context: Context, key: String): Boolean? {
+        val json = load(context)
+        val box = json.optJSONObject("cookies") ?: return null
+        if (!box.has(key)) return null
+        val parts = box.optJSONObject("parts") ?: return null
+        if (!parts.has(key)) return null
+        return parts.optBoolean(key, true)
+    }
+
+    /**
+     * A word for the cookies screen.
+     */
+    fun cookiesLabel(context: Context, key: String): String? {
+        val json = load(context)
+        val box = json.optJSONObject("cookies") ?: return null
+        val labels = box.optJSONObject("labels") ?: return null
+        val text = labels.optString(key).trim()
+        return if (text.isEmpty()) null else text
+    }
+
+    /**
+     * The steps that say how the cookies are taken, one after the other.
+     */
+    fun cookiesSteps(context: Context): List<String> {
+        val json = load(context)
+        val box = json.optJSONObject("cookies") ?: return emptyList()
+        val array = box.optJSONArray("steps") ?: return emptyList()
+        if (array.length() == 0) return emptyList()
+        val result = ArrayList<String>()
+        for (i in 0 until array.length()) {
+            val step = array.optString(i).trim()
+            if (step.isEmpty()) continue
+            result.add(step)
+        }
+        return result
+    }
+
+    // ------------------------------------------------------------ the folders
+
+    /**
+     * A word for the folders in the list of downloads.
+     */
+    fun folderLabel(context: Context, key: String): String? {
+        val json = load(context)
+        val box = json.optJSONObject("folders") ?: return null
+        val labels = box.optJSONObject("labels") ?: return null
+        val text = labels.optString(key).trim()
+        return if (text.isEmpty()) null else text
+    }
+
+    // ---------------------------------------------------------- the links
+
+    /**
+     * The address of one of the buttons at the bottom of the home screen.
+     */
+    fun linkUrl(context: Context, key: String): String? {
+        val json = load(context)
+        val box = json.optJSONObject("links") ?: return null
+        val url = box.optString(key).trim()
+        return if (url.isEmpty()) null else url
+    }
+
+    // --------------------------------------------------------- the dialogs
+
+    /**
+     * A word for a small window that is shown to the person.
+     */
+    fun dialogLabel(context: Context, key: String): String? {
+        val json = load(context)
+        val box = json.optJSONObject("dialogs") ?: return null
+        val labels = box.optJSONObject("labels") ?: return null
+        val text = labels.optString(key).trim()
+        return if (text.isEmpty()) null else text
+    }
+
+    /**
+     * The text of the window that is shown the first time the app is opened.
+     */
+    fun dialogText(context: Context, key: String): String? {
+        val json = load(context)
+        val box = json.optJSONObject("dialogs") ?: return null
+        val welcome = box.optJSONObject("welcome") ?: return null
+        val text = welcome.optString(key).trim()
+        return if (text.isEmpty()) null else text
+    }
+
     // ---------------------------------------------------------- the downloads
 
     /**

@@ -69,12 +69,17 @@ class DownloadsAdapter(
         val completed = all.filter { it.status == "completed" }
 
         if (active.isNotEmpty()) {
-            result += ListItem.SectionHeader("Downloading", active.size.toString())
+            result += ListItem.SectionHeader(
+                word("downloading", "Downloading"), active.size.toString()
+            )
             active.forEach { result += ListItem.DownloadItem(it) }
         }
 
         val free = runCatching { android.os.Environment.getExternalStorageDirectory().freeSpace }.getOrDefault(0L)
-        result += ListItem.SectionHeader("Downloaded", if (free > 0) "${DownloadStore.formatBytes(free)} available" else "")
+        result += ListItem.SectionHeader(
+            word("downloaded", "Downloaded"),
+            if (free > 0) "${DownloadStore.formatBytes(free)} ${word("available", "available")}" else ""
+        )
 
         // Platform folders. MP3/audio downloads get their own "<Platform> Audios" folder next to the videos one.
         val order = listOf(
@@ -86,17 +91,22 @@ class DownloadsAdapter(
             "SoundCloud" to listOf("soundcloud")
         )
         val groups = linkedMapOf<String, MutableList<DownloadStore.Task>>()
+        // The names of the folders come from the settings file, so that
+        // they can be changed without a new APK.
+        val videosWord = word("videos", "Videos")
+        val audiosWord = word("audios", "Audios")
+        val otherWord = word("other", "Other")
         order.forEach {
-            groups["${it.first} Videos"] = mutableListOf()
-            groups["${it.first} Audios"] = mutableListOf()
+            groups["${it.first} $videosWord"] = mutableListOf()
+            groups["${it.first} $audiosWord"] = mutableListOf()
         }
-        groups["Other Videos"] = mutableListOf()
-        groups["Other Audios"] = mutableListOf()
+        groups["$otherWord $videosWord"] = mutableListOf()
+        groups["$otherWord $audiosWord"] = mutableListOf()
 
         completed.forEach { task ->
             val u = task.url.lowercase()
-            val platform = order.firstOrNull { (_, keys) -> keys.any(u::contains) }?.first ?: "Other"
-            val kind = if (task.quality == "mp3" || task.kind == "audio") "Audios" else "Videos"
+            val platform = order.firstOrNull { (_, keys) -> keys.any(u::contains) }?.first ?: otherWord
+            val kind = if (task.quality == "mp3" || task.kind == "audio") audiosWord else videosWord
             groups["$platform $kind"]?.add(task)
         }
         groups.forEach { (name, tasks) ->

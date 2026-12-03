@@ -72,8 +72,14 @@ class MainActivity : AppCompatActivity() {
         binding.btnUpdateYtDlpMain.setOnClickListener { updateEngineManually() }
         binding.tvCookieHint.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         binding.btnOpenCookies.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
-        binding.btnWhatsapp.setOnClickListener { openUrl("https://wa.me/923093472919") }
-        binding.btnTelegram.setOnClickListener { openUrl("https://t.me/FsOfFullMargin") }
+        // The addresses come from the settings file, so that they can be
+        // changed without a new APK.
+        binding.btnWhatsapp.setOnClickListener {
+            openUrl(RemoteConfig.linkUrl(this, "whatsapp") ?: "https://wa.me/923093472919")
+        }
+        binding.btnTelegram.setOnClickListener {
+            openUrl(RemoteConfig.linkUrl(this, "telegram") ?: "https://t.me/FsOfFullMargin")
+        }
         binding.btnDownloads.setOnClickListener { startActivity(Intent(this, MyDownloadsActivity::class.java)) }
         // The settings are read again by hand when something must be there
         // right now. The app does it by itself every few hours as well.
@@ -156,7 +162,7 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(title)
             .setMessage(body)
-            .setPositiveButton("OK", null)
+            .setPositiveButton(RemoteConfig.dialogLabel(this, "ok") ?: "OK", null)
             .show()
     }
 
@@ -456,9 +462,15 @@ class MainActivity : AppCompatActivity() {
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                 (58 * density).toInt()
             )
+            // The name of the app on the welcome window comes from the
+            // settings file, so that it can be changed without a new APK.
+            RemoteConfig.dialogText(this@MainActivity, "title")?.let { setTitle(it) }
         }
         val messageView = android.widget.TextView(this).apply {
-            text = "Welcome to Asghar Downloader\n\nPaste a video link, choose your preferred quality, and tap Download.\n\nPlease download only content you own or have permission to save."
+            // The words come from the settings file, so that they can be
+            // changed without a new APK.
+            text = RemoteConfig.dialogText(this@MainActivity, "body")
+                ?: "Welcome to Asghar Downloader\n\nPaste a video link, choose your preferred quality, and tap Download.\n\nPlease download only content you own or have permission to save."
             setTextColor(0xFF20202A.toInt())
             textSize = 15f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -470,7 +482,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(messageView)
         val dialog = AlertDialog.Builder(this)
             .setView(content)
-            .setPositiveButton("GET STARTED") { _, _ -> requestRequiredPermissions() }
+            .setPositiveButton(RemoteConfig.dialogLabel(this, "get_started") ?: "GET STARTED") { _, _ -> requestRequiredPermissions() }
             .setCancelable(false)
             .create()
         dialog.setOnShowListener {

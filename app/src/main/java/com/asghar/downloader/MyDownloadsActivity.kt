@@ -78,6 +78,12 @@ class MyDownloadsActivity : AppCompatActivity() {
         // new settings have arrived. The home screen can be open at the
         // same time, so neither one may take the place of the other one.
         settingsListener?.let { RemoteConfig.addSettingsListener(it) }
+
+        // The file is read here as well, so that the parts of this screen
+        // that the file says are to be hidden are hidden even when the
+        // home screen was not opened for a long time. Nothing is shown to
+        // the person: a failure here is not an error for them.
+        RemoteConfig.refresh(this)
     }
 
     /**

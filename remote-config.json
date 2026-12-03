@@ -21,7 +21,7 @@
     "             picture and the sound settings"
   ],
   "message": {
-    "show": true,
+    "show": false,
     "id": "welcome-1",
     "text": "Hello! The app checks itself every few hours."
   },

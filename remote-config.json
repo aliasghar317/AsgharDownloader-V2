@@ -15,7 +15,10 @@
     "  qualities - the list of the qualities",
     "  features  - the switches of the features",
     "  cookies_url - where the fresh cookies are taken from",
-    "  theme     - the look of the app: dark, purple or light"
+    "  theme     - the look of the app: dark, purple or light",
+    "  player    - the parts of the video player, the words on the",
+    "             buttons, the speeds, the order of the sizes of the",
+    "             picture and the sound settings"
   ],
   "message": {
     "show": false,
@@ -82,7 +85,7 @@
     "fast_youtube": true,
     "remote_settings": true
   },
-  "cookies_url": "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/app/src/main/assets/cookies/default_youtube_cookies.txt",
+  "cookies_url": "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/app/src/main/assets/cookies/default_youtube_cookies.txt",
   "theme": "dark",
   "player": {
     "_readme": [

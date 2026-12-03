@@ -232,6 +232,18 @@ def main():
           main_src.find("@+id/btnYoutubeSignIn") < main_src.find("@+id/tvYtDlpDate"))
     # The status of the cookies is written on the button that opens the
     # cookies screen, so the separate line for it is not there any more.
+    # The part of the engine lives inside the box of the cookies now. When
+    # the settings file names it as a part of the screen, putting it into
+    # the container as well stops the app: a view can only have one parent.
+    check("the engine is not put into the container",
+          '"ytdlp" -> null' in main_kt_src)
+    check("a part that is inside another part is left alone",
+          "view.parent !== container" in main_kt_src)
+    check("a part is only put in when it can be",
+          "private fun addToContainer" in main_kt_src and
+          "parent !== container" in main_kt_src)
+    check("nothing from the file can stop the app",
+          "applyRemoteSettingsInner()" in main_kt_src)
     check("the cookie box holds the date",
           main_src.find("@+id/btnYoutubeSignIn") < main_src.find("@+id/btnOpenCookies"))
     check("the status is on the cookies button",

@@ -2,6 +2,7 @@ package com.asghar.downloader
 
 import android.Manifest
 import android.content.Intent
+import android.util.Log
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -9,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.RadioButton
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -192,6 +194,17 @@ class MainActivity : AppCompatActivity() {
      * of everybody's phone without a new APK.
      */
     private fun applyRemoteSettings() {
+        // Nothing that comes from the settings file may stop the app. A
+        // file that says something the screen does not understand is only
+        // ignored: the screen stays as it is and the app keeps working.
+        try {
+            applyRemoteSettingsInner()
+        } catch (e: Throwable) {
+            Log.w("RemoteConfig", "The settings from the file could not be put on the screen", e)
+        }
+    }
+
+    private fun applyRemoteSettingsInner() {
         // 1) The order of the parts and the ones that are hidden.
         applyRemoteSections()
 
@@ -230,6 +243,15 @@ class MainActivity : AppCompatActivity() {
         val hidden = ArrayList<View>()
         for ((id, visible) in sections) {
             val view = sectionView(id) ?: continue
+            // A part that is not a direct child of the container cannot be
+            // put in it: the engine of the engine says that a view can
+            // only have one parent, and the app stops when it is given a
+            // second one. The part of the engine lives inside the box of
+            // the cookies now, so it is only hidden or shown there.
+            if (view.parent !== container) {
+                view.visibility = if (visible) View.VISIBLE else View.GONE
+                continue
+            }
             if (visible) wanted.add(view) else hidden.add(view)
         }
         if (wanted.isEmpty() && hidden.isEmpty()) return
@@ -241,12 +263,28 @@ class MainActivity : AppCompatActivity() {
             if (child !in named) rest.add(child)
         }
         container.removeAllViews()
-        for (view in wanted) container.addView(view)
-        for (view in rest) container.addView(view)
+        for (view in wanted) addToContainer(container, view)
+        for (view in rest) addToContainer(container, view)
         for (view in hidden) {
             view.visibility = View.GONE
-            container.addView(view)
+            addToContainer(container, view)
         }
+    }
+
+    /**
+     * Puts a part into the container, but only when it can be put there.
+     *
+     * A view can only have one parent. When the settings file names a part
+     * that lives inside another part, putting it into the container as well
+     * stops the app. That is caught here, and the part is left where it is.
+     */
+    private fun addToContainer(container: ViewGroup, view: View) {
+        val parent = view.parent
+        if (parent != null && parent !== container) {
+            Log.w("RemoteConfig", "A part was left where it is, because it is inside another part")
+            return
+        }
+        runCatching { container.addView(view) }
     }
 
     /** The part of the home screen with this name. */
@@ -254,7 +292,9 @@ class MainActivity : AppCompatActivity() {
         "url" -> binding.sectionUrl
         "quality" -> binding.sectionQuality
         "cookies" -> binding.sectionCookies
-        "ytdlp" -> binding.sectionYtDlp
+        // The engine is inside the box of the cookies now, so it is not a
+        // part of the screen on its own.
+        "ytdlp" -> null
         else -> null
     }
 

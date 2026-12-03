@@ -138,6 +138,8 @@ class MainActivity : AppCompatActivity() {
                             "yt-dlp is already up to date ($date)."
                         YoutubeDLManager.UpdateResult.NO_INTERNET ->
                             "No internet connection. Connect and try again."
+                        YoutubeDLManager.UpdateResult.ENGINE_UNAVAILABLE ->
+                            "The YouTube engine could not be started. Restart the app and try again."
                         YoutubeDLManager.UpdateResult.FAILED ->
                             "The update did not go through. It needs about 3 MB - check the connection and try again."
                     }

@@ -156,7 +156,19 @@ object YoutubeDLManager {
         ).joinToString(":")
     }
 
-    enum class UpdateResult { UPDATED, ALREADY_LATEST, NO_INTERNET, FAILED }
+    enum class UpdateResult {
+        UPDATED,
+        ALREADY_LATEST,
+        NO_INTERNET,
+        FAILED,
+
+        /**
+         * The engine itself could not be started, so there was nothing to
+         * update. This is not a network problem, and saying that 3 MB were
+         * needed would be wrong.
+         */
+        ENGINE_UNAVAILABLE
+    }
 
     @Synchronized
     fun init(context: Context): Boolean {
@@ -600,7 +612,7 @@ object YoutubeDLManager {
      */
     fun updateToLatest(context: Context): UpdateResult {
         val app = context.applicationContext
-        if (!ready && !init(app)) return UpdateResult.FAILED
+        if (!ready && !init(app)) return UpdateResult.ENGINE_UNAVAILABLE
         if (!hasInternet(app)) return UpdateResult.NO_INTERNET
 
         // 1) Find the latest nightly release.
@@ -1036,11 +1048,16 @@ object YoutubeDLManager {
         if (full.isNullOrBlank()) return ""
 
         val version = VERSION_FULL_RE.find(full)?.groupValues?.get(1) ?: full.trim()
+        // "2026.12.02" is the date of the release, and the same date is
+        // written in words as well ("02 Dec 2026"), so that it can be read
+        // at a glance.
         val date = version.takeIf { it.length >= 10 && it.count { ch -> ch == '.' } >= 2 }
             ?.let { parts ->
                 val p = parts.split(".")
-                if (p.size >= 3) "${p[2]} ${MONTH_NAMES.getOrNull(p[1].toIntOrNull()?.minus(1) ?: 0) ?: p[1]} ${p[0]}"
-                else null
+                if (p.size >= 3) {
+                    val month = MONTH_NAMES.getOrNull(p[1].toIntOrNull()?.minus(1) ?: 0) ?: p[1]
+                    "${p[0]}.${p[1]}.${p[2]} ($month ${p[2]} ${p[0]})"
+                } else null
             }
         return date ?: version
     }

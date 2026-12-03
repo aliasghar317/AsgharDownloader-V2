@@ -236,6 +236,15 @@ def main():
           "installedFull" in manager_src)
     check("there is an answer for the newest engine",
           "ALREADY_LATEST" in manager_src)
+    # The engine that cannot even be started is not a network problem, so it
+    # must not say that 3 MB were needed.
+    check("there is an answer for a broken engine",
+          "ENGINE_UNAVAILABLE" in manager_src)
+    check("the broken engine does not claim to need 3 MB",
+          "ENGINE_UNAVAILABLE" in home_src)
+    # The date is shown in both forms, so that it is easy to read.
+    check("the date is shown in the short form as well",
+          "MONTH_NAMES" in manager_src)
 
     print("6) the bundled runtime is still installed on a fresh install")
     check("the bundled runtime is installed", "installBundledYtDlp" in src)

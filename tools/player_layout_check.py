@@ -339,14 +339,34 @@ def main():
     check("Fill does not use a matrix", "applySurfaceMatrix" not in fill_block,
           fill_block[:300])
     # Only Stretch needs the surface to be rebuilt.
-    check("only Stretch needs the texture surface",
-          "resizeMode == RESIZE_STRETCH" in activity)
+    check("the surface is not rebuilt for the modes",
+          "val needsTexture = false" in activity)
+
+    # The frame of the library only listens to the ratio when it is a real
+    # number. With -1 it takes the whole screen and the video is pulled
+    # over it - that is why a portrait video opened as a full screen
+    # picture.
+    check("the ratio of the video is read out of the player",
+          "playerVideoRatio" in activity)
+    check("the ratio of the video is used",
+          "if (videoRatio > 0f) videoRatio" in activity)
+    # Stretch is the mode that ignores the ratio.
+    stretch_block = activity[activity.find("RESIZE_STRETCH -> {"):]
+    stretch_block = stretch_block[:stretch_block.find("\n            }")]
+    check("Stretch ignores the ratio of the frame",
+          "RESIZE_MODE_FILL" in stretch_block, stretch_block[:300])
+    check("Stretch is not stretched twice",
+          "applySurfaceMatrix" not in stretch_block, stretch_block[:300])
 
     print("7d) the controls and the time line are above the buttons of the phone")
     # The progress line was hidden behind the navigation buttons of the
     # phone, so the whole bar was lifted.
     check("the bottom bar has room at the bottom",
-          'android:layout_marginBottom="46dp"' in layout)
+          'android:layout_marginBottom="60dp"' in layout)
+    check("the seek bar has a fixed height, so that it can be seen",
+          'android:layout_height="28dp"' in layout)
+    check("the time is written in a readable size",
+          'android:textSize="13sp"' in layout)
     check("the time line is in the bottom bar",
           layout.find("@+id/tvPosition") > layout.find("@+id/bottomBar"))
     check("the seek bar is in the bottom bar",

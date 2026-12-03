@@ -422,7 +422,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         // Fill and Stretch need a TextureView, and the type of the surface
         // cannot be changed while the player runs - so the player view is
         // built again when the type has to change.
-        val needsTexture = resizeMode == RESIZE_STRETCH
+        val needsTexture = false
         if (needsTexture != usingTextureSurface && !rebuildingPlayerView) {
             // The player is put aside for a moment while the view is
             // replaced, and it is attached again right afterwards. The
@@ -435,20 +435,29 @@ class VideoPlayerActivity : AppCompatActivity() {
             player?.playWhenReady = wasPlaying
             return
         }
+        //
+        // The frame of the library only listens to the aspect ratio when the
+        // ratio is a real number. With -1 it leaves the frame the whole
+        // screen, and the video is then pulled over that whole frame - which
+        // is why a portrait video opened as a full screen picture. So the
+        // ratio of the video itself is read out of the player and given to
+        // the frame.
+        val videoRatio = playerVideoRatio()
+
         when (resizeMode) {
             RESIZE_FIT -> {
                 // The whole video is visible and it keeps its own shape.
                 // There are black bars above and below when the video is
                 // not as wide as the screen.
                 frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
-                frame.setAspectRatio(-1f)          // -1 = use the ratio of the video
+                frame.setAspectRatio(if (videoRatio > 0f) videoRatio else 16f / 9f)
                 clearSurfaceMatrix()
             }
             RESIZE_ZOOM -> {
                 // The video is shown at its own size (1:1), so the long side
                 // is cut off.
                 frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
-                frame.setAspectRatio(-1f)
+                frame.setAspectRatio(if (videoRatio > 0f) videoRatio else 16f / 9f)
                 clearSurfaceMatrix()
             }
             RESIZE_FILL -> {
@@ -460,15 +469,19 @@ class VideoPlayerActivity : AppCompatActivity() {
                 // move it and scale it. That is why this mode looked the
                 // same as "Fit" before.
                 frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
-                frame.setAspectRatio(-1f)
+                frame.setAspectRatio(if (videoRatio > 0f) videoRatio else 16f / 9f)
                 clearSurfaceMatrix()
             }
             RESIZE_STRETCH -> {
                 // The video is pulled over the whole screen, so it looks
                 // distorted.
-                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
-                frame.setAspectRatio(-1f)
-                applySurfaceMatrix(stretch = true)
+                //
+                // The frame is told to ignore the ratio: that is what
+                // RESIZE_MODE_FILL is for. The surface is left alone, so
+                // that the video is not stretched twice.
+                frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FILL)
+                frame.setAspectRatio(if (videoRatio > 0f) videoRatio else 16f / 9f)
+                clearSurfaceMatrix()
             }
             RESIZE_16_9 -> {
                 frame.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
@@ -481,6 +494,17 @@ class VideoPlayerActivity : AppCompatActivity() {
                 clearSurfaceMatrix()
             }
         }
+    }
+
+    /**
+     * The width-to-height ratio of the video that is playing.
+     *
+     * It is 0 when the size of the video is not known yet.
+     */
+    private fun playerVideoRatio(): Float {
+        val size = player?.videoSize ?: return 0f
+        if (size.width <= 0 || size.height <= 0) return 0f
+        return size.width.toFloat() / size.height.toFloat()
     }
 
     /**

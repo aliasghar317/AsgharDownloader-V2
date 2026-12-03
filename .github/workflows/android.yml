@@ -66,6 +66,12 @@ jobs:
     - name: Check the yt-dlp update button
       run: python3 tools/ytdlp_update_check.py
 
+    - name: Check the settings that come from the internet
+      run: python3 tools/remote_config_check.py
+
+    - name: Check the Kotlin files
+      run: python3 tools/kotlin_imports_check.py
+
     # The FFmpeg of the youtubedl-android library is 34 MB big and contains
     # every video encoder there is, but the app never encodes a video: it only
     # merges the two streams of a download (a remux, nothing is decoded),

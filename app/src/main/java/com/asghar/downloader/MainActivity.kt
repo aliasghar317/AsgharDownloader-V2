@@ -16,7 +16,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.asghar.downloader.databinding.ActivityMainBinding
-import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.services.DownloadService
 import com.asghar.downloader.utils.CookieStore

@@ -110,6 +110,29 @@ def main():
     check("the window is shown once", "KEY_LAST_POPUP_ID" in remote)
     check("the window is shown on the screen", "showRemotePopup" in home)
 
+    print("4c) the video player")
+    check("the player has its own part in the settings",
+          "fun playerPart(" in remote and "fun playerLabel(" in remote and
+          "fun playerNumbers(" in remote and "fun playerPresets(" in remote)
+    check("the parts of the player are hidden",
+          "hidePart(" in player)
+    check("the sound button follows the file",
+          'playerPart(this, "eq")' in player or 'hidePart("eq"' in player)
+    check("the words on the buttons are changed",
+          'playerLabel(this, "speed")' in player)
+    check("the speed comes from the file",
+          'playerNumbers(this, "speeds")' in player)
+    check("the order of the sizes comes from the file",
+          'playerNumbers(this, "resize_order")' in player)
+    check("the sound settings come from the file",
+          'playerPresets(this, "eq_presets")' in player)
+    # A size that does not exist must never reach the video.
+    check("a size that does not exist is left out",
+          "else -> -1" in player)
+    # A sound that the phone does not have must never be used.
+    check("a sound the phone does not have is left out",
+          "onPhone.equals(name, true)" in player)
+
     print("4b) the switches of the features are really used")
     # A switch that is read but never used is of no use to anybody.
     check("the sound switch is used", 'feature(this, "eq"' in player)
@@ -150,6 +173,34 @@ def main():
             check("the file names the qualities", "qualities" in data)
             check("the file names the switches", "features" in data)
             check("the file names the theme", "theme" in data)
+            check("the file names the player", "player" in data)
+            if "player" in data:
+                pl = data["player"]
+                check("the player names its parts", "parts" in pl)
+                check("the player names the words", "labels" in pl)
+                check("the player names the speeds", "speeds" in pl)
+                check("the player names the order of the sizes",
+                      "resize_order" in pl)
+                check("the player names the sound settings",
+                      "eq_presets" in pl)
+                # The parts that the app knows.
+                known_parts = {"lock", "eq", "speed", "resize", "rotate",
+                               "pip", "audio"}
+                got = set(pl.get("parts", {}).keys())
+                check("the parts of the player are the ones the app has",
+                      got <= known_parts, sorted(got - known_parts))
+                # The speeds have to be numbers.
+                check("the speeds are numbers",
+                      all(isinstance(x, (int, float)) and x > 0
+                          for x in pl.get("speeds", [])))
+                # The sizes have to be the six that exist.
+                check("the sizes are the six that exist",
+                      all(x in (1, 2, 3, 4, 5, 6)
+                          for x in pl.get("resize_order", [])))
+                # The sounds have to have names.
+                check("the sound settings have names",
+                      all(isinstance(x, str) and x.strip()
+                          for x in pl.get("eq_presets", [])))
             check("the file names the cookies",
                   "cookies_url" in data and data.get("cookies_url"))
             # The address of the cookies has to be a real address.

@@ -83,5 +83,58 @@
     "remote_settings": true
   },
   "cookies_url": "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/app/src/main/assets/cookies/default_youtube_cookies.txt",
-  "theme": "dark"
+  "theme": "dark",
+  "player": {
+    "_readme": [
+      "The parts of the video player.",
+      "  parts   - the buttons and the boxes. false hides them, true shows them.",
+      "            lock, eq, speed, resize, rotate, pip, audio",
+      "  labels  - the words on the buttons",
+      "  speeds  - the speeds of the video, for example 0.5 and 1.5",
+      "  resize_order - the sizes of the picture, as the numbers that are",
+      "            shown on the screen: 1 is 16:9, 2 is 4:3, 3 is Fit,",
+      "            4 is Fill - crop, 5 is Zoom 100%, 6 is Stretch",
+      "  eq_presets - the sound settings, by the names the phone gives them"
+    ],
+    "parts": {
+      "lock": true,
+      "eq": true,
+      "speed": true,
+      "resize": true,
+      "rotate": true,
+      "pip": true,
+      "audio": true
+    },
+    "labels": {
+      "eq": "EQ",
+      "speed": "1x",
+      "audio": "Sound",
+      "brand": "Asghar Downloader"
+    },
+    "speeds": [
+      0.5,
+      1,
+      1.25,
+      1.5,
+      2
+    ],
+    "resize_order": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "eq_presets": [
+      "Flat",
+      "Jazz",
+      "Rock",
+      "Pop",
+      "Classical",
+      "Hip-Hop",
+      "Dance",
+      "Bass"
+    ]
+  }
 }

@@ -320,6 +320,71 @@ object RemoteConfig {
         return features.optBoolean(key, default)
     }
 
+    // ------------------------------------------------------------- the player
+
+    /**
+     * A part of the player, and whether it is shown.
+     *
+     * The parts of the player are: "lock", "eq", "resize", "speed",
+     * "rotate", "pip" and "audio". A part that is not named is left as it
+     * is, so that a file that changes one thing does not change the rest.
+     */
+    fun playerPart(context: Context, key: String): Boolean? {
+        val json = load(context)
+        val player = json.optJSONObject("player") ?: return null
+        if (!player.has(key)) return null
+        val part = player.optJSONObject("parts") ?: return null
+        if (!part.has(key)) return null
+        return part.optBoolean(key, true)
+    }
+
+    /** The word on a button of the player, or null when it is not named. */
+    fun playerLabel(context: Context, key: String): String? {
+        val json = load(context)
+        val player = json.optJSONObject("player") ?: return null
+        val labels = player.optJSONObject("labels") ?: return null
+        val text = labels.optString(key).trim()
+        return if (text.isEmpty()) null else text
+    }
+
+    /**
+     * A list of numbers from the file, for the speed of the video and the
+     * sizes of the picture.
+     */
+    fun playerNumbers(context: Context, key: String): FloatArray? {
+        val json = load(context)
+        val player = json.optJSONObject("player") ?: return null
+        val array = player.optJSONArray(key) ?: return null
+        if (array.length() == 0) return null
+        val result = ArrayList<Float>()
+        for (i in 0 until array.length()) {
+            val value = array.optDouble(i, -1.0)
+            if (value <= 0.0) continue
+            result.add(value.toFloat())
+        }
+        return if (result.isEmpty()) null else result.toFloatArray()
+    }
+
+    /**
+     * A list of names from the file, for the sound settings of the phone.
+     *
+     * The names are the ones the phone knows. A name that is not there is
+     * left out, so that the phone never gets a name it does not have.
+     */
+    fun playerPresets(context: Context, key: String): List<String>? {
+        val json = load(context)
+        val player = json.optJSONObject("player") ?: return null
+        val array = player.optJSONArray(key) ?: return null
+        if (array.length() == 0) return null
+        val result = ArrayList<String>()
+        for (i in 0 until array.length()) {
+            val item = array.optString(i).trim()
+            if (item.isEmpty()) continue
+            result.add(item)
+        }
+        return if (result.isEmpty()) null else result
+    }
+
     /** The name of the look of the app: "dark", "purple" or "light". */
     fun theme(context: Context): String? {
         val json = load(context)

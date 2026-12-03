@@ -48,6 +48,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.asghar.downloader.utils.DownloadStore
+import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.views.AudioVisualizerView
 import com.asghar.downloader.views.GradientTextView
 import java.io.File
@@ -122,6 +123,9 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var controls: View? = null
     private lateinit var gestureLayer: View
     private lateinit var audioPanel: View
+    // True when the settings file lets the sound panel be shown. When it
+    // does not, the panel stays out of the way for good.
+    private var audioPanelAllowed = true
     private lateinit var audioVisual: AudioVisualizerView
     private lateinit var audioTitle: TextView
     private lateinit var audioBrandTitle: GradientTextView
@@ -171,7 +175,16 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var tracksKnown = false
     private var userSeeking = false
     private var speedIndex = 1
-    private val speeds = floatArrayOf(0.5f, 1f, 1.25f, 1.5f, 2f)
+    /**
+     * The speeds of the video.
+     *
+     * The list comes from the settings file when it names one, so that it
+     * can be changed without a new APK. The list that is built into the
+     * app is used when the file says nothing.
+     */
+    private val speeds: FloatArray by lazy {
+        RemoteConfig.playerNumbers(this, "speeds") ?: floatArrayOf(0.5f, 1f, 1.25f, 1.5f, 2f)
+    }
     private var saveTick = 0
 
     // gesture state
@@ -216,11 +229,10 @@ class VideoPlayerActivity : AppCompatActivity() {
         btnUnlock = findViewById(R.id.btnUnlock)
         btnSpeed = findViewById(R.id.btnSpeed)
         btnEqualizer = findViewById(R.id.btnEqualizer)
-        // The sound button can be hidden from the settings file.
-        btnEqualizer.visibility =
-            if (com.asghar.downloader.utils.RemoteConfig.feature(this, "eq", true))
-                android.view.View.VISIBLE else android.view.View.GONE
         btnResize = findViewById(R.id.btnResize)
+        // The parts of the player and the words on the buttons come from
+        // the settings file, so that they can be changed without a new APK.
+        applyRemotePlayerSettings()
         bottomBar = findViewById(R.id.bottomBar)
         topBar = findViewById(R.id.topBar)
         indicator = findViewById(R.id.indicator)
@@ -387,6 +399,14 @@ class VideoPlayerActivity : AppCompatActivity() {
         // (that is the empty box that was seen in the middle of the screen).
         // INVISIBLE keeps the panel in the hierarchy but draws nothing, so
         // nothing can leak through the surface.
+        if (!audioPanelAllowed) {
+            audioPanel.visibility = View.GONE
+            audioBrandTitle.visibility = View.GONE
+            audioTitle.visibility = View.GONE
+            audioVisual.visibility = View.GONE
+            audioVisual.setPlaying(false)
+            return
+        }
         audioPanel.visibility = if (on) View.VISIBLE else View.INVISIBLE
         // The children are hidden as well, so a leftover title can never show
         // up over a video.
@@ -653,17 +673,99 @@ class VideoPlayerActivity : AppCompatActivity() {
      * The name of the mode that is now active is shown for a moment, so it is
      * clear what happened.
      */
+    /**
+     * Uses the parts of the player and the words on the buttons that come
+     * from the settings file.
+     *
+     * A part that the file does not name is left as it is, so that a file
+     * that changes one thing does not change the rest.
+     */
+    private fun applyRemotePlayerSettings() {
+        // The parts that can be hidden.
+        // The sound button follows the switch of the features as well, so
+        // that it can be turned off from either place.
+        val eqAllowed = RemoteConfig.feature(this, "eq", true)
+        hidePart("eq", btnEqualizer, eqAllowed)
+        hidePart("speed", btnSpeed, true)
+        hidePart("resize", btnResize, true)
+        hidePart("rotate", findViewById(R.id.btnRotate), true)
+        hidePart("pip", findViewById(R.id.btnPip), true)
+        hidePart("lock", btnLock, true)
+        hidePart("audio", audioPanel, true)
+
+        // The words on the buttons. The two buttons that carry a picture
+        // have no word on them, so they are left alone.
+        RemoteConfig.playerLabel(this, "eq")?.let { btnEqualizer.text = it }
+        RemoteConfig.playerLabel(this, "speed")?.let { btnSpeed.text = it }
+        RemoteConfig.playerLabel(this, "audio")?.let { audioTitle.text = it }
+        RemoteConfig.playerLabel(this, "brand")?.let { audioBrandTitle.setTitle(it) }
+    }
+
+    /**
+     * Hides a part of the player when the settings file says so.
+     *
+     * A part that the file does not name is left alone.
+     */
+    private fun hidePart(key: String, view: android.view.View?, allowed: Boolean = true) {
+        if (view == null) return
+        if (key == "audio") audioPanelAllowed = wantedPart("audio") && allowed
+        val wanted = RemoteConfig.playerPart(this, key) ?: return
+        view.visibility = if (wanted && allowed) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    /** True when the settings file lets this part of the player be shown. */
+    private fun wantedPart(key: String): Boolean =
+        RemoteConfig.playerPart(this, key) ?: true
+
+    /**
+     * The order of the sizes of the picture, from the settings file.
+     *
+     * The file names the sizes by their number: 1 is 16:9, 2 is 4:3, 3 is
+     * Fit, 4 is Fill - crop, 5 is Zoom 100% and 6 is Stretch. A number that
+     * is not one of these is left out, so that the video never gets a size
+     * that does not exist.
+     */
+    private fun remoteResizeOrder(): List<Int> {
+        val numbers = RemoteConfig.playerNumbers(this, "resize_order") ?: return emptyList()
+        val result = ArrayList<Int>()
+        for (n in numbers) {
+            // The file names the sizes by the number that is shown on the
+            // screen: 1 is 16:9, 2 is 4:3, 3 is Fit, 4 is Fill - crop,
+            // 5 is Zoom 100% and 6 is Stretch.
+            val mode = when (n.toInt()) {
+                1 -> RESIZE_16_9
+                2 -> RESIZE_4_3
+                3 -> RESIZE_FIT
+                4 -> RESIZE_FILL
+                5 -> RESIZE_ZOOM
+                6 -> RESIZE_STRETCH
+                else -> -1
+            }
+            if (mode < 0) continue
+            if (result.contains(mode)) continue
+            result.add(mode)
+        }
+        return result
+    }
+
     private fun cycleResizeMode() {
-        // The order of the sizes, so that a tap on the button walks through
-        // them one after the other: 16:9, 4:3, Fit, Fill - crop, Zoom 100%,
-        // Stretch, and then back to 16:9.
-        resizeMode = when (resizeMode) {
-            RESIZE_16_9 -> RESIZE_4_3
-            RESIZE_4_3 -> RESIZE_FIT
-            RESIZE_FIT -> RESIZE_FILL
-            RESIZE_FILL -> RESIZE_ZOOM
-            RESIZE_ZOOM -> RESIZE_STRETCH
-            else -> RESIZE_16_9
+        // The order of the sizes comes from the settings file when it names
+        // one, so that it can be changed without a new APK. The order that
+        // is built into the app is used when the file says nothing: 16:9,
+        // 4:3, Fit, Fill - crop, Zoom 100%, Stretch.
+        val order = remoteResizeOrder()
+        resizeMode = if (order.isNotEmpty()) {
+            val at = order.indexOf(resizeMode)
+            order[(at + 1) % order.size]
+        } else {
+            when (resizeMode) {
+                RESIZE_16_9 -> RESIZE_4_3
+                RESIZE_4_3 -> RESIZE_FIT
+                RESIZE_FIT -> RESIZE_FILL
+                RESIZE_FILL -> RESIZE_ZOOM
+                RESIZE_ZOOM -> RESIZE_STRETCH
+                else -> RESIZE_16_9
+            }
         }
         applyResizeMode()
         Toast.makeText(this, "${resizeModeNumber(resizeMode)} - ${resizeModeName(resizeMode)}",
@@ -683,6 +785,34 @@ class VideoPlayerActivity : AppCompatActivity() {
      * be made once the sound is really playing. When the phone has no
      * equalizer, the button says so and nothing else happens.
      */
+    /**
+     * The sound settings that the settings file names, and that the phone
+     * really has.
+     *
+     * The phone gives every sound setting a name of its own. A name that
+     * the phone does not have is left out, so that the sound never gets
+     * one that is not there.
+     */
+    private fun remoteEqPresets(eq: android.media.audiofx.Equalizer): List<Int> {
+        val names = RemoteConfig.playerPresets(this, "eq_presets") ?: return emptyList()
+        val total = eq.numberOfPresets.toInt()
+        val result = ArrayList<Int>()
+        for (name in names) {
+            for (i in 0 until total) {
+                try {
+                    val onPhone = eq.getPresetName(i.toShort())
+                    if (!onPhone.isNullOrBlank() && onPhone.equals(name, true)) {
+                        if (!result.contains(i)) result.add(i)
+                        break
+                    }
+                } catch (e: Throwable) {
+                    Log.w(TAG, "The name of the sound setting could not be read", e)
+                }
+            }
+        }
+        return result
+    }
+
     private fun cycleEqualizer() {
         val eq = ensureEqualizer()
         if (eq == null) {
@@ -698,12 +828,19 @@ class VideoPlayerActivity : AppCompatActivity() {
         // one it is. The phone gives every preset a name of its own
         // ("Flat", "Jazz", "Rock", "Pop" and so on), and a tap walks
         // through all of them, one after the other.
-        equalizerIndex = (equalizerIndex + 1) % presets
+        //
+        // When the settings file names the sounds that are wanted, only
+        // those are walked through, and only the ones that the phone really
+        // has. The voice of the video is left as it is.
+        val wanted = remoteEqPresets(eq)
+        val pool = if (wanted.isEmpty()) (0 until presets).toList() else wanted
+        equalizerIndex = (equalizerIndex + 1) % pool.size
+        val chosen = pool[equalizerIndex]
         try {
-            eq.usePreset(equalizerIndex.toShort())
-            val name = eq.getPresetName(equalizerIndex.toShort())
+            eq.usePreset(chosen.toShort())
+            val name = eq.getPresetName(chosen.toShort())
             btnEqualizer.text = if (name.isNullOrBlank()) "EQ" else name
-            Toast.makeText(this, "Sound: ${if (name.isNullOrBlank()) equalizerIndex else name}",
+            Toast.makeText(this, "Sound: ${if (name.isNullOrBlank()) chosen else name}",
                 Toast.LENGTH_SHORT).show()
         } catch (e: Throwable) {
             Log.w(TAG, "The sound effect could not be changed", e)

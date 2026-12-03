@@ -1,0 +1,149 @@
+================================================================
+  HOW TO CHANGE THE SETTINGS OF THE APP
+================================================================
+
+The settings of the app are in one file:
+
+    remote-config.json
+
+It is on the branch "config-live" of the repository, at:
+
+    https://github.com/aliasghar317/AsgharDownloader-V2/blob/config-live/remote-config.json
+
+That branch holds only two things: this file and the fresh cookies.
+The code of the app is not on it, so the settings can be changed
+without touching the code and without a new build.
+
+The app reads that branch first, and the main branch after it, so the
+settings keep coming even if the branch is closed.
+
+
+----------------------------------------------------------------
+THE EASY WAY - THREE COMMANDS
+----------------------------------------------------------------
+
+Open the folder of the project in the terminal and run:
+
+    bash tools/settings.sh edit
+
+  The file opens in the editor. Change what you want and save it.
+
+    bash tools/settings.sh diff
+
+  It shows what was changed. Look at it before it goes up.
+
+    bash tools/settings.sh send
+
+  It puts the file on github.
+
+The app will have the change the next time it is opened. The button
+"Updates" on the home screen brings it right now.
+
+There are two more commands:
+
+    bash tools/settings.sh show     see the file as it is now
+    bash tools/settings.sh check    make sure the file is still good
+
+The check looks at every name in the file and says when one is not a
+name the app knows. For example, if the quality "1080p" is spelled
+"1080P", or a part of the player is written as "lockking", it says so
+before the file goes up. The send also checks the file.
+
+
+----------------------------------------------------------------
+THE OTHER WAY - ON THE GITHUB WEBSITE
+----------------------------------------------------------------
+
+  1. Open this address:
+
+       https://github.com/aliasghar317/AsgharDownloader-V2/blob/config-live/remote-config.json
+
+  2. Press the pencil at the top right.
+
+  3. Change the file. Keep the brackets and the commas as they are.
+
+  4. Press "Commit changes" at the bottom, then the green button.
+
+The app will have the change the next time it is opened.
+
+
+----------------------------------------------------------------
+WHAT IS IN THE FILE
+----------------------------------------------------------------
+
+  message      a short line at the bottom of the home screen.
+                It has a name, so it is shown once. Put a new name
+                when you want it shown again.
+
+  popup        a small window. It has a name too, so it is shown
+                once.
+
+  sections     the parts of the home screen, their order, and whether
+                they are shown at all. The parts are:
+                  url      the box of the link and the DOWNLOAD button
+                  quality  the list of the qualities
+                  ytdlp    the date of the engine and the Update button
+                  cookies  the box of the cookies
+
+  labels       the words on the home screen.
+
+  qualities    the list of the qualities. Only these are known:
+                4k, 1080p, 720p, 480p, 360p, 240p, mp3
+
+  features     the switches:
+                  eq               the sound button of the player
+                  fast_youtube     the fast way to open YouTube
+                  remote_settings  reading this file at all
+
+  theme        dark, purple or light.
+
+  player       the video player:
+                  parts         the buttons and the boxes. false hides
+                               them. The parts are lock, eq, speed,
+                               resize, rotate, pip and audio
+                  labels        the words on the buttons
+                  speeds        the speeds of the video
+                  resize_order  the order of the sizes of the picture,
+                               as the numbers that are shown on the
+                               screen: 1 is 16:9, 2 is 4:3, 3 is Fit,
+                               4 is Fill - crop, 5 is Zoom 100%,
+                               6 is Stretch
+                  eq_presets    the sound settings, by the names the
+                               phone gives them
+
+  downloads    the downloads screen:
+                  parts    the lines of the screen. false hides them.
+                           The parts are cookies, build, crash and empty
+                  labels   the words on the screen and on the buttons
+                  status   the words that say what state a download is in
+                  show     what is shown in the list
+
+  cookies_url  where the fresh cookies are taken from.
+
+
+----------------------------------------------------------------
+WHAT CANNOT BE CHANGED THIS WAY
+----------------------------------------------------------------
+
+  The places of the buttons, new buttons, new screens and new features
+  are code. They need a new APK, like every other app.
+
+  The numbers of the build and the sizes of the files are not changed,
+  so that it is always clear which build is on the phone.
+
+
+----------------------------------------------------------------
+IF SOMETHING GOES WRONG
+----------------------------------------------------------------
+
+  The app never stops because of this file. If the file cannot be
+  read, or the server does not answer, or the file has a mistake in it,
+  the settings that are already on the phone keep working.
+
+  To bring the file back as it was:
+
+    bash tools/settings.sh show
+
+  and look at it against what is on github.
+
+================================================================

@@ -139,6 +139,22 @@ def main():
     check("the time between the readings comes from the file",
           "fun settingsIntervalMinutes(" in remote and
           "settingsIntervalMinutes(" in remote)
+    # There can be more than one screen at a time: the home screen and
+    # the screen of the downloads. One screen must not take the place of
+    # the other one.
+    check("the screens that listen are kept in a list",
+          "fun addSettingsListener(" in remote and
+          "fun removeSettingsListener(" in remote and
+          "settingsListeners" in remote)
+    check("the home screen listens in that list",
+          "RemoteConfig.addSettingsListener(" in home and
+          "RemoteConfig.removeSettingsListener(" in home)
+    check("the downloads screen listens in that list",
+          "RemoteConfig.addSettingsListener(" in downloads and
+          "RemoteConfig.removeSettingsListener(" in downloads)
+    check("the single slot is not used by the screens any more",
+          "RemoteConfig.onSettingsChanged =" not in home and
+          "RemoteConfig.onSettingsChanged =" not in downloads)
     check("the build number can be shown",
           "RemoteConfig.ytdlpShowBuild(" in manager)
 

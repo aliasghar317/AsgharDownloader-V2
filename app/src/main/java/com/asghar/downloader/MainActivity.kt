@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.RadioButton
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +16,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.asghar.downloader.databinding.ActivityMainBinding
+import com.asghar.downloader.utils.CookieStore
+import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.services.DownloadService
 import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.EdgeToEdge
@@ -72,11 +75,220 @@ class MainActivity : AppCompatActivity() {
         binding.btnWhatsapp.setOnClickListener { openUrl("https://wa.me/923093472919") }
         binding.btnTelegram.setOnClickListener { openUrl("https://t.me/FsOfFullMargin") }
         binding.btnDownloads.setOnClickListener { startActivity(Intent(this, MyDownloadsActivity::class.java)) }
+        // The settings are read again by hand when something must be there
+        // right now. The app does it by itself every few hours as well.
+        binding.btnRemoteRefresh.setOnClickListener { forceRemoteRefresh() }
 
         showOpeningMessage()
         prepareEngine()
         refreshCookieHint()
         refreshEngineDate()
+
+        // The settings that come from the internet.
+        //
+        // What is already on the phone is used at once, and the file on
+        // GitHub is read in the background. The next time the app is
+        // opened, the new settings are there.
+        applyRemoteSettings()
+        // When the settings have been read, the screen is put on at once.
+        RemoteConfig.onSettingsChanged = {
+            mainHandler.post {
+                if (!isFinishing && !isDestroyed) {
+                    applyRemoteSettings()
+                }
+            }
+        }
+        RemoteConfig.refresh(this)
+        showRemoteMessage()
+        showRemotePopup()
+        // The cookies are brought up to date a little later, because the
+        // place they come from is in the settings file and that file is
+        // still being read.
+        mainHandler.postDelayed({ refreshCookiesFromInternet() }, 6000L)
+    }
+
+    /**
+     * Brings the settings from the internet again, right now.
+     *
+     * The small button at the bottom of the home screen does this. A short
+     * message says that it worked, so that the person knows that the new
+     * settings are really there.
+     */
+    private fun forceRemoteRefresh() {
+        binding.btnRemoteRefresh.isEnabled = false
+        RemoteConfig.refresh(this, force = true)
+        mainHandler.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                binding.btnRemoteRefresh.isEnabled = true
+                // The settings that were read are put on the screen.
+                applyRemoteSettings()
+                Toast.makeText(this, "Updates are being fetched", Toast.LENGTH_SHORT).show()
+            }
+        }, 3000L)
+    }
+
+    /**
+     * Shows the message that comes from the settings file.
+     *
+     * A message with a name is only shown once, so that the same message
+     * does not come back every time the app is opened.
+     */
+    private fun showRemoteMessage() {
+        val text = RemoteConfig.message(this) ?: return
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    }
+
+    /**
+     * Shows the small window that comes from the settings file.
+     *
+     * It is the way a new thing is announced to the people who have the
+     * app, without a new APK.
+     */
+    private fun showRemotePopup() {
+        val (title, body) = RemoteConfig.popup(this) ?: return
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(body)
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    /**
+     * Brings the built-in cookies up to date when they are old.
+     *
+     * It happens in the background and nothing is said about it. The
+     * download of the fresh cookies is made by [CookieStore] and the file
+     * on the phone is only replaced when the new one really is a cookie
+     * file.
+     */
+    private fun refreshCookiesFromInternet() {
+        engineExecutor.execute {
+            runCatching { CookieStore.refreshDefaultCookiesFromInternet(this@MainActivity) }
+        }
+    }
+
+    /**
+     * Uses the settings that come from the internet.
+     *
+     * The order of the parts of the home screen, the ones that are shown,
+     * the texts, the list of the qualities and the theme are all in the
+     * settings file. This is what makes it possible to change the screen
+     * of everybody's phone without a new APK.
+     */
+    private fun applyRemoteSettings() {
+        // 1) The order of the parts and the ones that are hidden.
+        applyRemoteSections()
+
+        // 2) The texts.
+        RemoteConfig.label(this, "download")?.let { binding.btnDownload.text = it }
+        RemoteConfig.label(this, "quality")?.let { binding.tvQualityLabel.text = it }
+        RemoteConfig.label(this, "url_hint")?.let { binding.etUrl.hint = it }
+        RemoteConfig.label(this, "whatsapp")?.let { binding.tvWhatsappLabel.text = it }
+        RemoteConfig.label(this, "downloads")?.let { binding.tvDownloadsLabel.text = it }
+        RemoteConfig.label(this, "telegram")?.let { binding.tvTelegramLabel.text = it }
+        RemoteConfig.label(this, "update")?.let { binding.btnUpdateYtDlpMain.text = it }
+
+        // 3) The list of the qualities.
+        applyRemoteQualities()
+
+        // 4) The theme.
+        applyRemoteTheme()
+    }
+
+    /**
+     * Puts the parts of the home screen in the order of the settings file
+     * and hides the ones that are not wanted.
+     */
+    private fun applyRemoteSections() {
+        val sections = RemoteConfig.sections(this) ?: return
+        val container = binding.homeSections ?: return
+        // The parts that the file names, in the order of the file.
+        val wanted = ArrayList<View>()
+        val hidden = ArrayList<View>()
+        for ((id, visible) in sections) {
+            val view = sectionView(id) ?: continue
+            if (visible) wanted.add(view) else hidden.add(view)
+        }
+        if (wanted.isEmpty() && hidden.isEmpty()) return
+        // The parts that the file does not name keep the place they have.
+        val named = (wanted + hidden).toSet()
+        val rest = ArrayList<View>()
+        for (i in 0 until container.childCount) {
+            val child = container.getChildAt(i)
+            if (child !in named) rest.add(child)
+        }
+        container.removeAllViews()
+        for (view in wanted) container.addView(view)
+        for (view in rest) container.addView(view)
+        for (view in hidden) {
+            view.visibility = View.GONE
+            container.addView(view)
+        }
+    }
+
+    /** The part of the home screen with this name. */
+    private fun sectionView(id: String): View? = when (id) {
+        "url" -> binding.sectionUrl
+        "quality" -> binding.sectionQuality
+        "cookies", "ytdlp" -> binding.sectionCookies
+        else -> null
+    }
+
+    /**
+     * Builds the list of the qualities from the settings file.
+     *
+     * The names in the file are the ones the app knows: "4k", "1080p",
+     * "720p", "480p", "360p", "240p" and "mp3". A name that the app does
+     * not know is left out, so that a wrong file cannot break the screen.
+     */
+    private fun applyRemoteQualities() {
+        val names = RemoteConfig.qualities(this) ?: return
+        val buttons = listOf(
+            binding.rb4k to "4k",
+            binding.rb1080p to "1080p",
+            binding.rb720p to "720p",
+            binding.rb480p to "480p",
+            binding.rb360p to "360p",
+            binding.rb240p to "240p",
+            binding.rbMp3 to "mp3"
+        )
+        val group = binding.rgQuality
+        // The button that is on now is remembered, so that it can be put
+        // back when the list is built again.
+        val wasChecked = group.checkedRadioButtonId
+        group.setOnCheckedChangeListener(null)
+        group.removeAllViews()
+        var firstId = -1
+        var checkedId = -1
+        for (name in names) {
+            val key = name.lowercase().trim()
+            val button = buttons.firstOrNull { it.second == key }?.first ?: continue
+            val label = RemoteConfig.label(this, "quality_$key")
+            if (label != null) button.text = label
+            group.addView(button)
+            if (firstId < 0) firstId = button.id
+            if (button.id == wasChecked) checkedId = button.id
+        }
+        group.setOnCheckedChangeListener { _, checkedId ->
+            for (i in 0 until group.childCount) {
+                val child = group.getChildAt(i) as? android.widget.RadioButton ?: continue
+                child.isChecked = child.id == checkedId
+            }
+        }
+        // The button that was on stays on. When there is none, the first
+        // one is used.
+        val toCheck = if (checkedId >= 0) checkedId else firstId
+        if (toCheck >= 0) group.check(toCheck)
+    }
+
+    /** The look of the app: "dark", "purple" or "light". */
+    private fun applyRemoteTheme() {
+        when (RemoteConfig.theme(this)?.lowercase()?.trim()) {
+            "light" -> binding.root.setBackgroundColor(0xFFF3F4F6.toInt())
+            "purple" -> binding.root.setBackgroundColor(0xFF1A0B2E.toInt())
+            "dark" -> binding.root.setBackgroundColor(0xFF0A0B10.toInt())
+            else -> Unit
+        }
     }
 
     override fun onDestroy() {
@@ -86,6 +298,7 @@ class MainActivity : AppCompatActivity() {
         dateExecutor.shutdownNow()
         mainHandler.removeCallbacks(dateRunnable)
         mainHandler.removeCallbacksAndMessages(null)
+        RemoteConfig.onSettingsChanged = null
         super.onDestroy()
     }
 

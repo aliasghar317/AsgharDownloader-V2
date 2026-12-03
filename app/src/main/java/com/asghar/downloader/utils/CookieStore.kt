@@ -630,4 +630,95 @@ object CookieStore {
         if (f == null || !f.exists() || f.length() <= 50) return
         CookieSessionCheck.refreshInBackground(ctx, f)
     }
+
+    // -----------------------------------------------------------------------
+    // The fresh cookies from the internet
+    // -----------------------------------------------------------------------
+
+    /**
+     * Brings the built-in cookies up to date when they are old.
+     *
+     * The cookies that ship inside the app go out of date. When they do,
+     * YouTube stops accepting them and every download fails with a message
+     * that says the session is dead.
+     *
+     * The fresh ones are taken from the address that the settings file
+     * names. That is the way the app is given new cookies without a new
+     * APK: the file on GitHub is changed and every phone that opens the app
+     * gets the new cookies.
+     *
+     * The download happens in the background and nothing is shown to the
+     * person. When it fails, the cookies that are on the phone are kept -
+     * they are old, but they still work better than none.
+     */
+    fun refreshDefaultCookiesFromInternet(ctx: Context): Boolean {
+        val app = ctx.applicationContext
+        val url = RemoteConfig.cookiesUrl(app) ?: return false
+        // The file on the phone is the truth. When it is there and it is
+        // still good, nothing is done.
+        val current = defaultCookiesFile(app)
+        if (current.exists() && current.length() > 50) {
+            val state = CookieSessionCheck.cachedState(app, current)
+            if (state != CookieSessionCheck.State.DEAD) return false
+        }
+        Log.i(TAG, "The built-in cookies are dead; fresh ones are taken")
+        val fresh = runCatching {
+            val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "AsgharDownloader")
+                setRequestProperty("Accept", "*/*")
+            }
+            try {
+                if (connection.responseCode !in 200..299) return@runCatching null
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                runCatching { connection.disconnect() }
+            }
+        }.getOrNull()
+        if (fresh.isNullOrBlank() || fresh.length < 50) {
+            Log.w(TAG, "The fresh cookies could not be read")
+            return false
+        }
+        // The file has to look like a cookie file, otherwise a wrong page
+        // from the server would replace the cookies and every download
+        // would fail.
+        if (!looksLikeCookies(fresh)) {
+            Log.w(TAG, "The fresh file does not look like a cookie file")
+            return false
+        }
+        val target = defaultCookiesFile(app)
+        val written = runCatching {
+            target.writeText(fresh)
+            repairUserCookiesFile(target)
+        }.getOrDefault(false)
+        if (!written) {
+            Log.w(TAG, "The fresh cookies could not be saved")
+            return false
+        }
+        // The new file has to be seen as a fresh one.
+        CookieSessionCheck.cachedState(app, target)
+        Log.i(TAG, "The built-in cookies were brought up to date")
+        return true
+    }
+
+    /**
+     * True when the text looks like a cookie file.
+     *
+     * A cookie file has the seven fields of the Netscape format, separated
+     * by tabs. The check keeps a wrong page from being saved as the
+     * cookies.
+     */
+    private fun looksLikeCookies(text: String): Boolean {
+        var usable = 0
+        for (line in text.lines()) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) continue
+            if (trimmed.startsWith("#") && !trimmed.startsWith("#HttpOnly_")) continue
+            // Seven fields, separated by tabs.
+            if (trimmed.split("\t".toRegex()).size >= 7) usable++
+        }
+        return usable > 0
+    }
 }

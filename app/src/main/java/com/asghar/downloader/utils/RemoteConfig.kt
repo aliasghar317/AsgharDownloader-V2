@@ -1,0 +1,330 @@
+package com.asghar.downloader.utils
+
+import android.content.Context
+import android.util.Log
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * The settings that come from the internet.
+ *
+ * This is the way the app is kept up to date without a new APK: the app
+ * reads a small file from GitHub, and everything that is in that file can
+ * be changed on the phones of everybody who has the app - the messages, the
+ * list of the qualities, which parts of the home screen are shown and in
+ * which order, the fresh cookies and so on.
+ *
+ * The file looks like this:
+ *
+ *   {
+ *     "message": { "show": true, "text": "Hello", "id": "welcome" },
+ *     "popup":   { "show": true, "title": "New", "body": "Text" },
+ *     "sections": [
+ *       { "id": "url",     "order": 1, "visible": true },
+ *       { "id": "quality", "order": 2, "visible": true }
+ *     ],
+ *     "labels": { "download": "Go", "quality": "Quality" },
+ *     "qualities": ["4K", "1080p", "720p", "MP3 Audio"],
+ *     "features": { "eq": true },
+ *     "cookies_url": "https://raw.githubusercontent.com/.../default_youtube_cookies.txt",
+ *     "theme": "dark"
+ *   }
+ *
+ * Everything in it is optional. A missing part simply means that the app
+ * keeps what it has.
+ *
+ * The file is only read once in a while, so that the app does not talk to
+ * the internet every time it is opened. When something goes wrong, the
+ * settings that are already on the phone are kept - the app must never stop
+ * working because a server did not answer.
+ */
+object RemoteConfig {
+
+    private const val TAG = "RemoteConfig"
+
+    /**
+     * The file that holds the settings.
+     *
+     * It is read from the branch of the work, so that it is there as soon
+     * as the change is pushed. When the pull request is merged, the
+     * address of the main branch can be used instead:
+     *
+     *   https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/remote-config.json
+     */
+    private const val CONFIG_URL =
+        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/refs/heads/arena/4dca2cd3-asghardownloader-v2/remote-config.json"
+
+    /** How long the settings on the phone are used before the file is read again. */
+    private const val REFRESH_AFTER_MS = 6L * 60L * 60L * 1000L
+
+    private const val KEY_LAST_CHECK = "remote_config_last_check"
+    private const val KEY_LAST_MESSAGE_ID = "remote_config_last_message_id"
+    private const val KEY_LAST_POPUP_ID = "remote_config_last_popup_id"
+
+    private const val CACHE_FILE = "remote_config.json"
+
+    /** True while the file is being read, so that it is not read twice at once. */
+    private val running = AtomicBoolean(false)
+
+    // ------------------------------------------------------------------ the file
+
+    /**
+     * The settings that are on the phone right now.
+     *
+     * They are read out of the small file that was saved the last time. If
+     * there is no file yet, the built-in ones are used, so the app always
+     * has something to work with.
+     */
+    @Volatile
+    private var cached: JSONObject = JSONObject()
+
+    /** The settings that came from the internet the last time. */
+    @Volatile
+    private var fromInternet: JSONObject = JSONObject()
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences("remote_config", Context.MODE_PRIVATE)
+
+    private fun cacheFile(context: Context) = File(context.applicationContext.filesDir, CACHE_FILE)
+
+    /**
+     * Reads the settings from the phone and returns them.
+     *
+     * This is called when the app is opened. It never waits for the
+     * internet: the file that is on the phone is used straight away.
+     */
+    fun load(context: Context): JSONObject {
+        val app = context.applicationContext
+        synchronized(this) {
+            if (cached.length() > 0) return cached
+            cached = runCatching {
+                val file = cacheFile(app)
+                if (file.exists() && file.length() > 0) {
+                    JSONObject(file.readText())
+                } else {
+                    JSONObject()
+                }
+            }.getOrDefault(JSONObject())
+            return cached
+        }
+    }
+
+    /**
+     * Reads the settings from GitHub, in the background.
+     *
+     * The result is saved on the phone and is used from the next time the
+     * app is opened. Nothing is shown to the person: a failure here is not
+     * an error for them, the settings that are already there keep working.
+     */
+    fun refresh(context: Context, force: Boolean = false) {
+        val app = context.applicationContext
+        if (!running.compareAndSet(false, true)) return
+        Thread {
+            try {
+                val now = System.currentTimeMillis()
+                val last = prefs(app).getLong(KEY_LAST_CHECK, 0L)
+                if (!force && now - last < REFRESH_AFTER_MS) {
+                    Log.i(TAG, "The settings were read recently; nothing to do")
+                    return@Thread
+                }
+                val text = download(CONFIG_URL)
+                if (text.isNullOrBlank()) {
+                    Log.w(TAG, "The settings file did not answer")
+                    // A failed check is tried again a little later, but not
+                    // on every single start of the app.
+                    prefs(app).edit().putLong(KEY_LAST_CHECK, now - REFRESH_AFTER_MS / 4).apply()
+                    return@Thread
+                }
+                val json = runCatching { JSONObject(text) }.getOrNull()
+                if (json == null) {
+                    Log.w(TAG, "The settings file could not be read")
+                    prefs(app).edit().putLong(KEY_LAST_CHECK, now - REFRESH_AFTER_MS / 4).apply()
+                    return@Thread
+                }
+                // Only a file that really is a settings file is kept. A
+                // wrong file must never break the app.
+                if (json.length() == 0) {
+                    Log.w(TAG, "The settings file is empty")
+                    prefs(app).edit().putLong(KEY_LAST_CHECK, now - REFRESH_AFTER_MS / 4).apply()
+                    return@Thread
+                }
+                runCatching { cacheFile(app).writeText(text) }
+                fromInternet = json
+                cached = json
+                prefs(app).edit().putLong(KEY_LAST_CHECK, now).apply()
+                Log.i(TAG, "The settings were read from the internet")
+                // The screen is put on at once, so that the new settings
+                // are there without waiting for the next time the app is
+                // opened.
+                runCatching { onSettingsChanged?.invoke() }
+            } catch (e: Throwable) {
+                Log.w(TAG, "The settings could not be read", e)
+            } finally {
+                running.set(false)
+            }
+        }.apply {
+            isDaemon = true
+            name = "remote-config"
+        }.start()
+    }
+
+    /** Reads a text file from the internet. Returns null when it does not work. */
+    private fun download(url: String): String? {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "AsgharDownloader")
+                setRequestProperty("Accept", "*/*")
+            }
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                Log.w(TAG, "The file was refused with the code $code")
+                return null
+            }
+            connection.inputStream.bufferedReader().use { it.readText() }
+        } catch (e: Throwable) {
+            Log.w(TAG, "The file could not be read", e)
+            null
+        } finally {
+            try {
+                connection?.disconnect()
+            } catch (ignored: Throwable) {
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ the parts
+
+    /** The text of a message, or null when there is no message for now. */
+    fun message(context: Context): String? {
+        val json = load(context)
+        val part = json.optJSONObject("message") ?: return null
+        if (!part.optBoolean("show", false)) return null
+        val text = part.optString("text").trim()
+        if (text.isEmpty()) return null
+        // A message with an id is only shown once. That way a message that
+        // was read is not shown again the next day.
+        val id = part.optString("id").trim()
+        if (id.isNotEmpty()) {
+            val app = context.applicationContext
+            if (prefs(app).getString(KEY_LAST_MESSAGE_ID, "") == id) return null
+            prefs(app).edit().putString(KEY_LAST_MESSAGE_ID, id).apply()
+        }
+        return text
+    }
+
+    /** The title and the text of the pop-up, or null when there is none. */
+    fun popup(context: Context): Pair<String, String>? {
+        val json = load(context)
+        val part = json.optJSONObject("popup") ?: return null
+        if (!part.optBoolean("show", false)) return null
+        val title = part.optString("title").trim()
+        val body = part.optString("body").trim()
+        if (body.isEmpty()) return null
+        val id = part.optString("id").trim()
+        if (id.isNotEmpty()) {
+            val app = context.applicationContext
+            if (prefs(app).getString(KEY_LAST_POPUP_ID, "") == id) return null
+            prefs(app).edit().putString(KEY_LAST_POPUP_ID, id).apply()
+        }
+        return title to body
+    }
+
+    /**
+     * The parts of the home screen and the order they are in.
+     *
+     * The result is a list of the id of the part and whether it is shown.
+     * A part that is not in the file is left alone, so that a file that
+     * only changes one thing does not hide the rest.
+     */
+    fun sections(context: Context): List<Pair<String, Boolean>>? {
+        val json = load(context)
+        val array = json.optJSONArray("sections") ?: return null
+        if (array.length() == 0) return null
+        val result = ArrayList<Pair<String, Boolean>>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val id = item.optString("id").trim()
+            if (id.isEmpty()) continue
+            result.add(id to item.optBoolean("visible", true))
+        }
+        if (result.isEmpty()) return null
+        return result
+    }
+
+    /** A text that was changed in the file. Returns null when it is not there. */
+    fun label(context: Context, key: String): String? {
+        val json = load(context)
+        val labels = json.optJSONObject("labels") ?: return null
+        val text = labels.optString(key).trim()
+        return if (text.isEmpty()) null else text
+    }
+
+    /**
+     * The list of the qualities.
+     *
+     * The first one is the one that is used when the app is opened. The
+     * names are the ones the app knows: "4k", "1080p", "720p", "480p",
+     * "360p", "240p" and "mp3".
+     */
+    fun qualities(context: Context): List<String>? {
+        val json = load(context)
+        val array = json.optJSONArray("qualities") ?: return null
+        if (array.length() == 0) return null
+        val result = ArrayList<String>()
+        for (i in 0 until array.length()) {
+            val item = array.optString(i).trim()
+            if (item.isEmpty()) continue
+            result.add(item)
+        }
+        return if (result.isEmpty()) null else result
+    }
+
+    /** True when a feature is switched on. A feature that is not in the file is on. */
+    fun feature(context: Context, key: String, default: Boolean = true): Boolean {
+        val json = load(context)
+        val features = json.optJSONObject("features") ?: return default
+        if (!features.has(key)) return default
+        return features.optBoolean(key, default)
+    }
+
+    /** The name of the look of the app: "dark", "purple" or "light". */
+    fun theme(context: Context): String? {
+        val json = load(context)
+        val theme = json.optString("theme").trim()
+        return if (theme.isEmpty()) null else theme
+    }
+
+    /**
+     * The address of the fresh cookies.
+     *
+     * Returns null when the file does not say anything about them, and the
+     * app then keeps the cookies that are on the phone.
+     */
+    fun cookiesUrl(context: Context): String? {
+        val json = load(context)
+        val url = json.optString("cookies_url").trim()
+        return if (url.isEmpty()) null else url
+    }
+
+    /** The time of the last check, for the screen that shows it. */
+    fun lastCheck(context: Context): Long =
+        prefs(context.applicationContext).getLong(KEY_LAST_CHECK, 0L)
+
+    /**
+     * Called when the settings were read, so that the screen can be put
+     * on at once and the person does not have to wait for the next time
+     * the app is opened.
+     */
+    @Volatile
+    var onSettingsChanged: (() -> Unit)? = null
+
+    /** True when the settings that came from the internet are newer than the ones on the phone. */
+    fun hasFreshSettings(): Boolean = fromInternet.length() > 0
+}

@@ -232,8 +232,15 @@ def main():
     # video and the quality.
     check("the quality comes right after the DOWNLOAD button",
           main_src.find("@+id/btnDownload") < main_src.find("@+id/tvQualityLabel"))
+    # The cookie box is under the quality list. It is now in the box of the
+    # parts of the home screen, so that the order of the parts can be
+    # changed by the settings file.
     check("the cookie box is under the quality list",
-          main_src.find("@+id/rgQuality") < main_src.find("@+id/btnYoutubeSignIn"))
+          main_src.find("@+id/rgQuality") < main_src.find("@+id/sectionCookies"))
+    check("the parts of the home screen are in a box of their own",
+          "@+id/homeSections" in main_src)
+    check("the box of the parts holds the link",
+          main_src.find("@+id/homeSections") < main_src.find("@+id/sectionUrl"))
     # The date opens the cookies screen, the button does the update. Nothing
     # else on the screen may start an update.
     check("the date opens the cookies screen",

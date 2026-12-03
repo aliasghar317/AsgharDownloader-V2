@@ -85,7 +85,14 @@ WHAT IS IN THE FILE
                   ytdlp    the date of the engine and the Update button
                   cookies  the box of the cookies
 
-  labels       the words on the home screen.
+  labels       the words on the home screen. The ones about the state
+               of the engine are:
+                 engine_latest   written after the date when the engine
+                                 on the phone is the newest one
+                 engine_newer   written after the date when a newer
+                                 engine is there. The number of the build
+                                 is written with it, so that it is clear
+                                 which one it is
 
   qualities    the list of the qualities. Only these are known:
                 4k, 1080p, 720p, 480p, 360p, 240p, mp3

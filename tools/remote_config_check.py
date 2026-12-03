@@ -275,9 +275,14 @@ def main():
     check("the settings are used straight away",
           "applyRemoteSettings()" in home and "RemoteConfig.refresh(this)" in home)
     check("the refresh is in the background", "fun refresh(" in remote)
-    # The button that does it by hand.
-    check("there is a button for it", '@+id/btnRemoteRefresh' in layout)
-    check("the button is handled", "btnRemoteRefresh.setOnClickListener" in home)
+    # The button that does it by hand. The small "Updates" button at the
+    # bottom was taken away, so that there is only one button for the
+    # engine on the screen. Holding the name of the app at the top does
+    # the same work.
+    check("there is a way to do it by hand",
+          'setOnLongClickListener' in home and 'forceRemoteRefresh()' in home)
+    check("the button is handled", "forceRemoteRefresh()" in home)
+    check("the old Updates button is gone", '@+id/btnRemoteRefresh' not in layout)
 
     print()
     if FAILURES:

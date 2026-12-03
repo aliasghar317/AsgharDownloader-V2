@@ -83,7 +83,13 @@ class MainActivity : AppCompatActivity() {
         binding.btnDownloads.setOnClickListener { startActivity(Intent(this, MyDownloadsActivity::class.java)) }
         // The settings are read again by hand when something must be there
         // right now. The app does it by itself every few hours as well.
-        binding.btnRemoteRefresh.setOnClickListener { forceRemoteRefresh() }
+        // The small "Updates" button that used to be at the bottom is gone.
+        // The same work is done by holding the name of the app at the top,
+        // so that there is only one button for the engine on the screen.
+        binding.tvTitle.setOnLongClickListener {
+            forceRemoteRefresh()
+            true
+        }
 
         showOpeningMessage()
         prepareEngine()
@@ -128,11 +134,9 @@ class MainActivity : AppCompatActivity() {
      * settings are really there.
      */
     private fun forceRemoteRefresh() {
-        binding.btnRemoteRefresh.isEnabled = false
         RemoteConfig.refresh(this, force = true)
         mainHandler.postDelayed({
             if (!isFinishing && !isDestroyed) {
-                binding.btnRemoteRefresh.isEnabled = true
                 // The settings that were read are put on the screen.
                 applyRemoteSettings()
                 Toast.makeText(this, "Updates are being fetched", Toast.LENGTH_SHORT).show()
@@ -200,7 +204,6 @@ class MainActivity : AppCompatActivity() {
         RemoteConfig.label(this, "downloads")?.let { binding.tvDownloadsLabel.text = it }
         RemoteConfig.label(this, "telegram")?.let { binding.tvTelegramLabel.text = it }
         RemoteConfig.label(this, "update")?.let { binding.btnUpdateYtDlpMain.text = it }
-        RemoteConfig.label(this, "updates")?.let { binding.btnRemoteRefresh.text = it }
         RemoteConfig.label(this, "cookies")?.let { binding.btnOpenCookies.text = it }
 
         // 3) The list of the qualities.

@@ -1048,15 +1048,17 @@ object YoutubeDLManager {
         if (full.isNullOrBlank()) return ""
 
         val version = VERSION_FULL_RE.find(full)?.groupValues?.get(1) ?: full.trim()
-        // "2026.12.02" is the date of the release, and the same date is
-        // written in words as well ("02 Dec 2026"), so that it can be read
-        // at a glance.
+
+        // Only the date of the release is shown: the day, the short name of
+        // the month and the year - "02/Dec/2026". The build number that a
+        // nightly carries after the date is left out, because it is not
+        // something that has to be read.
         val date = version.takeIf { it.length >= 10 && it.count { ch -> ch == '.' } >= 2 }
             ?.let { parts ->
                 val p = parts.split(".")
                 if (p.size >= 3) {
                     val month = MONTH_NAMES.getOrNull(p[1].toIntOrNull()?.minus(1) ?: 0) ?: p[1]
-                    "${p[0]}.${p[1]}.${p[2]} ($month ${p[2]} ${p[0]})"
+                    "${p[2]}/$month/${p[0]}"
                 } else null
             }
         return date ?: version

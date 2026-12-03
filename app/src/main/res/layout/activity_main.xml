@@ -76,7 +76,7 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:gravity="center_vertical"
-            android:text="yt-dlp: checking…"
+            android:text="Checking…"
             android:textColor="#8B5CF6"
             android:textSize="12sp" />
 

@@ -87,15 +87,15 @@ class MainActivity : AppCompatActivity() {
      * shown in the log of the app and on the Downloads screen.
      */
     private fun refreshEngineDate() {
-        binding.tvYtDlpDate.text = "yt-dlp: checking…"
+        binding.tvYtDlpDate.text = "Checking…"
         engineExecutor.execute {
             val date = YoutubeDLManager.installedEngineDate(this)
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
                     binding.tvYtDlpDate.text = if (date.isNullOrBlank()) {
-                        "yt-dlp: date unknown"
+                        "Date unknown"
                     } else {
-                        "yt-dlp: $date"
+                        date
                     }
                 }
             }
@@ -127,13 +127,13 @@ class MainActivity : AppCompatActivity() {
                     binding.btnUpdateYtDlpMain.isEnabled = true
                     binding.btnUpdateYtDlpMain.alpha = 1f
                     binding.tvYtDlpDate.text = if (date.isNullOrBlank()) {
-                        "yt-dlp: date unknown"
+                        "Date unknown"
                     } else {
-                        "yt-dlp: $date"
+                        date
                     }
                     val msg = when (result) {
                         YoutubeDLManager.UpdateResult.UPDATED ->
-                            "yt-dlp updated. Running version: $date"
+                            "yt-dlp updated to $date"
                         YoutubeDLManager.UpdateResult.ALREADY_LATEST ->
                             "yt-dlp is already up to date ($date)."
                         YoutubeDLManager.UpdateResult.NO_INTERNET ->

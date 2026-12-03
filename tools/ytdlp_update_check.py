@@ -242,9 +242,17 @@ def main():
           "ENGINE_UNAVAILABLE" in manager_src)
     check("the broken engine does not claim to need 3 MB",
           "ENGINE_UNAVAILABLE" in home_src)
-    # The date is shown in both forms, so that it is easy to read.
-    check("the date is shown in the short form as well",
+    # The date is shown as the day, the short name of the month and the
+    # year - "02/Dec/2026". Nothing else.
+    check("the date is written with the short name of the month",
           "MONTH_NAMES" in manager_src)
+    check("the date is written as day/month/year",
+          '"${p[2]}/$month/${p[0]}"' in manager_src)
+    check("the build number is not shown",
+          "($month ${p[2]} ${p[0]})" not in manager_src)
+    check("the line shows the date and nothing else",
+          '"yt-dlp: $date"' not in home_src and
+          "yt-dlp: $date" not in home_src)
 
     print("6) the bundled runtime is still installed on a fresh install")
     check("the bundled runtime is installed", "installBundledYtDlp" in src)

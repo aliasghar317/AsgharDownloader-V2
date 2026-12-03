@@ -90,10 +90,19 @@ class PlatformVideosActivity : AppCompatActivity() {
             holder.itemView.setOnClickListener { play(task) }
             holder.itemView.setOnLongClickListener {
                 androidx.appcompat.app.AlertDialog.Builder(this@PlatformVideosActivity)
-                    .setTitle("Delete video?")
+                    .setTitle(
+                        com.asghar.downloader.utils.RemoteConfig.dialogLabel(this@PlatformVideosActivity, "delete_video")
+                            ?: "Delete video?"
+                    )
                     .setMessage(task.title)
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Delete") { _, _ ->
+                    .setNegativeButton(
+                        com.asghar.downloader.utils.RemoteConfig.dialogLabel(this@PlatformVideosActivity, "cancel")
+                            ?: "Cancel", null
+                    )
+                    .setPositiveButton(
+                        com.asghar.downloader.utils.RemoteConfig.dialogLabel(this@PlatformVideosActivity, "delete")
+                            ?: "Delete"
+                    ) { _, _ ->
                         DownloadStorage.deletePublishedFile(this@PlatformVideosActivity, task.outputPath)
                         java.io.File(task.workDir).deleteRecursively()
                         DownloadStore.remove(this@PlatformVideosActivity, task.id)

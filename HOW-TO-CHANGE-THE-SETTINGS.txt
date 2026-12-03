@@ -118,6 +118,24 @@ WHAT IS IN THE FILE
                   status   the words that say what state a download is in
                   show     what is shown in the list
 
+  folders     the names of the folders in the list of downloads:
+                 downloading, downloaded, available, videos, audios, other
+
+  cookies     the screen of the cookies:
+                 parts    the parts of the screen. false hides them.
+                          The parts are help, badge, sets, default, form
+                 labels   the words on the screen and on the buttons
+                 steps    the steps that say how the cookies are taken
+
+  dialogs     the small windows that are shown to the person:
+                 labels   the words on the buttons of the windows
+                 welcome  the window that is shown the first time the app
+                          is opened. The names are title and body
+
+  links       the addresses of the buttons at the bottom of the home
+               screen:
+                 whatsapp, telegram
+
   cookies_url  where the fresh cookies are taken from.
 
 

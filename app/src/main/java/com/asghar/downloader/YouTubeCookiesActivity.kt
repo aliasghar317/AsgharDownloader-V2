@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.asghar.downloader.utils.CookieStore
+import com.asghar.downloader.utils.RemoteConfig
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -76,6 +77,9 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         tvNoCustomSets = findViewById(R.id.tvNoCustomSets)
         cookieSetsContainer = findViewById(R.id.cookieSetsContainer)
         rbDefaultSet = findViewById(R.id.rbDefaultSet)
+        // The words and the parts of this screen come from the settings
+        // file, so that they can be changed without a new APK.
+        applyRemoteCookiesSettings()
 
         // The buttons at the bottom must stay above the navigation buttons
         // of the phone, otherwise they are half hidden and cannot be
@@ -91,7 +95,9 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btnClose).setOnClickListener { finish() }
 
         val help = findViewById<TextView>(R.id.tvHelp)
-        help.text = buildString {
+        // The steps come from the settings file.
+        val steps = RemoteConfig.cookiesSteps(this)
+        help.text = if (steps.isNotEmpty()) steps.joinToString("\n") else buildString {
             append("1. Open youtube.com in Chrome/Firefox on desktop\n")
             append("2. Install browser extension: \"EditThisCookie\" or \"Get cookies.txt\"\n")
             append("3. Go to youtube.com, log in, click the extension icon\n")
@@ -105,7 +111,11 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         btnSave.setOnClickListener {
             val text = etCookies.text.toString()
             if (text.isBlank()) {
-                Toast.makeText(this, "Paste cookies first", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    RemoteConfig.dialogLabel(this, "paste_first") ?: "Paste cookies first",
+                    Toast.LENGTH_SHORT
+                ).show()
                 return@setOnClickListener
             }
             val name = etSetName.text.toString().trim()
@@ -154,9 +164,9 @@ class YouTubeCookiesActivity : AppCompatActivity() {
             }
 
             AlertDialog.Builder(this)
-                .setTitle("Clear which cookies?")
+                .setTitle(RemoteConfig.dialogLabel(this, "clear_cookies") ?: "Clear which cookies?")
                 .setItems(options.toTypedArray()) { _, which -> applyClear(targets[which]) }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(RemoteConfig.dialogLabel(this, "cancel") ?: "Cancel", null)
                 .show()
         }
 
@@ -245,6 +255,46 @@ class YouTubeCookiesActivity : AppCompatActivity() {
      * Rebuilds the whole screen: the badge, the list of stored sets, the state
      * of the built-in set and the paste box.
      */
+    /**
+     * Uses the parts and the words of this screen that come from the
+     * settings file.
+     */
+    private fun applyRemoteCookiesSettings() {
+        RemoteConfig.cookiesLabel(this, "title")?.let {
+            findViewById<TextView>(R.id.tvTitle).text = it
+        }
+        RemoteConfig.cookiesLabel(this, "your_sets")?.let {
+            findViewById<TextView>(R.id.tvYourSets).text = it
+        }
+        RemoteConfig.cookiesLabel(this, "how_to")?.let {
+            findViewById<TextView>(R.id.tvHowTo).text = it
+        }
+        RemoteConfig.cookiesLabel(this, "no_custom_sets")?.let { tvNoCustomSets.text = it }
+        RemoteConfig.cookiesLabel(this, "default_set")?.let { rbDefaultSet.text = it }
+        RemoteConfig.cookiesLabel(this, "default_active")?.let { tvDefaultState.text = it }
+        RemoteConfig.cookiesLabel(this, "restore_default")?.let { btnRestoreDefault.text = it }
+        RemoteConfig.cookiesLabel(this, "remove_default")?.let { btnClearDefault.text = it }
+        RemoteConfig.cookiesLabel(this, "save")?.let { btnSave.text = it }
+        RemoteConfig.cookiesLabel(this, "clear")?.let { btnClear.text = it }
+        RemoteConfig.cookiesLabel(this, "set_name_hint")?.let { etSetName.hint = it }
+        RemoteConfig.cookiesLabel(this, "cookies_hint")?.let { etCookies.hint = it }
+        RemoteConfig.cookiesLabel(this, "badge")?.let { tvCookieBadge.text = it }
+        RemoteConfig.cookiesLabel(this, "added")?.let { tvCookieStatus.text = it }
+
+        hideCookiePart("help", findViewById(R.id.tvHelp))
+        hideCookiePart("badge", tvCookieBadge)
+        hideCookiePart("sets", findViewById(R.id.cookieSetsContainer))
+        hideCookiePart("default", findViewById(R.id.defaultSetRow))
+        hideCookiePart("form", findViewById(R.id.cookieStatusContainer))
+    }
+
+    /** Hides a part of this screen when the settings file says so. */
+    private fun hideCookiePart(key: String, view: View?) {
+        if (view == null) return
+        val wanted = RemoteConfig.cookiesPart(this, key) ?: return
+        view.visibility = if (wanted) View.VISIBLE else View.GONE
+    }
+
     private fun refreshStatus() {
         val active = CookieStore.activeCustomNamePublic(this)
         val names = CookieStore.listCustomNames(this)

@@ -94,7 +94,8 @@ problems = []
 
 # The parts of the file that the app reads.
 for key in ("message", "popup", "sections", "labels", "qualities",
-            "features", "theme", "player", "downloads", "cookies_url"):
+            "features", "theme", "player", "downloads", "cookies",
+            "dialogs", "folders", "links", "cookies_url"):
     if key not in data:
         problems.append("the file has no '%s'" % key)
 
@@ -135,6 +136,32 @@ known_dl = {"cookies", "build", "crash", "empty"}
 for k in data.get("downloads", {}).get("parts", {}):
     if k not in known_dl:
         problems.append("the part '%s' of the downloads screen is not one the app knows" % k)
+
+# The parts of the cookies screen.
+known_cookies = {"help", "badge", "sets", "default", "form"}
+for k in data.get("cookies", {}).get("parts", {}):
+    if k not in known_cookies:
+        problems.append("the part '%s' of the cookies screen is not one the app knows" % k)
+
+# The names of the folders.
+known_folders = {"downloading", "downloaded", "available", "videos",
+                 "audios", "other"}
+for k in data.get("folders", {}).get("labels", {}):
+    if k not in known_folders:
+        problems.append("the folder word '%s' is not one the app knows" % k)
+
+# The addresses of the buttons.
+for k, v in data.get("links", {}).items():
+    if k.startswith("_"):
+        continue
+    if not str(v).startswith("https://"):
+        problems.append("the address of '%s' is not a full address" % k)
+
+# The steps of the cookies must be a list of lines.
+if "steps" in data.get("cookies", {}):
+    steps = data["cookies"]["steps"]
+    if not isinstance(steps, list) or not all(isinstance(x, str) for x in steps):
+        problems.append("the steps of the cookies must be a list of lines")
 
 # The address of the cookies.
 url = str(data.get("cookies_url", ""))

@@ -87,6 +87,50 @@
   },
   "cookies_url": "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/app/src/main/assets/cookies/default_youtube_cookies.txt",
   "theme": "dark",
+  "downloads": {
+    "_readme": [
+      "The downloads screen.",
+      "  parts  - the lines of the screen. false hides them.",
+      "           cookies, build, crash, empty",
+      "  labels - the words on the screen and on the buttons",
+      "  status - the words that say what state a download is in",
+      "  show   - what is shown in the list"
+    ],
+    "parts": {
+      "cookies": true,
+      "build": true,
+      "crash": true,
+      "empty": true
+    },
+    "labels": {
+      "title": "Downloads",
+      "videos_title": "Videos",
+      "cookies": "Cookies:",
+      "build": "App build:",
+      "crash": "Last crash:",
+      "empty": "No downloads yet",
+      "pause": "Pause",
+      "resume": "Resume",
+      "play": "Play",
+      "retry": "Retry",
+      "delete": "Delete",
+      "delete_title": "Delete download?",
+      "this_download": "This download",
+      "cancel": "Cancel",
+      "starting": "Starting",
+      "videos": "videos"
+    },
+    "status": {
+      "paused": "Paused",
+      "failed": "Failed",
+      "watched": "watched",
+      "not_open": "Not open",
+      "finished": "Finished"
+    },
+    "show": {
+      "meta": true
+    }
+  },
   "player": {
     "_readme": [
       "The parts of the video player.",

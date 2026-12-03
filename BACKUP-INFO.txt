@@ -1,0 +1,85 @@
+================================================================
+  BACKUP OF AsgharDownloader-V2  ->  AsgharDownloader-V3
+================================================================
+
+This backup has the remote-settings work in it: the app is kept up to
+date from one small file on github, without a new APK.
+
+The file to download is:
+
+    AsgharDownloader-V3.zip
+
+Size : 3.2 MB (3,323,261 bytes)
+SHA256 : e5a0a71385662f9b61bf6eae47dd8437adaee7c7c4a1283d6e2929ddbe36ec04
+
+----------------------------------------------------------------
+THE OTHER FILES
+----------------------------------------------------------------
+
+  AsgharDownloader-V3-source-only.zip   the app and the tools only
+    Size : 3.2 MB (3,323,261 bytes)
+    SHA256 : e5a0a71385662f9b61bf6eae47dd8437adaee7c7c4a1283d6e2929ddbe36ec04
+
+  .backup/AsgharDownloader-V3-backup.bundle   the whole git history
+    Size : 3.3 MB (3,470,088 bytes)
+    SHA256 : f9fd885e041d6d6b459f788c76fe8d6274224dbded0ed1d23b64984c37bbec13
+
+----------------------------------------------------------------
+THE SETTINGS HAVE A PLACE OF THEIR OWN
+----------------------------------------------------------------
+
+  The settings file is on the branch "config-live", at:
+
+    https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/remote-config.json
+
+  That branch holds only two things: the settings file and the fresh
+  cookies. The code of the app is not there, so the settings can be
+  changed without touching the code and without a new build.
+
+  The app reads that branch first, and the main branch after it, so the
+  settings keep coming even if the branch is closed.
+
+----------------------------------------------------------------
+HOW IT WAS CHECKED
+----------------------------------------------------------------
+
+  1. The file count of the repository and of the unpacked ZIP are the
+     same: 110 files and 110 files. Nothing is missing.
+
+  2. The list of the files was compared one by one. There was no
+     difference at all.
+
+  3. The bundle was checked by git itself:
+     "The bundle records a complete history."
+
+  4. The last commit that is in the backup:
+        origin/main   1f50208
+
+----------------------------------------------------------------
+HOW TO USE IT
+----------------------------------------------------------------
+
+To open the code:  unzip it and open the AsgharDownloader-V3 folder
+                   in Android Studio. It builds as it is.
+
+To make the repository AsgharDownloader-V3 on github.com:
+
+  1. Make an empty repository AsgharDownloader-V3 (no README,
+     no .gitignore, no license).
+
+  2. In this project there is a script that does the whole thing:
+
+       bash tools/make_v3_backup.sh
+
+     It copies every file and the whole history into that repository.
+     The repository AsgharDownloader-V2 is only read from, never
+     changed.
+
+----------------------------------------------------------------
+THE ORIGINAL REPOSITORY IS SAFE
+----------------------------------------------------------------
+
+The repository AsgharDownloader-V2 was not changed by this backup.
+Its working tree is clean and the last commit is 1f50208.
+
+================================================================

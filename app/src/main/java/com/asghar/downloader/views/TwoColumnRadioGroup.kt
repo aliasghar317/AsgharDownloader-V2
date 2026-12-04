@@ -2,6 +2,7 @@ package com.asghar.downloader.views
 
 import android.content.Context
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.widget.RadioGroup
 
 /**
@@ -33,6 +34,29 @@ class TwoColumnRadioGroup @JvmOverloads constructor(
 ) : RadioGroup(context, attrs) {
 
     private var leftCount = 0
+
+    /**
+     * A tap anywhere inside the two columns selects the option under the
+     * finger.
+     *
+     * The options are placed by hand, and on one phone a tap in the empty
+     * part of a column never reached the option that is drawn there, so
+     * the quality stayed on its old value no matter what was tapped. The
+     * group therefore watches every released tap: if the touch was not
+     * taken by a child, the option under the finger is checked anyway.
+     * A tap that a child already handled arrives here as "handled" and is
+     * left alone, so nothing is selected twice.
+     */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val handled = super.dispatchTouchEvent(ev)
+        if (!handled && ev.actionMasked == MotionEvent.ACTION_UP) {
+            val hit = childAt(ev.x.toInt(), ev.y.toInt())
+            if (hit is android.widget.RadioButton && hit.isEnabled) {
+                check(hit.id)
+            }
+        }
+        return handled
+    }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val n = childCount

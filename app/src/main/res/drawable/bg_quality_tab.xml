@@ -14,13 +14,13 @@
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="18dp" />
-            <solid android:color="#408B2CFF" />
+            <solid android:color="#598B2CFF" />
         </shape>
     </item>
     <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
         <shape android:shape="rectangle">
             <corners android:radius="17dp" />
-            <solid android:color="#59A03BFF" />
+            <solid android:color="#73A03BFF" />
         </shape>
     </item>
 
@@ -32,9 +32,9 @@
                     <corners android:radius="16dp" />
                     <gradient
                         android:angle="0"
-                        android:startColor="#7A1BFF"
-                        android:centerColor="#6500E8"
-                        android:endColor="#3900C8" />
+                        android:startColor="#8C2BFF"
+                        android:centerColor="#7A1BFF"
+                        android:endColor="#4D00E8" />
                 </shape>
             </item>
             <!-- The magenta rim along the bottom edge. -->
@@ -53,7 +53,7 @@
                 <shape android:shape="rectangle">
                     <corners android:radius="16dp" />
                     <gradient android:angle="270">
-                        <item android:offset="0" android:color="#8CC77DFF" />
+                        <item android:offset="0" android:color="#A6C77DFF" />
                         <item android:offset="0.22" android:color="#26C77DFF" />
                         <item android:offset="1" android:color="#00C77DFF" />
                     </gradient>
@@ -63,7 +63,7 @@
             <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="16dp" />
-                    <stroke android:width="1.2dp" android:color="#80D9A0FF" />
+                    <stroke android:width="1.4dp" android:color="#A6D9A0FF" />
                 </shape>
             </item>
         </layer-list>

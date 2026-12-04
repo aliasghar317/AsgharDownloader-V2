@@ -16,20 +16,20 @@
             <corners android:radius="20dp" />
             <gradient
                 android:angle="0"
-                android:startColor="#407200FF"
-                android:centerColor="#333900C8"
-                android:endColor="#3300C8FF" />
+                android:startColor="#597200FF"
+                android:centerColor="#403900C8"
+                android:endColor="#4000C8FF" />
         </shape>
     </item>
     <!-- The gradient border. -->
-    <item android:left="1.6dp" android:top="1.6dp" android:right="1.6dp" android:bottom="1.6dp">
+    <item android:left="1.8dp" android:top="1.8dp" android:right="1.8dp" android:bottom="1.8dp">
         <shape android:shape="rectangle">
             <corners android:radius="18dp" />
             <gradient
                 android:angle="0"
-                android:startColor="#A64BFF"
-                android:centerColor="#5B1BE0"
-                android:endColor="#12D8FF" />
+                android:startColor="#CC6B3BFF"
+                android:centerColor="#8A2BFF"
+                android:endColor="#33E8FF" />
         </shape>
     </item>
     <!-- The midnight blue glass. -->
@@ -47,8 +47,8 @@
                     <corners android:radius="16.5dp" />
                     <gradient
                         android:angle="0"
-                        android:startColor="#2E7200FF"
-                        android:centerColor="#007200FF"
+                        android:startColor="#3D7200FF"
+                        android:centerColor="#0D7200FF"
                         android:endColor="#00000000" />
                 </shape>
             </item>

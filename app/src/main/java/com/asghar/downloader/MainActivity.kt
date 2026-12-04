@@ -102,13 +102,10 @@ class MainActivity : AppCompatActivity() {
         binding.btnOpenCookies.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         // The whole cookie row is a tap target as well, so the screen opens
         // from the icon, the words and the check badge alike.
+        applyBrandTypefaces()
         binding.rowCookies.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         // The round button on the right of the link field empties it.
         binding.btnClearUrl.setOnClickListener { binding.etUrl.setText("") }
-        // The gear in the upper-right corner brings the settings from the
-        // internet again, which is the same thing a long press on the name
-        // of the app does.
-        binding.btnSettings.setOnClickListener { forceRemoteRefresh() }
         // The addresses come from the settings file, so that they can be
         // changed without a new APK.
         binding.btnWhatsapp.setOnClickListener {
@@ -171,6 +168,34 @@ class MainActivity : AppCompatActivity() {
      * message says that it worked, so that the person knows that the new
      * settings are really there.
      */
+    /**
+     * Puts the brand faces on every text of the home screen.
+     *
+     * The device this app was screenshotted on renders its system font in
+     * a serif face, so the faces cannot be inherited from the device: they
+     * are chosen here, per role, from the ones that ship in the assets.
+     */
+    private fun applyBrandTypefaces() {
+        fun walk(v: android.view.View) {
+            if (v is android.widget.TextView && v !is com.asghar.downloader.views.BrandTitleView) {
+                v.typeface = when (v.id) {
+                    R.id.tvHeaderTagline, R.id.tvFooterTagline ->
+                        com.asghar.downloader.views.BrandTypefaces.italic(this)
+                    R.id.btnDownloadLabel, R.id.tvQualityLabel, R.id.btnOpenCookies,
+                    R.id.tvYtDlpDate, R.id.btnUpdateYtDlpMain ->
+                        com.asghar.downloader.views.BrandTypefaces.bold(this)
+                    R.id.tvWhatsappLabel, R.id.tvDownloadsLabel, R.id.tvTelegramLabel ->
+                        com.asghar.downloader.views.BrandTypefaces.semibold(this)
+                    else -> com.asghar.downloader.views.BrandTypefaces.regular(this)
+                }
+            }
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+        }
+        walk(binding.root)
+    }
+
     private fun forceRemoteRefresh() {
         RemoteConfig.refresh(this, force = true)
         mainHandler.postDelayed({

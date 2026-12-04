@@ -27,8 +27,8 @@
         <!-- ===== the upper half of the orbit ring, behind the board ===== -->
         <path
             android:pathData="M22,90 A62,25 0 0 1 146,90"
-            android:strokeColor="#4DD000FF"
-            android:strokeWidth="12"
+            android:strokeColor="#33D000FF"
+            android:strokeWidth="22"
             android:strokeLineCap="round" />
         <path
             android:pathData="M22,90 A62,25 0 0 1 146,90"
@@ -134,8 +134,8 @@
         <!-- ===== the lower half of the orbit ring, in front of the board ===== -->
         <path
             android:pathData="M22,90 A62,25 0 0 0 146,90"
-            android:strokeColor="#4D00C8FF"
-            android:strokeWidth="12"
+            android:strokeColor="#3300C8FF"
+            android:strokeWidth="22"
             android:strokeLineCap="round" />
         <path
             android:pathData="M22,90 A62,25 0 0 0 146,90"

@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
-import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
 
@@ -38,7 +37,7 @@ class BrandTitleView @JvmOverloads constructor(
     private val SECOND = "Downloader"
 
     /** The size of the name in the reference design. */
-    private val designSizeSp = 19f
+    private val designSizeSp = 20f
 
     /** The smallest the name is allowed to shrink to, so it stays legible. */
     private val minSizeSp = 12f
@@ -48,7 +47,7 @@ class BrandTitleView @JvmOverloads constructor(
         // in a serif face, which made the name look old. The reference is a
         // clean bold sans, so the face is asked for by name instead of
         // being inherited from the system.
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        typeface = BrandTypefaces.bold(context)
         isFakeBoldText = true
         textAlign = Paint.Align.LEFT
     }

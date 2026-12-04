@@ -13,19 +13,19 @@
             <!-- The stepped halo of the selected state. -->
             <item>
                 <shape android:shape="oval">
-                    <solid android:color="#26D000FF" />
+                    <solid android:color="#33D000FF" />
                     <size android:width="30dp" android:height="30dp" />
                 </shape>
             </item>
             <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
                 <shape android:shape="oval">
-                    <solid android:color="#40E000FF" />
+                    <solid android:color="#59E000FF" />
                     <size android:width="26dp" android:height="26dp" />
                 </shape>
             </item>
             <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
                 <shape android:shape="oval">
-                    <solid android:color="#59E000FF" />
+                    <solid android:color="#73E000FF" />
                     <size android:width="22dp" android:height="22dp" />
                 </shape>
             </item>

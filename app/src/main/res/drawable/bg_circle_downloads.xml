@@ -15,6 +15,7 @@
     <item>
         <shape android:shape="oval">
             <solid android:color="#269B00FF" />
+            <stroke android:width="1dp" android:color="#59D9B0FF" />
         </shape>
     </item>
     <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
@@ -91,7 +92,7 @@
             <!-- The crisp edge. -->
             <item>
                 <shape android:shape="oval">
-                    <stroke android:width="1.4dp" android:color="#73D9B0FF" />
+                    <stroke android:width="1.6dp" android:color="#A6E4CCFF" />
                 </shape>
             </item>
         </layer-list>

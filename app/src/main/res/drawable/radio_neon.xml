@@ -3,12 +3,12 @@
     The neon radio button used by the quality options.
 
     Unselected: a thin violet ring (#9A42FF) with a faint halo.
-    Selected:   the ring turns magenta (#D000FF), a stepped halo blooms
+    Checked:    the ring turns magenta (#D000FF), a stepped halo blooms
                 around it, the inner dot is filled (#E000FF) and carries a
                 small catchlight, so the selected option really glows.
 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_selected="true">
+    <item android:state_checked="true">
         <layer-list>
             <!-- The stepped halo of the selected state. -->
             <item>

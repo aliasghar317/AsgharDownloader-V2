@@ -17,20 +17,20 @@
             <corners android:radius="22dp" />
             <gradient
                 android:angle="0"
-                android:startColor="#40B026FF"
-                android:centerColor="#337C1BFF"
-                android:endColor="#33155BFF" />
+                android:startColor="#59B026FF"
+                android:centerColor="#407C1BFF"
+                android:endColor="#40155BFF" />
         </shape>
     </item>
     <!-- The gradient border. -->
-    <item android:left="1.6dp" android:top="1.6dp" android:right="1.6dp" android:bottom="1.6dp">
+    <item android:left="1.8dp" android:top="1.8dp" android:right="1.8dp" android:bottom="1.8dp">
         <shape android:shape="rectangle">
             <corners android:radius="20dp" />
             <gradient
                 android:angle="0"
-                android:startColor="#9B3BFF"
-                android:centerColor="#B026FF"
-                android:endColor="#2E7BFF" />
+                android:startColor="#B04D2BFF"
+                android:centerColor="#CC26FF"
+                android:endColor="#4D8CFF" />
         </shape>
     </item>
     <!-- The dark glass, with its sheen and bounce light. -->

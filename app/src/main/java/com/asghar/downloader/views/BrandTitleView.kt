@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
 
@@ -43,6 +44,11 @@ class BrandTitleView @JvmOverloads constructor(
     private val minSizeSp = 12f
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // The phone this app was screenshotted on renders its system font
+        // in a serif face, which made the name look old. The reference is a
+        // clean bold sans, so the face is asked for by name instead of
+        // being inherited from the system.
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         isFakeBoldText = true
         textAlign = Paint.Align.LEFT
     }

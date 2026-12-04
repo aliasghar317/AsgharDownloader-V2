@@ -27,12 +27,12 @@
         <!-- ===== the upper half of the orbit ring, behind the board ===== -->
         <path
             android:pathData="M22,90 A62,25 0 0 1 146,90"
-            android:strokeColor="#33D000FF"
+            android:strokeColor="#4DD000FF"
             android:strokeWidth="12"
             android:strokeLineCap="round" />
         <path
             android:pathData="M22,90 A62,25 0 0 1 146,90"
-            android:strokeColor="#66B026FF"
+            android:strokeColor="#8CB026FF"
             android:strokeWidth="6"
             android:strokeLineCap="round" />
         <path
@@ -68,9 +68,9 @@
                     android:endX="120"
                     android:endY="126"
                     android:type="linear">
-                    <item android:offset="0" android:color="#4A3A8C" />
-                    <item android:offset="0.45" android:color="#2A1F63" />
-                    <item android:offset="1" android:color="#0D1030" />
+                    <item android:offset="0" android:color="#5C48B0" />
+                    <item android:offset="0.45" android:color="#372779" />
+                    <item android:offset="1" android:color="#141840" />
                 </gradient>
             </aapt:attr>
         </path>
@@ -94,8 +94,8 @@
                     android:endX="126"
                     android:endY="50"
                     android:type="linear">
-                    <item android:offset="0" android:color="#2E1F63" />
-                    <item android:offset="1" android:color="#1A1046" />
+                    <item android:offset="0" android:color="#3A2A7A" />
+                    <item android:offset="1" android:color="#241656" />
                 </gradient>
             </aapt:attr>
         </path>
@@ -114,7 +114,7 @@
         <!-- ===== the play button ===== -->
         <path
             android:pathData="M74,84 L104,97 L74,110 Z"
-            android:strokeColor="#6600C8FF"
+            android:strokeColor="#9900C8FF"
             android:strokeWidth="9"
             android:strokeLineJoin="round" />
         <path android:pathData="M76,86 L102,97 L76,108 Z">
@@ -134,12 +134,12 @@
         <!-- ===== the lower half of the orbit ring, in front of the board ===== -->
         <path
             android:pathData="M22,90 A62,25 0 0 0 146,90"
-            android:strokeColor="#3300C8FF"
+            android:strokeColor="#4D00C8FF"
             android:strokeWidth="12"
             android:strokeLineCap="round" />
         <path
             android:pathData="M22,90 A62,25 0 0 0 146,90"
-            android:strokeColor="#6600C8FF"
+            android:strokeColor="#9900C8FF"
             android:strokeWidth="6"
             android:strokeLineCap="round" />
         <path

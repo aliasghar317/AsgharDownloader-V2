@@ -90,6 +90,15 @@ class NeonBackgroundView @JvmOverloads constructor(
         halos += Halo(Path().apply {
             addCircle(fw * 0.08f, fh * 0.96f, fw * 0.40f, Path.Direction.CW)
         }, haloPaint(fw * 0.08f, fh * 0.96f, fw * 0.40f, 0x33E000FF))
+        // A violet breath under the middle of the screen and a cyan one at
+        // the bottom-right, so the footer sits on lit waves like the
+        // reference instead of on flat black.
+        halos += Halo(Path().apply {
+            addCircle(fw * 0.50f, fh * 1.02f, fw * 0.62f, Path.Direction.CW)
+        }, haloPaint(fw * 0.50f, fh * 1.02f, fw * 0.62f, 0x407200FF))
+        halos += Halo(Path().apply {
+            addCircle(fw * 0.86f, fh * 1.00f, fw * 0.42f, Path.Direction.CW)
+        }, haloPaint(fw * 0.86f, fh * 1.00f, fw * 0.42f, 0x3300C8FF))
         // A dark navy breath in the middle so the black is not empty.
         halos += Halo(Path().apply {
             addCircle(fw * 0.5f, fh * 0.45f, fw * 0.75f, Path.Direction.CW)

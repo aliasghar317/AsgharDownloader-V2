@@ -93,14 +93,6 @@
                         android:contentDescription="@null"
                         android:src="@drawable/ic_app_logo" />
 
-                    <ImageView
-                        android:layout_width="28dp"
-                        android:layout_height="22dp"
-                        android:layout_gravity="top|end"
-                        android:layout_marginTop="1dp"
-                        android:layout_marginEnd="3dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_crown" />
                 </FrameLayout>
 
                 <!-- The app name and its tagline. -->
@@ -109,13 +101,36 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
                     android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:clipChildren="false"
+                    android:orientation="vertical"
+                    android:paddingTop="8dp">
 
-                    <com.asghar.downloader.views.BrandTitleView
-                        android:id="@+id/tvTitle"
+                    <!--
+                        The name, with the crown perched over its end, the
+                        way the reference design puts it. The crown sits in
+                        a box of its own pinned to the top-right corner of
+                        the name, so it follows the name when the name
+                        shrinks to fit a narrow screen.
+                    -->
+                    <FrameLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_gravity="start" />
+                        android:layout_gravity="start">
+
+                        <com.asghar.downloader.views.BrandTitleView
+                            android:id="@+id/tvTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="18dp"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="-9dp"
+                            android:layout_marginEnd="2dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_crown" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -130,6 +145,7 @@
                             android:background="@drawable/line_glow_left" />
 
                         <TextView
+                            android:fontFamily="sans-serif"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="5dp"
@@ -182,6 +198,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
+                android:clipChildren="false"
                 android:orientation="vertical"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
@@ -255,6 +272,7 @@
                         android:background="@drawable/bg_download_glow">
 
                         <TextView
+                            android:fontFamily="sans-serif"
                             android:id="@+id/btnDownload"
                             android:layout_width="match_parent"
                             android:layout_height="52dp"
@@ -280,6 +298,7 @@
                                 android:src="@drawable/ic_downloads" />
 
                             <TextView
+                                android:fontFamily="sans-serif"
                                 android:id="@+id/btnDownloadLabel"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
@@ -303,12 +322,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
+                    android:clipChildren="false"
                     android:orientation="vertical">
 
                     <FrameLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:background="@drawable/bg_quality_card"
+                        android:clipChildren="false"
                         android:paddingStart="12dp"
                         android:paddingTop="10dp"
                         android:paddingEnd="12dp"
@@ -329,16 +350,6 @@
                             android:importantForAccessibility="no"
                             android:src="@drawable/ic_clapper" />
 
-                        <!--
-                            The heading band on top and the options below
-                            it, stacked in one column, so nothing overlaps
-                            anything else.
-                        -->
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical">
-
                             <!--
                                 The heading band. It is the first row of the
                                 card and the options start below it, so the
@@ -349,14 +360,15 @@
                             <LinearLayout
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="2dp"
+                                android:layout_marginStart="10dp"
+                                android:layout_marginTop="-22dp"
                                 android:background="@drawable/bg_quality_tab"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal"
-                                android:paddingStart="11dp"
-                                android:paddingTop="5dp"
-                                android:paddingEnd="13dp"
-                                android:paddingBottom="5dp">
+                                android:paddingStart="16dp"
+                                android:paddingTop="7dp"
+                                android:paddingEnd="18dp"
+                                android:paddingBottom="7dp">
 
                                 <ImageView
                                     android:layout_width="15dp"
@@ -365,16 +377,28 @@
                                     android:src="@drawable/ic_gem" />
 
                                 <TextView
+                                    android:fontFamily="sans-serif"
                                     android:id="@+id/tvQualityLabel"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginStart="7dp"
+                                    android:layout_marginStart="8dp"
                                     android:maxLines="1"
                                     android:text="Select quality"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="13sp"
+                                    android:textSize="14sp"
                                     android:textStyle="bold" />
                             </LinearLayout>
+                        <!--
+                            The heading band on top and the options below
+                            it, stacked in one column, so nothing overlaps
+                            anything else.
+                        -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingTop="18dp">
+
                             <!--
                                 The seven quality options in two columns.
                                 The group is a RadioGroup subclass, so the
@@ -390,6 +414,7 @@
                                 android:orientation="vertical">
 
                                 <com.asghar.downloader.views.QualityRadioButton
+                                    android:fontFamily="sans-serif"
                                     android:id="@+id/rb4k"
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
@@ -406,6 +431,7 @@
                                     app:badgeText="4K" />
 
                                 <com.asghar.downloader.views.QualityRadioButton
+                                    android:fontFamily="sans-serif"
                                     android:id="@+id/rb1080p"
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
@@ -422,6 +448,7 @@
                                     app:badgeText="HD" />
 
                                 <com.asghar.downloader.views.QualityRadioButton
+                                    android:fontFamily="sans-serif"
                                     android:id="@+id/rb720p"
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
@@ -439,6 +466,7 @@
                                     app:badgeText="HD" />
 
                                 <com.asghar.downloader.views.QualityRadioButton
+                                    android:fontFamily="sans-serif"
                                     android:id="@+id/rb480p"
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
@@ -452,6 +480,7 @@
                                     android:tag="480p" />
 
                                 <com.asghar.downloader.views.QualityRadioButton
+                                    android:fontFamily="sans-serif"
                                     android:id="@+id/rb360p"
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
@@ -465,6 +494,7 @@
                                     android:tag="360p" />
 
                                 <com.asghar.downloader.views.QualityRadioButton
+                                    android:fontFamily="sans-serif"
                                     android:id="@+id/rb240p"
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
@@ -478,6 +508,7 @@
                                     android:tag="240p" />
 
                                 <com.asghar.downloader.views.QualityRadioButton
+                                    android:fontFamily="sans-serif"
                                     android:id="@+id/rbMp3"
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
@@ -535,7 +566,7 @@
                             android:id="@+id/rowCookies"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1.25"
+                            android:layout_weight="1.15"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center_vertical"
@@ -555,6 +586,7 @@
                                 android:orientation="vertical">
 
                                 <TextView
+                                    android:fontFamily="sans-serif"
                                     android:id="@+id/btnOpenCookies"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
@@ -568,6 +600,7 @@
                                     android:textStyle="bold" />
 
                                 <TextView
+                                    android:fontFamily="sans-serif"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:autoSizeMaxTextSize="10sp"
@@ -598,7 +631,7 @@
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1.35"
+                            android:layout_weight="1.65"
                             android:gravity="center_vertical"
                             android:orientation="horizontal">
 
@@ -611,8 +644,8 @@
                                 android:orientation="horizontal">
 
                                 <ImageView
-                                    android:layout_width="18dp"
-                                    android:layout_height="18dp"
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
                                     android:contentDescription="@null"
                                     android:src="@drawable/ic_calendar" />
 
@@ -624,6 +657,7 @@
                                     android:orientation="vertical">
 
                                     <TextView
+                                        android:fontFamily="sans-serif"
                                         android:id="@+id/tvYtDlpDate"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
@@ -637,6 +671,7 @@
                                         android:textStyle="bold" />
 
                                     <TextView
+                                        android:fontFamily="sans-serif"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:autoSizeMaxTextSize="9sp"
@@ -650,24 +685,25 @@
                             </LinearLayout>
 
                             <TextView
+                                android:fontFamily="sans-serif"
                                 android:id="@+id/btnUpdateYtDlpMain"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="5dp"
+                                android:layout_marginStart="4dp"
                                 android:background="@drawable/bg_update_pill"
                                 android:clickable="true"
                                 android:drawableStart="@drawable/ic_refresh"
-                                android:drawablePadding="4dp"
+                                android:drawablePadding="3dp"
                                 android:focusable="true"
                                 android:maxLines="1"
                                 android:minWidth="70dp"
                                 android:paddingStart="16dp"
-                                android:paddingTop="7dp"
-                                android:paddingEnd="12dp"
-                                android:paddingBottom="7dp"
+                                android:paddingTop="5dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="5dp"
                                 android:text="Update"
                                 android:textColor="#FFFFFF"
-                                android:textSize="11sp"
+                                android:textSize="10sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>
@@ -676,6 +712,7 @@
 
             <!-- The small line about the engine. -->
             <TextView
+                android:fontFamily="sans-serif"
                 android:id="@+id/tvEngineStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -716,6 +753,7 @@
                         android:src="@drawable/ic_whatsapp" />
 
                     <TextView
+                        android:fontFamily="sans-serif"
                         android:id="@+id/tvWhatsappLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -750,6 +788,7 @@
                         android:src="@drawable/ic_downloads" />
 
                     <TextView
+                        android:fontFamily="sans-serif"
                         android:id="@+id/tvDownloadsLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -784,6 +823,7 @@
                         android:src="@drawable/ic_telegram" />
 
                     <TextView
+                        android:fontFamily="sans-serif"
                         android:id="@+id/tvTelegramLabel"
                         android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -820,6 +860,7 @@
                     android:background="@drawable/line_glow_left" />
 
                 <TextView
+                    android:fontFamily="sans-serif"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
@@ -839,17 +880,36 @@
                     android:background="@drawable/line_glow_right" />
             </LinearLayout>
 
-            <ImageView
-                android:layout_width="14dp"
-                android:layout_height="14dp"
-                android:layout_marginTop="4dp"
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
                 android:layout_marginBottom="6dp"
-                android:contentDescription="@null"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_sparkle"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/taglineRow" />
+                app:layout_constraintTop_toBottomOf="@id/taglineRow">
+
+                <View
+                    android:layout_width="64dp"
+                    android:layout_height="2dp"
+                    android:background="@drawable/line_glow_left" />
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="10dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_sparkle" />
+
+                <View
+                    android:layout_width="64dp"
+                    android:layout_height="2dp"
+                    android:background="@drawable/line_glow_right" />
+            </LinearLayout>
         </androidx.constraintlayout.widget.ConstraintLayout>
     </ScrollView>
 </androidx.constraintlayout.widget.ConstraintLayout>

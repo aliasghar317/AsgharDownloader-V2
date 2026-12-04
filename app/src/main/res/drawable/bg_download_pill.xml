@@ -7,21 +7,16 @@
     from two overlapping gradients: the magenta-to-purple-to-blue ramp,
     then a cyan fade that grows towards the right-hand end.
 
-    On top of that: a hard specular streak along the upper glass, a dark
-    floor so the pill reads as a solid volume, a bright rim light on the
-    lower edge and a crisp neon edge.
+    The reference pill has one smooth body with a thin bright edge along
+    the top. Two earlier versions added a hard white streak and a hard
+    rim light as separate placed layers, and on a real phone those read
+    as two lines floating above and below the pill. They are gone: the
+    top edge light and the bottom shade are now full-cover gradients with
+    a few colour stops, so they blend into the body instead of sitting on
+    it as bands.
 
     The neon halo around the pill lives in bg_download_glow, on the box
-    that surrounds the button. Keeping it out of this file is what lets the
-    pill fill its own bounds, so the leading download icon sits inside the
-    pill instead of under its rounded corner.
-
-    Two constraints shape this file:
-      - a layer-list item may only be offset by a dimension, never by a
-        fraction, so the placed layers use dp worked out from the height of
-        the pill;
-      - the soft layers that cover part of the pill are layered over the
-        whole pill with several colour stops instead of being cropped.
+    that surrounds the button.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -42,61 +37,50 @@
             <corners android:radius="26dp" />
             <gradient android:angle="0">
                 <item android:offset="0" android:color="#0000C8FF" />
-                <item android:offset="0.55" android:color="#0000C8FF" />
+                <item android:offset="0.5" android:color="#0000C8FF" />
                 <item android:offset="1" android:color="#FF00C8FF" />
             </gradient>
         </shape>
     </item>
-    <!-- The dark floor, so the pill is a solid and not a flat strip. -->
+    <!-- The soft glass sheen over the upper part of the body. -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="26dp" />
+            <gradient android:angle="270">
+                <item android:offset="0" android:color="#40FFFFFF" />
+                <item android:offset="0.42" android:color="#00FFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
+            </gradient>
+        </shape>
+    </item>
+    <!-- The thin bright edge along the top, blended into the body. -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="26dp" />
+            <gradient android:angle="270">
+                <item android:offset="0" android:color="#8CFFFFFF" />
+                <item android:offset="0.05" android:color="#33FFFFFF" />
+                <item android:offset="0.13" android:color="#00FFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
+            </gradient>
+        </shape>
+    </item>
+    <!-- The dark floor, so the pill reads as a solid volume. -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="26dp" />
             <gradient android:angle="270">
                 <item android:offset="0" android:color="#00000000" />
-                <item android:offset="0.6" android:color="#00000000" />
+                <item android:offset="0.72" android:color="#00000000" />
                 <item android:offset="1" android:color="#40140033" />
             </gradient>
-        </shape>
-    </item>
-    <!-- The soft glass sheen over the upper half. -->
-    <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <gradient android:angle="270">
-                <item android:offset="0" android:color="#4DFFFFFF" />
-                <item android:offset="0.48" android:color="#00FFFFFF" />
-                <item android:offset="1" android:color="#00FFFFFF" />
-            </gradient>
-        </shape>
-    </item>
-    <!-- The hard specular streak right under the top edge. The dp values
-         are worked out from the 56dp height of the pill. -->
-    <item android:top="3dp" android:bottom="39dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="24dp" />
-            <gradient
-                android:angle="0"
-                android:startColor="#8CFFFFFF"
-                android:centerColor="#66FFFFFF"
-                android:endColor="#40FFFFFF" />
-        </shape>
-    </item>
-    <!-- The bright rim light along the bottom edge. -->
-    <item android:top="40dp" android:bottom="3dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <gradient
-                android:angle="0"
-                android:startColor="#4DFF35D3"
-                android:centerColor="#33B026FF"
-                android:endColor="#6635E8FF" />
         </shape>
     </item>
     <!-- The crisp neon edge. -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="26dp" />
-            <stroke android:width="1.4dp" android:color="#73FFB0FF" />
+            <stroke android:width="1.2dp" android:color="#73FFB0FF" />
         </shape>
     </item>
 </layer-list>

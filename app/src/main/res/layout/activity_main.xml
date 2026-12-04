@@ -57,6 +57,8 @@
             android:id="@+id/homeContent"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:paddingStart="10dp"
             android:paddingTop="10dp"
             android:paddingEnd="10dp"
@@ -67,6 +69,8 @@
                 android:id="@+id/headerRow"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 app:layout_constraintEnd_toEndOf="parent"
@@ -101,6 +105,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
                     android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
                     android:orientation="vertical"
                     android:translationY="8dp">
 
@@ -129,13 +135,18 @@
                             measured end of the title and lifted slightly so
                             it sits above, not touching, the final "er".
                         -->
-                        <com.asghar.downloader.views.CrownStickerView
+                        <TextView
                             android:id="@+id/ivTitleCrown"
                             android:layout_width="22dp"
                             android:layout_height="20dp"
                             android:layout_gravity="top|start"
+                            android:fontFamily="sans-serif"
+                            android:gravity="center"
                             android:importantForAccessibility="no"
-                            android:rotation="16" />
+                            android:includeFontPadding="false"
+                            android:rotation="16"
+                            android:text="👑"
+                            android:textSize="16sp" />
                     </FrameLayout>
 
                     <LinearLayout

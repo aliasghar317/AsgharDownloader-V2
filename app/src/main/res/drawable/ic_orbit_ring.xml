@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The glowing orbit ring that circles the logo in the header. It sits
+    behind the logo ImageView and is tilted with android:rotation in the
+    layout, so the ring reads as a 3D orbit around the icon.
+
+    The ring carries the same colour travel as the reference: magenta on
+    one flank, violet through the middle, cyan on the other, plus a halo
+    built from three strokes of falling opacity.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="110dp"
+    android:height="80dp"
+    android:viewportWidth="140"
+    android:viewportHeight="100">
+
+    <!-- The halo of the ring. -->
+    <path
+        android:pathData="M8,50 a62,26 0 1,0 124,0 a62,26 0 1,0 -124,0"
+        android:strokeColor="#33D000FF"
+        android:strokeWidth="13" />
+    <path
+        android:pathData="M8,50 a62,26 0 1,0 124,0 a62,26 0 1,0 -124,0"
+        android:strokeColor="#66B026FF"
+        android:strokeWidth="7" />
+
+    <!-- The ring itself. -->
+    <path
+        android:pathData="M8,50 a62,26 0 1,0 124,0 a62,26 0 1,0 -124,0"
+        android:strokeWidth="4">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="8"
+                android:startY="50"
+                android:endX="132"
+                android:endY="50"
+                android:type="linear">
+                <item android:offset="0" android:color="#FF35D3" />
+                <item android:offset="0.28" android:color="#E000FF" />
+                <item android:offset="0.55" android:color="#8B2CFF" />
+                <item android:offset="0.82" android:color="#00C8FF" />
+                <item android:offset="1" android:color="#35E8FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- The bright catchlight where the orbit turns towards the viewer. -->
+    <path
+        android:pathData="M118,34 a62,26 0 0 1 12,10"
+        android:strokeColor="#B3FFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round" />
+</vector>

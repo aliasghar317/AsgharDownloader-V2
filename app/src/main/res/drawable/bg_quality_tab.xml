@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The "Select quality" heading tab that sits on the top-left corner of the
+    quality card: a deep violet-to-indigo ramp (#6500E8 -> #3900C8) with a
+    violet halo, a bright edge along the top and a magenta rim light along
+    the bottom, so the tab reads as a raised chip of glass.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The violet halo. -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="18dp" />
+            <solid android:color="#408B2CFF" />
+        </shape>
+    </item>
+    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="17dp" />
+            <solid android:color="#59A03BFF" />
+        </shape>
+    </item>
+
+    <!-- The tab body. -->
+    <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="16dp" />
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#7A1BFF"
+                        android:centerColor="#6500E8"
+                        android:endColor="#3900C8" />
+                </shape>
+            </item>
+            <!-- The magenta rim along the bottom edge. -->
+            <item android:top="70%">
+                <shape android:shape="rectangle">
+                    <corners android:radius="16dp" />
+                    <gradient
+                        android:angle="90"
+                        android:startColor="#00000000"
+                        android:endColor="#59E000FF" />
+                </shape>
+            </item>
+            <!-- The bright edge along the top. -->
+            <item android:bottom="76%">
+                <shape android:shape="rectangle">
+                    <corners android:radius="14dp" />
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#8CC77DFF"
+                        android:centerColor="#4DC77DFF"
+                        android:endColor="#26C77DFF" />
+                </shape>
+            </item>
+            <!-- The crisp edge. -->
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="16dp" />
+                    <stroke android:width="1.2dp" android:color="#80D9A0FF" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</layer-list>

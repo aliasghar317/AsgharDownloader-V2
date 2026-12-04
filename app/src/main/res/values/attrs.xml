@@ -8,4 +8,21 @@
     <declare-styleable name="GradientTextView">
         <attr name="textSizeSp" format="float" />
     </declare-styleable>
+
+    <!--
+        Attributes of the quality radio button (QualityRadioButton).
+
+        badgeText:   the short chip drawn behind the label ("4K", "HD").
+        badgeColor:  the colour of that chip (golden for 4K, cyan for HD).
+        badgeIcon:   a drawable drawn instead of the chip (the green music
+                     note of the MP3 option).
+        badgeFilled: true fills the chip with badgeColor (the HD chips),
+                     false draws it as an outline (the 4K chip).
+    -->
+    <declare-styleable name="QualityRadioButton">
+        <attr name="badgeText" format="string" />
+        <attr name="badgeColor" format="color" />
+        <attr name="badgeIcon" format="reference" />
+        <attr name="badgeFilled" format="boolean" />
+    </declare-styleable>
 </resources>

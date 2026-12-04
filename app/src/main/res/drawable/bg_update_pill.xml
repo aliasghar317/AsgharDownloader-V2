@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The purple-to-magenta "Update" pill with a glowing border, a magenta
+    halo, a bright edge along the top and a glass sheen over its upper half.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The magenta halo. -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <solid android:color="#40D000FF" />
+        </shape>
+    </item>
+    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="19dp" />
+            <solid android:color="#59E000FF" />
+        </shape>
+    </item>
+
+    <!-- The pill body. -->
+    <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="18dp" />
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#9B3BFF"
+                        android:centerColor="#B026FF"
+                        android:endColor="#E000FF" />
+                </shape>
+            </item>
+            <!-- The glass sheen over the upper half. -->
+            <item android:bottom="54%">
+                <shape android:shape="rectangle">
+                    <corners android:radius="18dp" />
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#59FFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+            <!-- The bright edge along the top. -->
+            <item android:top="4dp" android:bottom="78%">
+                <shape android:shape="rectangle">
+                    <corners android:radius="14dp" />
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#8CC77DFF"
+                        android:centerColor="#4DC77DFF"
+                        android:endColor="#26FFFFFF" />
+                </shape>
+            </item>
+            <!-- The crisp edge. -->
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="18dp" />
+                    <stroke android:width="1.2dp" android:color="#B3FFB0FF" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</layer-list>

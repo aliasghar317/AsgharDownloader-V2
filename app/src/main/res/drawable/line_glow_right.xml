@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The short glowing line on the right of a tagline. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <size android:width="42dp" android:height="2dp" />
+    <gradient
+        android:angle="0"
+        android:startColor="#8B2CFF"
+        android:endColor="#008B2CFF" />
+</shape>

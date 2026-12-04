@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The premium DOWNLOAD pill.
+
+    Shape gradients allow at most three stops, so the four-stop ramp of the
+    reference (#E000FF -> #8A00FF -> #273BFF -> #00C8FF) is built from two
+    overlapping gradients: the magenta-to-purple-to-blue ramp, then a cyan
+    fade over the right-hand part of the button.
+
+    On top of that: a stepped neon halo around the whole pill (four rings
+    of falling opacity, standing in for a blur), a hard specular streak
+    along the upper glass, a dark floor so the pill reads as a solid
+    volume, and a bright rim light on the lower edge.
+
+    The pill is drawn 6dp inside the view bounds so that the halo has room
+    to live; the layout gives the button the extra height.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- ===== the neon halo ===== -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="40dp" />
+            <gradient
+                android:angle="0"
+                android:startColor="#26E000FF"
+                android:centerColor="#1F5B2BFF"
+                android:endColor="#1A00C8FF" />
+        </shape>
+    </item>
+    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="38dp" />
+            <gradient
+                android:angle="0"
+                android:startColor="#40E000FF"
+                android:centerColor="#335B2BFF"
+                android:endColor="#2B00C8FF" />
+        </shape>
+    </item>
+    <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="37dp" />
+            <gradient
+                android:angle="0"
+                android:startColor="#66E000FF"
+                android:centerColor="#55462FFF"
+                android:endColor="#4400C8FF" />
+        </shape>
+    </item>
+
+    <!-- ===== the pill body: magenta -> purple -> blue ===== -->
+    <item android:left="6dp" android:top="6dp" android:right="6dp" android:bottom="6dp">
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="34dp" />
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#E000FF"
+                        android:centerColor="#8A00FF"
+                        android:endColor="#273BFF" />
+                </shape>
+            </item>
+            <!-- The cyan end of the ramp over the right part. -->
+            <item android:left="46%">
+                <shape android:shape="rectangle">
+                    <corners android:radius="34dp" />
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#0000C8FF"
+                        android:centerColor="#6600C8FF"
+                        android:endColor="#FF00C8FF" />
+                </shape>
+            </item>
+            <!-- The dark floor, so the pill is a solid and not a flat strip. -->
+            <item android:top="60%">
+                <shape android:shape="rectangle">
+                    <corners android:radius="34dp" />
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#00000000"
+                        android:endColor="#40140033" />
+                </shape>
+            </item>
+            <!-- The soft glass sheen over the upper half. -->
+            <item android:bottom="52%">
+                <shape android:shape="rectangle">
+                    <corners android:radius="34dp" />
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#4DFFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+            <!-- The hard specular streak right under the top edge. -->
+            <item android:top="5dp" android:bottom="76%">
+                <shape android:shape="rectangle">
+                    <corners android:radius="30dp" />
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#A6FFFFFF"
+                        android:centerColor="#59FFFFFF"
+                        android:endColor="#26FFFFFF" />
+                </shape>
+            </item>
+            <!-- The bright rim light along the bottom edge. -->
+            <item android:top="82%" android:bottom="5dp">
+                <shape android:shape="rectangle">
+                    <corners android:radius="30dp" />
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#4DFF35D3"
+                        android:centerColor="#33B026FF"
+                        android:endColor="#6635E8FF" />
+                </shape>
+            </item>
+            <!-- The crisp neon edge. -->
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="34dp" />
+                    <stroke android:width="1.4dp" android:color="#73FFB0FF" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</layer-list>

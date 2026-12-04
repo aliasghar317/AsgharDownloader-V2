@@ -1,0 +1,100 @@
+package com.asghar.downloader.views
+
+import android.content.Context
+import android.graphics.BlurMaskFilter
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.util.AttributeSet
+import android.view.View
+
+/**
+ * The app name in the header of the home screen: "Asghar" + "Downloader".
+ *
+ * The reference design draws the name on one line with two colour ramps:
+ * "Asghar" runs from white to light purple and "Downloader" runs from
+ * magenta through purple to cyan-blue, both with a soft neon glow. A
+ * single TextView cannot carry two gradients, so the line is painted here.
+ */
+class BrandTitleView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr) {
+
+    private val density = resources.displayMetrics.density
+    private val scaledDensity = resources.displayMetrics.scaledDensity
+
+    private val FIRST = "Asghar"
+    private val SECOND = "Downloader"
+
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        isFakeBoldText = true
+        textAlign = Paint.Align.LEFT
+        textSize = 27f * scaledDensity
+    }
+    private val glowPaint = Paint(textPaint).apply {
+        maskFilter = BlurMaskFilter(7f * density, BlurMaskFilter.Blur.NORMAL)
+    }
+
+    private var firstWidth = 0f
+    private var secondWidth = 0f
+
+    init {
+        // The accessibility label of the line, so a screen reader reads the name.
+        contentDescription = "AsgharDownloader"
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, widthSpecHeight: Int) {
+        firstWidth = textPaint.measureText(FIRST)
+        secondWidth = textPaint.measureText(SECOND)
+        val gap = 2f * density
+        val wanted = ((firstWidth + gap + secondWidth) + paddingLeft + paddingRight).toInt()
+        val available = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.getSize(widthMeasureSpec)
+        } else {
+            minOf(wanted, available)
+        }
+        val fontMetrics = textPaint.fontMetrics
+        val h = ((fontMetrics.bottom - fontMetrics.top) + paddingTop + paddingBottom).toInt()
+        setMeasuredDimension(w, h)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val gap = 2f * density
+        val total = firstWidth + gap + secondWidth
+        val startX = (width - total) / 2f
+        val fm = textPaint.fontMetrics
+        val baseline = paddingTop + (-fm.top)
+
+        // ---- the glow pass: the same text drawn blurred underneath -----
+        glowPaint.shader = LinearGradient(
+            startX, 0f, startX + firstWidth, 0f,
+            0x66C9A6FF.toInt(), 0x66B026FF.toInt(), Shader.TileMode.CLAMP
+        )
+        canvas.drawText(FIRST, startX, baseline, glowPaint)
+        glowPaint.shader = LinearGradient(
+            startX + firstWidth + gap, 0f, startX + total, 0f,
+            intArrayOf(0x66FF35D3.toInt(), 0x66A02BFF.toInt(), 0x6635E8FF.toInt()),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawText(SECOND, startX + firstWidth + gap, baseline, glowPaint)
+
+        // ---- the crisp pass --------------------------------------------
+        textPaint.shader = LinearGradient(
+            startX, 0f, startX + firstWidth, 0f,
+            0xFFFFFFFF.toInt(), 0xFFC9A6FF.toInt(), Shader.TileMode.CLAMP
+        )
+        canvas.drawText(FIRST, startX, baseline, textPaint)
+        textPaint.shader = LinearGradient(
+            startX + firstWidth + gap, 0f, startX + total, 0f,
+            intArrayOf(0xFFFF35D3.toInt(), 0xFFA02BFF.toInt(), 0xFF35E8FF.toInt()),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawText(SECOND, startX + firstWidth + gap, baseline, textPaint)
+    }
+}

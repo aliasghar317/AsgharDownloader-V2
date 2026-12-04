@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The purple calendar icon of the "Last Updated" section, with a violet
+    halo, a lit header band and a glossy body.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- The halo. -->
+    <path
+        android:pathData="M5,4 h14 a2,2 0 0 1 2,2 v13 a2,2 0 0 1 -2,2 h-14 a2,2 0 0 1 -2,-2 v-13 a2,2 0 0 1 2,-2 Z"
+        android:strokeColor="#4D8B2CFF"
+        android:strokeWidth="4"
+        android:strokeLineJoin="round" />
+
+    <!-- The two rings on top of the calendar. -->
+    <path android:pathData="M7,2 h2 v4 h-2 Z" android:fillColor="#E0C4FF" />
+    <path android:pathData="M15,2 h2 v4 h-2 Z" android:fillColor="#E0C4FF" />
+
+    <!-- The body of the calendar. -->
+    <path
+        android:pathData="M5,4 h14 a2,2 0 0 1 2,2 v13 a2,2 0 0 1 -2,2 h-14 a2,2 0 0 1 -2,-2 v-13 a2,2 0 0 1 2,-2 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="3"
+                android:startY="4"
+                android:endX="21"
+                android:endY="21"
+                android:type="linear">
+                <item android:offset="0" android:color="#B026FF" />
+                <item android:offset="0.55" android:color="#8B2CFF" />
+                <item android:offset="1" android:color="#4529D6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- The header band. -->
+    <path android:pathData="M3,9 h18 v1.8 h-18 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="3"
+                android:startY="9"
+                android:endX="21"
+                android:endY="10.8"
+                android:type="linear">
+                <item android:offset="0" android:color="#FF5CE0" />
+                <item android:offset="1" android:color="#D000FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- A sheen across the upper part of the body. -->
+    <path
+        android:pathData="M5,4 h14 a2,2 0 0 1 2,2 v1.6 h-18 v-1.6 a2,2 0 0 1 2,-2 Z"
+        android:fillColor="#33FFFFFF" />
+
+    <!-- The grid of days. -->
+    <path android:pathData="M6.4,12.4 h2.4 v2.2 h-2.4 Z M10.8,12.4 h2.4 v2.2 h-2.4 Z M15.2,12.4 h2.4 v2.2 h-2.4 Z M6.4,16.2 h2.4 v2.2 h-2.4 Z M10.8,16.2 h2.4 v2.2 h-2.4 Z" android:fillColor="#F0E9FF" />
+</vector>

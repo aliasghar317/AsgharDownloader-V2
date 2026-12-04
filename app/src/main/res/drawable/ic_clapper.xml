@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The 3D clapperboard with a play button and a neon orbit ring, shown on
+    the right side of the quality card.
+
+    The orbit ring is split in two halves on purpose: the upper half is
+    drawn BEFORE the board and the lower half AFTER it, so the ring really
+    passes behind the clapperboard and then in front of it. That is what
+    makes the illustration read as three-dimensional instead of flat.
+
+    The board itself carries a darker slab behind it for thickness, a
+    violet rim light on the upper left, a cyan hint on the lower right,
+    and a hinged clapper bar with its diagonal stripes.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="104dp"
+    android:height="92dp"
+    android:viewportWidth="160"
+    android:viewportHeight="140">
+
+    <group
+        android:pivotX="84"
+        android:pivotY="84"
+        android:rotation="-8">
+
+        <!-- ===== the upper half of the orbit ring, behind the board ===== -->
+        <path
+            android:pathData="M22,90 A62,25 0 0 1 146,90"
+            android:strokeColor="#33D000FF"
+            android:strokeWidth="12"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M22,90 A62,25 0 0 1 146,90"
+            android:strokeColor="#66B026FF"
+            android:strokeWidth="6"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M22,90 A62,25 0 0 1 146,90"
+            android:strokeWidth="3.4"
+            android:strokeLineCap="round">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:startX="22"
+                    android:startY="90"
+                    android:endX="146"
+                    android:endY="90"
+                    android:type="linear">
+                    <item android:offset="0" android:color="#B026FF" />
+                    <item android:offset="0.5" android:color="#E000FF" />
+                    <item android:offset="1" android:color="#8B2CFF" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- ===== the thickness of the board, seen behind it ===== -->
+        <path
+            android:pathData="M50,74 h74 a9,9 0 0 1 9,9 v40 a9,9 0 0 1 -9,9 h-74 a9,9 0 0 1 -9,-9 v-40 a9,9 0 0 1 9,-9 Z"
+            android:fillColor="#180C3D" />
+
+        <!-- ===== the face of the board ===== -->
+        <path
+            android:pathData="M46,68 h74 a9,9 0 0 1 9,9 v40 a9,9 0 0 1 -9,9 h-74 a9,9 0 0 1 -9,-9 v-40 a9,9 0 0 1 9,-9 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="60"
+                    android:startY="68"
+                    android:endX="120"
+                    android:endY="126"
+                    android:type="linear">
+                    <item android:offset="0" android:color="#4A3A8C" />
+                    <item android:offset="0.45" android:color="#2A1F63" />
+                    <item android:offset="1" android:color="#0D1030" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- The violet rim light along the top edge of the face. -->
+        <path
+            android:pathData="M54,68 h58 a9,9 0 0 1 9,9 v2 C108,74 60,74 45,79 v-2 a9,9 0 0 1 9,-9 Z"
+            android:fillColor="#80C77DFF" />
+        <!-- The cyan bounce light along the lower right edge. -->
+        <path
+            android:pathData="M129,86 v22 a9,9 0 0 1 -9,9 h-40 v-3 h38 a7,7 0 0 0 7,-7 v-21 Z"
+            android:fillColor="#5935E8FF" />
+
+        <!-- ===== the hinged clapper bar ===== -->
+        <path
+            android:pathData="M36,68 L126,50 L126,64 L36,82 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="36"
+                    android:startY="82"
+                    android:endX="126"
+                    android:endY="50"
+                    android:type="linear">
+                    <item android:offset="0" android:color="#2E1F63" />
+                    <item android:offset="1" android:color="#1A1046" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- The bright top edge of the bar. -->
+        <path
+            android:pathData="M36,68 L126,50 L126,53 L36,71 Z"
+            android:fillColor="#B3C77DFF" />
+        <!-- The diagonal stripes on the bar. -->
+        <path android:pathData="M46,70.4 l13,-2.6 l0,12 l-13,2.6 Z" android:fillColor="#F2EEFF" />
+        <path android:pathData="M68,66 l13,-2.6 l0,12 l-13,2.6 Z" android:fillColor="#F2EEFF" />
+        <path android:pathData="M90,61.6 l13,-2.6 l0,12 l-13,2.6 Z" android:fillColor="#F2EEFF" />
+        <path android:pathData="M112,57.2 l13,-2.6 l0,12 l-13,2.6 Z" android:fillColor="#F2EEFF" />
+        <!-- The hinge pin. -->
+        <path android:pathData="M42,74 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0" android:fillColor="#B026FF" />
+
+        <!-- ===== the play button ===== -->
+        <path
+            android:pathData="M74,84 L104,97 L74,110 Z"
+            android:strokeColor="#6600C8FF"
+            android:strokeWidth="9"
+            android:strokeLineJoin="round" />
+        <path android:pathData="M76,86 L102,97 L76,108 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="76"
+                    android:startY="86"
+                    android:endX="102"
+                    android:endY="108"
+                    android:type="linear">
+                    <item android:offset="0" android:color="#FFFFFFFF" />
+                    <item android:offset="1" android:color="#CFF1FF" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- ===== the lower half of the orbit ring, in front of the board ===== -->
+        <path
+            android:pathData="M22,90 A62,25 0 0 0 146,90"
+            android:strokeColor="#3300C8FF"
+            android:strokeWidth="12"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M22,90 A62,25 0 0 0 146,90"
+            android:strokeColor="#6600C8FF"
+            android:strokeWidth="6"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M22,90 A62,25 0 0 0 146,90"
+            android:strokeWidth="3.6"
+            android:strokeLineCap="round">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:startX="22"
+                    android:startY="90"
+                    android:endX="146"
+                    android:endY="90"
+                    android:type="linear">
+                    <item android:offset="0" android:color="#E000FF" />
+                    <item android:offset="0.4" android:color="#B026FF" />
+                    <item android:offset="0.75" android:color="#00C8FF" />
+                    <item android:offset="1" android:color="#35E8FF" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- The bright catchlight where the orbit turns towards the viewer. -->
+        <path
+            android:pathData="M132,104 A62,25 0 0 0 142,95"
+            android:strokeColor="#E6FFFFFF"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round" />
+    </group>
+
+    <!-- ===== the sparkles around the illustration ===== -->
+    <path android:pathData="M18,34 l2.6,7.2 l7.2,2.6 l-7.2,2.6 l-2.6,7.2 l-2.6,-7.2 l-7.2,-2.6 l7.2,-2.6 Z" android:fillColor="#33FFFFFF" />
+    <path android:pathData="M18,34 l2.6,7.2 l7.2,2.6 l-7.2,2.6 l-2.6,7.2 l-2.6,-7.2 l-7.2,-2.6 l7.2,-2.6 Z" android:fillColor="#35E8FF" />
+    <path android:pathData="M140,22 l2.2,6 l6,2.2 l-6,2.2 l-2.2,6 l-2.2,-6 l-6,-2.2 l6,-2.2 Z" android:fillColor="#FF35D3" />
+    <path android:pathData="M134,120 l1.8,5 l5,1.8 l-5,1.8 l-1.8,5 l-1.8,-5 l-5,-1.8 l5,-1.8 Z" android:fillColor="#B026FF" />
+    <path android:pathData="M150,74 l1.4,4 l4,1.4 l-4,1.4 l-1.4,4 l-1.4,-4 l-4,-1.4 l4,-1.4 Z" android:fillColor="#00C8FF" />
+</vector>

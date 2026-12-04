@@ -88,7 +88,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        EdgeToEdge.apply(binding.root)
+        // The insets are put on the content, not on the root: the neon
+        // background of the root must stay edge to edge, under the status
+        // bar and the navigation bar, while the content keeps its padding.
+        EdgeToEdge.apply(binding.homeContent)
 
         binding.btnDownload.setOnClickListener { startSelectedDownload() }
         // The date of the engine opens the cookies screen. The Update button
@@ -97,6 +100,11 @@ class MainActivity : AppCompatActivity() {
         binding.tvYtDlpDate.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         binding.btnUpdateYtDlpMain.setOnClickListener { updateEngineManually() }
         binding.btnOpenCookies.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
+        // The whole cookie row is a tap target as well, so the screen opens
+        // from the icon, the words and the check badge alike.
+        binding.rowCookies.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
+        // The round button on the right of the link field empties it.
+        binding.btnClearUrl.setOnClickListener { binding.etUrl.setText("") }
         // The addresses come from the settings file, so that they can be
         // changed without a new APK.
         binding.btnWhatsapp.setOnClickListener {

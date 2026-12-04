@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The premium 3D download logo of the home-screen header.
+
+    Built to match the reference art: a glassy rounded square whose colour
+    runs from a bright violet at the top left through deep purple to an
+    electric blue at the bottom right, wrapped in a magenta halo, with a
+    hard specular highlight across the upper glass, a warm rim light on the
+    bottom edge, and the white download arrow floating on top.
+
+    Everything is vector so it stays sharp at any density. The halo is
+    faked with a stack of strokes at falling opacity, because a vector
+    drawable cannot blur: 18 units of very faint violet, then 11, then 5,
+    then the crisp 2.4 unit neon edge.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="76dp"
+    android:height="76dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+
+    <!-- ============ the halo around the tile ============ -->
+    <path
+        android:pathData="M30,8 L90,8 A22,22 0 0 1 112,30 L112,90 A22,22 0 0 1 90,112 L30,112 A22,22 0 0 1 8,90 L8,30 A22,22 0 0 1 30,8 Z"
+        android:strokeColor="#26D000FF"
+        android:strokeWidth="18" />
+    <path
+        android:pathData="M30,8 L90,8 A22,22 0 0 1 112,30 L112,90 A22,22 0 0 1 90,112 L30,112 A22,22 0 0 1 8,90 L8,30 A22,22 0 0 1 30,8 Z"
+        android:strokeColor="#40B026FF"
+        android:strokeWidth="11" />
+    <path
+        android:pathData="M30,8 L90,8 A22,22 0 0 1 112,30 L112,90 A22,22 0 0 1 90,112 L30,112 A22,22 0 0 1 8,90 L8,30 A22,22 0 0 1 30,8 Z"
+        android:strokeColor="#80E000FF"
+        android:strokeWidth="5" />
+
+    <!-- ============ the glass tile ============ -->
+    <path android:pathData="M30,8 L90,8 A22,22 0 0 1 112,30 L112,90 A22,22 0 0 1 90,112 L30,112 A22,22 0 0 1 8,90 L8,30 A22,22 0 0 1 30,8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="10"
+                android:startY="6"
+                android:endX="112"
+                android:endY="114"
+                android:type="linear">
+                <item android:offset="0" android:color="#D24BFF" />
+                <item android:offset="0.22" android:color="#B026FF" />
+                <item android:offset="0.52" android:color="#7C1BFF" />
+                <item android:offset="0.78" android:color="#4B2BFF" />
+                <item android:offset="1" android:color="#155BFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- A magenta wash over the left half, so the tile is not a flat ramp. -->
+    <path android:pathData="M30,8 L90,8 A22,22 0 0 1 112,30 L112,90 A22,22 0 0 1 90,112 L30,112 A22,22 0 0 1 8,90 L8,30 A22,22 0 0 1 30,8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="8"
+                android:startY="60"
+                android:endX="86"
+                android:endY="60"
+                android:type="linear">
+                <item android:offset="0" android:color="#66FF35D3" />
+                <item android:offset="1" android:color="#00FF35D3" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- The dark floor of the tile, so the glass reads as a volume. -->
+    <path android:pathData="M30,8 L90,8 A22,22 0 0 1 112,30 L112,90 A22,22 0 0 1 90,112 L30,112 A22,22 0 0 1 8,90 L8,30 A22,22 0 0 1 30,8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="60"
+                android:startY="58"
+                android:endX="60"
+                android:endY="112"
+                android:type="linear">
+                <item android:offset="0" android:color="#00000000" />
+                <item android:offset="1" android:color="#590B0430" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- The hard specular highlight across the upper glass. -->
+    <path
+        android:pathData="M30,12 L90,12 A18,18 0 0 1 108,30 L108,40 C86,56 34,56 12,40 L12,30 A18,18 0 0 1 30,12 Z"
+        android:fillColor="#47FFFFFF" />
+    <!-- A second, sharper streak right at the top edge. -->
+    <path
+        android:pathData="M32,12 L88,12 A16,16 0 0 1 104,26 L104,28 C82,36 38,36 16,28 L16,26 A16,16 0 0 1 32,12 Z"
+        android:fillColor="#73FFFFFF" />
+
+    <!-- The warm rim light along the bottom edge. -->
+    <path
+        android:pathData="M14,96 C36,108 84,108 106,96 L106,98 A20,20 0 0 1 88,110 L32,110 A20,20 0 0 1 14,98 Z"
+        android:fillColor="#5935E8FF" />
+
+    <!-- The crisp neon edge of the tile. -->
+    <path
+        android:pathData="M30,8 L90,8 A22,22 0 0 1 112,30 L112,90 A22,22 0 0 1 90,112 L30,112 A22,22 0 0 1 8,90 L8,30 A22,22 0 0 1 30,8 Z"
+        android:strokeColor="#B3E000FF"
+        android:strokeWidth="2.4" />
+
+    <!-- ============ the arrow ============ -->
+    <!-- Its soft shadow on the glass. -->
+    <path
+        android:pathData="M55,32 h14 v26 h13 L62,80 L42,58 h13 Z"
+        android:fillColor="#40100033" />
+    <path
+        android:pathData="M42,88 m0,4 a4,4 0 0 1 4,-4 h32 a4,4 0 0 1 4,4 v0 a4,4 0 0 1 -4,4 h-32 a4,4 0 0 1 -4,-4 Z"
+        android:fillColor="#40100033" />
+    <!-- The white arrow itself, with a faint cool tint at its base. -->
+    <path android:pathData="M53,30 h14 v26 h13 L60,78 L40,56 h13 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="60"
+                android:startY="30"
+                android:endX="60"
+                android:endY="78"
+                android:type="linear">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="0.72" android:color="#FFFFFFFF" />
+                <item android:offset="1" android:color="#E6F2FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M40,86 m0,4 a4,4 0 0 1 4,-4 h32 a4,4 0 0 1 4,4 v0 a4,4 0 0 1 -4,4 h-32 a4,4 0 0 1 -4,-4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="60"
+                android:startY="86"
+                android:endX="60"
+                android:endY="94"
+                android:type="linear">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="1" android:color="#DCEBFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

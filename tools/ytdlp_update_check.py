@@ -211,8 +211,13 @@ def main():
     check("there is a small Update button there",
           "@+id/btnUpdateYtDlpMain" in main_src)
     check("the button says Update", 'android:text="Update"' in main_src)
-    check("the button has the background of the DOWNLOAD button",
-          "premium_button_bg" in main_src)
+    # The premium redesign of the home screen gives the Update button its
+    # own purple-to-magenta pill (bg_update_pill) instead of the old
+    # shared premium_button_bg, so the check looks for the pill now. What
+    # must never go away is that the button carries a custom background of
+    # its own instead of the plain one of the platform.
+    check("the button has the background of its own pill",
+          "bg_update_pill" in main_src)
     # The word "Update" was cut off, because a Button brings its own
     # padding and its own style with it.
     check("the button is a TextView, so that the word is whole",

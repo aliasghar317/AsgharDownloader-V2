@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The small green "active" check badge next to the cookies status: a
+    saturated green disc with a halo, a lit upper half and a rounded white
+    tick.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- The halo. -->
+    <path android:pathData="M12,12 m-11.4,0 a11.4,11.4 0 1,0 22.8,0 a11.4,11.4 0 1,0 -22.8,0" android:fillColor="#3300E676" />
+    <path android:pathData="M12,12 m-10.7,0 a10.7,10.7 0 1,0 21.4,0 a10.7,10.7 0 1,0 -21.4,0" android:fillColor="#5900E676" />
+
+    <!-- The green disc. -->
+    <path android:pathData="M12,12 m-9.4,0 a9.4,9.4 0 1,0 18.8,0 a9.4,9.4 0 1,0 -18.8,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="6"
+                android:startY="4"
+                android:endX="18"
+                android:endY="21"
+                android:type="linear">
+                <item android:offset="0" android:color="#6BFFB0" />
+                <item android:offset="0.45" android:color="#00E676" />
+                <item android:offset="1" android:color="#00A85A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- The lit upper half. -->
+    <path
+        android:pathData="M2.8,10.4 A9.4,9.4 0 0 1 21.2,10.4 C16,7.4 8,7.4 2.8,10.4 Z"
+        android:fillColor="#40FFFFFF" />
+
+    <!-- The white tick. -->
+    <path
+        android:pathData="M7.4,12.4 l3,3 l6.2,-6.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

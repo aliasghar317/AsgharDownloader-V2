@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The music note shown next to "MP3 Audio". It is white in the file so
+    that the radio button can tint it with the colour of the badge.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,3 v10.55 c-0.64,-0.35 -1.37,-0.55 -2.15,-0.55 C7.36,13 5.5,14.86 5.5,17.25 s1.86,4.25 4.35,4.25 s4.35,-1.86 4.35,-4.25 V7 h4.3 V3 Z" />
+</vector>

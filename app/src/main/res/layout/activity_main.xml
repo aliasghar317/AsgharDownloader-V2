@@ -1,267 +1,739 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    The home screen of the app, rebuilt after the premium reference design.
+
+    The whole screen is painted in the neon style of the reference:
+      1. a NeonBackgroundView paints the deep black background with the
+         glowing ribbons and the soft waves of the corners,
+      2. a header with the logo (orbit ring + crown), the two-tone app
+         name, the tagline and the settings button,
+      3. the link input card with the chain icon and the clear button,
+      4. the big neon DOWNLOAD pill,
+      5. the quality card with its heading tab, the two-column radio list
+         with the badges and the clapperboard illustration,
+      6. the cookies / last-updated card with the Update pill,
+      7. the engine status line,
+      8. the three glossy shortcut circles with their label pills,
+      9. the bottom tagline with the glowing star.
+
+    Every id that the Kotlin code uses is kept exactly as it was
+    (tvTitle, etUrl, btnDownload, rgQuality, rb4k ... rbMp3, sectionUrl,
+    sectionQuality, sectionCookies, btnOpenCookies, tvYtDlpDate,
+    btnUpdateYtDlpMain, tvEngineStatus, bottomBar, btnWhatsapp,
+    btnDownloads, btnTelegram and their labels), so the downloader, the
+    cookie logic, the remote settings and the navigation keep working
+    without a single change to their code. The content lives in a
+    ScrollView, so nothing is cut off on small screens.
+-->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background"
-    android:padding="18dp">
+    android:background="@color/background">
 
-    <com.asghar.downloader.views.GradientTextView
-        android:id="@+id/tvTitle"
-        android:layout_width="match_parent"
-        android:layout_height="58dp"
-        android:layout_marginTop="8dp"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
-
-    <!--
-        The parts of the home screen.
-
-        They are in a box of their own, so that the order of them and the
-        ones that are shown can be changed by the settings file without a
-        new APK. Every part has an id of its own; the settings file names
-        them and puts them in the order it wants.
-    -->
-    <LinearLayout
-        android:id="@+id/homeSections"
+    <!-- The neon backdrop. It never takes touches: it is only paint. -->
+    <com.asghar.downloader.views.NeonBackgroundView
+        android:id="@+id/neonBg"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginTop="10dp"
-        android:orientation="vertical"
-        app:layout_constraintBottom_toTopOf="@id/tvEngineStatus"
+        android:importantForAccessibility="no"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tvTitle">
+        app:layout_constraintTop_toTopOf="parent" />
 
-        <!--
-            The link and the download button.
-        -->
-        <LinearLayout
-            android:id="@+id/sectionUrl"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-            <EditText
-                android:id="@+id/etUrl"
-                android:layout_width="match_parent"
-                android:layout_height="88dp"
-                android:background="@drawable/edittext_bg"
-                android:gravity="top|start"
-                android:hint="Paste video link here..."
-                android:inputType="textUri|textMultiLine"
-                android:padding="16dp"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#777F95" />
-
-            <Button
-                android:id="@+id/btnDownload"
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/premium_button_bg"
-                android:text="DOWNLOAD"
-                android:textColor="#FFFFFF"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!--
-            The quality of the file that is downloaded.
-        -->
-        <LinearLayout
-            android:id="@+id/sectionQuality"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/tvQualityLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="Select quality"
-                android:textColor="#FFFFFF"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-
-            <RadioGroup
-                android:id="@+id/rgQuality"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:orientation="vertical">
-                <RadioButton android:id="@+id/rb4k" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:tag="4k" android:text="4K Video" android:textColor="#FFFFFF" />
-                <RadioButton android:id="@+id/rb1080p" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:tag="1080p" android:text="1080p HD" android:textColor="#FFFFFF" />
-                <RadioButton android:id="@+id/rb720p" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:checked="true" android:tag="720p" android:text="720p HD" android:textColor="#FFFFFF" />
-                <RadioButton android:id="@+id/rb480p" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:tag="480p" android:text="480p" android:textColor="#FFFFFF" />
-                <RadioButton android:id="@+id/rb360p" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:tag="360p" android:text="360p" android:textColor="#FFFFFF" />
-                <RadioButton android:id="@+id/rb240p" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:tag="240p" android:text="240p" android:textColor="#FFFFFF" />
-                <RadioButton android:id="@+id/rbMp3" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:tag="mp3" android:text="MP3 Audio" android:textColor="#FFFFFF" />
-            </RadioGroup>
-        </LinearLayout>
-
-        <!--
-            The cookies and the date of the YouTube engine.
-
-            The date and the small Update button sit in the middle of the
-            box, and the line about the cookies is under them.
-        -->
-        <!--
-            The engine of the app: the date it was made and the Update
-            button.
-
-            It is a part of its own, so that the settings file can put it
-            somewhere else on the screen, or hide it.
-        -->
-        <!--
-            One box for the engine of the app and for the cookies.
-
-            From the top:
-              1. the line that says how the cookies are (green when they
-                 work),
-              2. the button that opens the cookies screen,
-              3. the date of the engine and the small Update button.
-
-            The two parts keep their own names, so that the settings file
-            can still put them somewhere else or hide them.
-        -->
-        <LinearLayout
-            android:id="@+id/sectionCookies"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/edittext_bg"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:paddingStart="10dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="10dp">
-
-            <!--
-                The button that opens the cookies screen.
-
-                It says how the cookies are as well, so that the status and
-                the way to open the screen are in one place. The word is
-                shortened to fit: the name of a custom set can be long.
-            -->
-            <TextView
-                android:id="@+id/btnOpenCookies"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="2dp"
-                android:background="@drawable/premium_button_bg"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:maxWidth="260dp"
-                android:maxLines="1"
-                android:minWidth="110dp"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
-                android:text="Cookies"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <!--
-                The engine of the app: the date of the release and the
-                small Update button.
-
-                The small Update button is a TextView and not a Button: a
-                Button brings its own padding and its own style with it,
-                and the word was then cut off on a small phone. Here the
-                padding is set by hand, so that the word "Update" is
-                always whole.
-            -->
-            <LinearLayout
-                android:id="@+id/sectionYtDlp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <!--
-                    The date of the release. It has the same background as
-                    the buttons, so that the whole line looks like one row.
-                -->
-                <TextView
-                    android:id="@+id/tvYtDlpDate"
-                    android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:background="@drawable/premium_button_bg"
-                    android:gravity="center"
-                    android:includeFontPadding="false"
-                    android:minWidth="104dp"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:text="Checking…"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btnUpdateYtDlpMain"
-                    android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:layout_marginStart="10dp"
-                    android:background="@drawable/premium_button_bg"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:includeFontPadding="false"
-                    android:minWidth="70dp"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:text="Update"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </LinearLayout>
-    </LinearLayout>
-
-    <TextView
-        android:id="@+id/tvEngineStatus"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="92dp"
-        android:text="Preparing downloader…"
-        android:textColor="#7C8AA5"
-        android:textSize="12sp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
-
-
-    <LinearLayout
-        android:id="@+id/bottomBar"
+    <ScrollView
+        android:id="@+id/svHome"
         android:layout_width="0dp"
-        android:layout_height="86dp"
-        android:layout_marginBottom="4dp"
-        android:gravity="center"
-        android:orientation="horizontal"
+        android:layout_height="0dp"
+        android:fillViewport="true"
+        android:scrollbars="none"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
 
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-            <ImageButton android:id="@+id/btnWhatsapp" android:layout_width="58dp" android:layout_height="58dp" android:background="@drawable/whatsapp_button_bg" android:contentDescription="WhatsApp" android:padding="13dp" android:src="@drawable/ic_whatsapp" />
-            <TextView android:id="@+id/tvWhatsappLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="WhatsApp" android:textColor="#FFFFFF" android:textSize="11sp" />
-        </LinearLayout>
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/homeContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="18dp">
 
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-            <ImageButton android:id="@+id/btnDownloads" android:layout_width="62dp" android:layout_height="62dp" android:background="@drawable/downloads_button_bg" android:contentDescription="Download list" android:padding="15dp" android:src="@drawable/ic_downloads" />
-            <TextView android:id="@+id/tvDownloadsLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Downloads" android:textColor="#FFFFFF" android:textSize="11sp" />
-        </LinearLayout>
+            <!-- ================= header ================= -->
+            <LinearLayout
+                android:id="@+id/headerRow"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent">
 
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-            <ImageButton android:id="@+id/btnTelegram" android:layout_width="58dp" android:layout_height="58dp" android:background="@drawable/telegram_button_bg" android:contentDescription="Telegram channel" android:padding="13dp" android:src="@drawable/ic_telegram" />
-            <TextView android:id="@+id/tvTelegramLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Telegram" android:textColor="#FFFFFF" android:textSize="11sp" />
-        </LinearLayout>
-    </LinearLayout>
+                <!-- The logo with its orbit ring and the crown on the corner. -->
+                <FrameLayout
+                    android:layout_width="104dp"
+                    android:layout_height="88dp">
+
+                    <ImageView
+                        android:layout_width="104dp"
+                        android:layout_height="76dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:rotation="-16"
+                        android:src="@drawable/ic_orbit_ring" />
+
+                    <ImageView
+                        android:layout_width="76dp"
+                        android:layout_height="76dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_app_logo" />
+
+                    <ImageView
+                        android:layout_width="32dp"
+                        android:layout_height="25dp"
+                        android:layout_gravity="top|end"
+                        android:layout_marginTop="2dp"
+                        android:layout_marginEnd="4dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_crown" />
+                </FrameLayout>
+
+                <!-- The app name and its tagline. -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <com.asghar.downloader.views.BrandTitleView
+                        android:id="@+id/tvTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="start" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:layout_width="42dp"
+                            android:layout_height="2dp"
+                            android:background="@drawable/line_glow_left" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_marginEnd="8dp"
+                            android:maxLines="1"
+                            android:text="Fast • Secure • Premium"
+                            android:textColor="#D8CCFF"
+                            android:textSize="11sp"
+                            android:textStyle="italic" />
+
+                        <View
+                            android:layout_width="42dp"
+                            android:layout_height="2dp"
+                            android:background="@drawable/line_glow_right" />
+                    </LinearLayout>
+                </LinearLayout>
+
+            </LinearLayout>
+
+            <!--
+                The parts of the home screen.
+
+                They are in a box of their own, so that the order of them
+                and the ones that are shown can be changed by the settings
+                file without a new APK. Every part has an id of its own;
+                the settings file names them and puts them in the order it
+                wants.
+            -->
+            <LinearLayout
+                android:id="@+id/homeSections"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:orientation="vertical"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/headerRow">
+
+                <!-- The link card and the download pill. -->
+                <LinearLayout
+                    android:id="@+id/sectionUrl"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="62dp"
+                        android:background="@drawable/bg_input_card"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="6dp"
+                        android:paddingEnd="8dp">
+
+                        <ImageView
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_marginStart="10dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_link" />
+
+                        <EditText
+                            android:id="@+id/etUrl"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="@null"
+                            android:gravity="center_vertical"
+                            android:hint="Paste video link here..."
+                            android:inputType="textUri"
+                            android:maxLines="1"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="6dp"
+                            android:textColor="#FFFFFF"
+                            android:textColorHint="#A9AFD0"
+                            android:textSize="16sp" />
+
+                        <ImageButton
+                            android:id="@+id/btnClearUrl"
+                            android:layout_width="34dp"
+                            android:layout_height="34dp"
+                            android:background="@drawable/bg_clear_button"
+                            android:contentDescription="Clear the link"
+                            android:padding="9dp"
+                            android:src="@drawable/ic_clear" />
+                    </LinearLayout>
+
+                    <!-- The big neon download pill. The view is 74dp tall
+                         because the pill itself is drawn 6dp inside its
+                         bounds, which leaves room for the neon halo. -->
+                    <TextView
+                        android:id="@+id/btnDownload"
+                        android:layout_width="match_parent"
+                        android:layout_height="74dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_download_pill"
+                        android:clickable="true"
+                        android:drawableStart="@drawable/ic_downloads"
+                        android:drawablePadding="12dp"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:letterSpacing="0.04"
+                        android:text="DOWNLOAD"
+                        android:textColor="#FFFFFF"
+                        android:textSize="19sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- The quality card. -->
+                <LinearLayout
+                    android:id="@+id/sectionQuality"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:orientation="vertical">
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_quality_card"
+                        android:padding="16dp"
+                        android:paddingTop="30dp">
+
+                        <!--
+                            The seven quality options in two columns.
+                            The group is a RadioGroup subclass, so the
+                            selection code of the app keeps working
+                            unchanged; the two-column look comes from the
+                            custom measure and layout of the group.
+                        -->
+                        <com.asghar.downloader.views.TwoColumnRadioGroup
+                            android:id="@+id/rgQuality"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <com.asghar.downloader.views.QualityRadioButton
+                                android:id="@+id/rb4k"
+                                android:layout_width="match_parent"
+                                android:layout_height="36dp"
+                                android:button="@drawable/radio_neon"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:paddingStart="6dp"
+                                android:text="4K Video"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:tag="4k"
+                                app:badgeColor="#FFD21F"
+                                app:badgeFilled="false"
+                                app:badgeText="4K" />
+
+                            <com.asghar.downloader.views.QualityRadioButton
+                                android:id="@+id/rb1080p"
+                                android:layout_width="match_parent"
+                                android:layout_height="36dp"
+                                android:button="@drawable/radio_neon"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:paddingStart="6dp"
+                                android:text="1080p HD"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:tag="1080p"
+                                app:badgeColor="#00C8FF"
+                                app:badgeFilled="true"
+                                app:badgeText="HD" />
+
+                            <com.asghar.downloader.views.QualityRadioButton
+                                android:id="@+id/rb720p"
+                                android:layout_width="match_parent"
+                                android:layout_height="36dp"
+                                android:button="@drawable/radio_neon"
+                                android:checked="true"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:paddingStart="6dp"
+                                android:text="720p HD"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:tag="720p"
+                                app:badgeColor="#00C8FF"
+                                app:badgeFilled="true"
+                                app:badgeText="HD" />
+
+                            <com.asghar.downloader.views.QualityRadioButton
+                                android:id="@+id/rb480p"
+                                android:layout_width="match_parent"
+                                android:layout_height="36dp"
+                                android:button="@drawable/radio_neon"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:paddingStart="6dp"
+                                android:text="480p"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:tag="480p" />
+
+                            <com.asghar.downloader.views.QualityRadioButton
+                                android:id="@+id/rb360p"
+                                android:layout_width="match_parent"
+                                android:layout_height="36dp"
+                                android:button="@drawable/radio_neon"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:paddingStart="6dp"
+                                android:text="360p"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:tag="360p" />
+
+                            <com.asghar.downloader.views.QualityRadioButton
+                                android:id="@+id/rb240p"
+                                android:layout_width="match_parent"
+                                android:layout_height="36dp"
+                                android:button="@drawable/radio_neon"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:paddingStart="6dp"
+                                android:text="240p"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:tag="240p" />
+
+                            <com.asghar.downloader.views.QualityRadioButton
+                                android:id="@+id/rbMp3"
+                                android:layout_width="match_parent"
+                                android:layout_height="36dp"
+                                android:button="@drawable/radio_neon"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:paddingStart="6dp"
+                                android:text="MP3 Audio"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:tag="mp3"
+                                app:badgeColor="#00E676"
+                                app:badgeIcon="@drawable/ic_music_note" />
+                        </com.asghar.downloader.views.TwoColumnRadioGroup>
+
+                        <!-- The clapperboard illustration on the right. -->
+                        <ImageView
+                            android:layout_width="96dp"
+                            android:layout_height="86dp"
+                            android:layout_gravity="end|center_vertical"
+                            android:layout_marginEnd="2dp"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_clapper" />
+                    </FrameLayout>
+
+                    <!--
+                        The heading tab. It sits ON TOP of the card: it is
+                        declared after the card and pulled up over its
+                        upper edge with a negative top margin.
+                    -->
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_marginTop="-18dp"
+                        android:background="@drawable/bg_quality_tab"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="14dp"
+                        android:paddingTop="9dp"
+                        android:paddingEnd="16dp"
+                        android:paddingBottom="9dp">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_gem" />
+
+                        <TextView
+                            android:id="@+id/tvQualityLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:maxLines="1"
+                            android:text="Select quality"
+                            android:textColor="#FFFFFF"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!--
+                    The cookies and the engine date, in one horizontal
+                    card: the cookie status on the left, the last-updated
+                    date in the middle and the Update pill on the right.
+                -->
+                <LinearLayout
+                    android:id="@+id/sectionCookies"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_cookie_card"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="12dp">
+
+                        <!-- Section 1: the cookie status. -->
+                        <LinearLayout
+                            android:id="@+id/rowCookies"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1.15"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_cookie" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/btnOpenCookies"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:text="Cookies active"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="15sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:text="Enjoy fast downloads"
+                                    android:textColor="#C4C8E8"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginStart="4dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_check" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="1.4dp"
+                            android:layout_height="46dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/divider_vertical" />
+
+                        <!-- Section 2 and 3: the date and the Update pill. -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:id="@+id/sectionYtDlp"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <ImageView
+                                    android:layout_width="30dp"
+                                    android:layout_height="30dp"
+                                    android:contentDescription="@null"
+                                    android:src="@drawable/ic_calendar" />
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/tvYtDlpDate"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:maxLines="1"
+                                        android:text="Checking…"
+                                        android:textColor="#FFFFFF"
+                                        android:textSize="13sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:maxLines="1"
+                                        android:text="Last Updated"
+                                        android:textColor="#C4C8E8"
+                                        android:textSize="10sp" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/btnUpdateYtDlpMain"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:background="@drawable/bg_update_pill"
+                                android:clickable="true"
+                                android:drawableStart="@drawable/ic_refresh"
+                                android:drawablePadding="6dp"
+                                android:focusable="true"
+                                android:maxLines="1"
+                                android:minWidth="70dp"
+                                android:paddingStart="16dp"
+                                android:paddingTop="9dp"
+                                android:paddingEnd="16dp"
+                                android:paddingBottom="9dp"
+                                android:text="Update"
+                                android:textColor="#FFFFFF"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- The small line about the engine. -->
+            <TextView
+                android:id="@+id/tvEngineStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_marginTop="10dp"
+                android:text="Preparing downloader…"
+                android:textColor="#8891B8"
+                android:textSize="11sp"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/homeSections" />
+
+            <!-- The three glossy shortcuts. -->
+            <LinearLayout
+                android:id="@+id/bottomBar"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center"
+                android:orientation="horizontal"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tvEngineStatus">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageButton
+                        android:id="@+id/btnWhatsapp"
+                        android:layout_width="74dp"
+                        android:layout_height="74dp"
+                        android:background="@drawable/bg_circle_whatsapp"
+                        android:contentDescription="WhatsApp"
+                        android:padding="17dp"
+                        android:src="@drawable/ic_whatsapp" />
+
+                    <TextView
+                        android:id="@+id/tvWhatsappLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_label_pill"
+                        android:paddingStart="14dp"
+                        android:paddingTop="5dp"
+                        android:paddingEnd="14dp"
+                        android:paddingBottom="5dp"
+                        android:text="WhatsApp"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageButton
+                        android:id="@+id/btnDownloads"
+                        android:layout_width="74dp"
+                        android:layout_height="74dp"
+                        android:background="@drawable/bg_circle_downloads"
+                        android:contentDescription="Download list"
+                        android:padding="17dp"
+                        android:src="@drawable/ic_downloads" />
+
+                    <TextView
+                        android:id="@+id/tvDownloadsLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_label_pill"
+                        android:paddingStart="14dp"
+                        android:paddingTop="5dp"
+                        android:paddingEnd="14dp"
+                        android:paddingBottom="5dp"
+                        android:text="Downloads"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageButton
+                        android:id="@+id/btnTelegram"
+                        android:layout_width="74dp"
+                        android:layout_height="74dp"
+                        android:background="@drawable/bg_circle_telegram"
+                        android:contentDescription="Telegram channel"
+                        android:padding="17dp"
+                        android:src="@drawable/ic_telegram" />
+
+                    <TextView
+                        android:id="@+id/tvTelegramLabel"
+                        android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_label_pill"
+                        android:paddingStart="14dp"
+                        android:paddingTop="5dp"
+                        android:paddingEnd="14dp"
+                        android:paddingBottom="5dp"
+                        android:text="Telegram"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- The bottom tagline with its glowing star. -->
+            <LinearLayout
+                android:id="@+id/taglineRow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/bottomBar">
+
+                <View
+                    android:layout_width="42dp"
+                    android:layout_height="2dp"
+                    android:background="@drawable/line_glow_left" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="10dp"
+                    android:maxLines="1"
+                    android:text="Download Anything, Anytime..."
+                    android:textColor="#E5D5FF"
+                    android:textSize="14sp"
+                    android:textStyle="italic" />
+
+                <View
+                    android:layout_width="42dp"
+                    android:layout_height="2dp"
+                    android:background="@drawable/line_glow_right" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="10dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_sparkle"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/taglineRow" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </ScrollView>
 </androidx.constraintlayout.widget.ConstraintLayout>

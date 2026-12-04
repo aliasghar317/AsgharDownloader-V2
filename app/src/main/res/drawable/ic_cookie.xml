@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The shield with a cookie inside, shown on the left of the cookies
+    section of the information card. The shield carries the app's
+    purple-to-blue gradient with a neon rim and a halo; the cookie is a
+    warm disc with dark chips and a lit upper half.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="42dp"
+    android:height="42dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- The halo. -->
+    <path
+        android:pathData="M24,3 L41,9.5 V24 C41,34 33.5,41.5 24,45 C14.5,41.5 7,34 7,24 V9.5 Z"
+        android:strokeColor="#4D8B2CFF"
+        android:strokeWidth="5"
+        android:strokeLineJoin="round" />
+
+    <!-- The shield. -->
+    <path
+        android:pathData="M24,3 L41,9.5 V24 C41,34 33.5,41.5 24,45 C14.5,41.5 7,34 7,24 V9.5 Z"
+        android:strokeWidth="2.2">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="7"
+                android:startY="3"
+                android:endX="41"
+                android:endY="45"
+                android:type="linear">
+                <item android:offset="0" android:color="#B026FF" />
+                <item android:offset="0.5" android:color="#7C1BE8" />
+                <item android:offset="1" android:color="#3900C8" />
+            </gradient>
+        </aapt:attr>
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="7"
+                android:startY="3"
+                android:endX="41"
+                android:endY="45"
+                android:type="linear">
+                <item android:offset="0" android:color="#FF5CE0" />
+                <item android:offset="0.5" android:color="#D000FF" />
+                <item android:offset="1" android:color="#00C8FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- The lit upper half of the shield. -->
+    <path
+        android:pathData="M24,3 L41,9.5 V17 C33,12 15,12 7,17 V9.5 Z"
+        android:fillColor="#33FFFFFF" />
+
+    <!-- The cookie disc. -->
+    <path android:pathData="M24,24 m-10,0 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="16"
+                android:startY="15"
+                android:endX="32"
+                android:endY="33"
+                android:type="linear">
+                <item android:offset="0" android:color="#FFD08A" />
+                <item android:offset="0.5" android:color="#F2A33C" />
+                <item android:offset="1" android:color="#C77E1E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M24,24 m-10,0 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0" android:strokeColor="#A86412" android:strokeWidth="1.4" />
+
+    <!-- The chocolate chips. -->
+    <path android:pathData="M20,20 m-1.9,0 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" android:fillColor="#6B3F0E" />
+    <path android:pathData="M28,22 m-1.7,0 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0" android:fillColor="#6B3F0E" />
+    <path android:pathData="M22,28 m-1.7,0 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0" android:fillColor="#6B3F0E" />
+    <path android:pathData="M28.5,28.5 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" android:fillColor="#6B3F0E" />
+
+    <!-- A catchlight on the cookie. -->
+    <path android:pathData="M18.6,18.4 a6,6 0 0 1 4,-2.4 l0,1.6 a4.4,4.4 0 0 0 -2.8,1.7 Z" android:fillColor="#66FFFFFF" />
+</vector>

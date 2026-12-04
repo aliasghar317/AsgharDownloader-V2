@@ -1,71 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    The "Select quality" heading tab that sits on the top-left corner of the
-    quality card: a deep violet-to-indigo ramp (#6500E8 -> #3900C8) with a
-    violet halo, a bright edge along the top and a magenta rim light along
-    the bottom, so the tab reads as a raised chip of glass.
-
-    The top and bottom lights cover the whole tab with several colour stops,
-    because a layer-list item may only be offset by a dimension and never by
-    a fraction.
--->
+<!-- Clean luminous violet glass tab with a crisp bright rim. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The violet halo. -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="18dp" />
-            <solid android:color="#598B2CFF" />
+            <gradient
+                android:angle="0"
+                android:startColor="#8D2BFF"
+                android:centerColor="#7320F4"
+                android:endColor="#4C16D9" />
         </shape>
     </item>
-    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
+    <item>
         <shape android:shape="rectangle">
-            <corners android:radius="17dp" />
-            <solid android:color="#73A03BFF" />
+            <corners android:radius="18dp" />
+            <gradient android:angle="270">
+                <item android:offset="0" android:color="#45FFFFFF" />
+                <item android:offset="0.26" android:color="#10FFFFFF" />
+                <item android:offset="0.62" android:color="#00000000" />
+                <item android:offset="1" android:color="#30000000" />
+            </gradient>
         </shape>
     </item>
-
-    <!-- The tab body. -->
-    <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
-        <layer-list>
-            <item>
-                <shape android:shape="rectangle">
-                    <corners android:radius="16dp" />
-                    <gradient
-                        android:angle="0"
-                        android:startColor="#8C2BFF"
-                        android:centerColor="#7A1BFF"
-                        android:endColor="#4D00E8" />
-                </shape>
-            </item>
-            <!-- The magenta rim along the bottom edge. -->
-            <item>
-                <shape android:shape="rectangle">
-                    <corners android:radius="16dp" />
-                    <gradient android:angle="270">
-                        <item android:offset="0" android:color="#00000000" />
-                        <item android:offset="0.68" android:color="#00000000" />
-                        <item android:offset="1" android:color="#59E000FF" />
-                    </gradient>
-                </shape>
-            </item>
-            <!-- The bright edge along the top. -->
-            <item>
-                <shape android:shape="rectangle">
-                    <corners android:radius="16dp" />
-                    <gradient android:angle="270">
-                        <item android:offset="0" android:color="#A6C77DFF" />
-                        <item android:offset="0.22" android:color="#26C77DFF" />
-                        <item android:offset="1" android:color="#00C77DFF" />
-                    </gradient>
-                </shape>
-            </item>
-            <!-- The crisp edge. -->
-            <item>
-                <shape android:shape="rectangle">
-                    <corners android:radius="16dp" />
-                    <stroke android:width="1.4dp" android:color="#A6D9A0FF" />
-                </shape>
-            </item>
-        </layer-list>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="18dp" />
+            <stroke android:width="1.4dp" android:color="#E0D4FF" />
+        </shape>
     </item>
 </layer-list>

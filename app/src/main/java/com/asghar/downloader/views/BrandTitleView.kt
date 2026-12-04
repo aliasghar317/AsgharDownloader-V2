@@ -58,6 +58,14 @@ class BrandTitleView @JvmOverloads constructor(
     private var firstWidth = 0f
     private var secondWidth = 0f
 
+    /** X position of the join between Asghar and Downloader, in this view. */
+    val wordBoundaryX: Float
+        get() {
+            val total = firstWidth + 2f * density + secondWidth
+            val startX = ((width - total) / 2f).coerceAtLeast(paddingLeft.toFloat())
+            return startX + firstWidth
+        }
+
     init {
         // The accessibility label of the line, so a screen reader reads the name.
         contentDescription = "AsgharDownloader"

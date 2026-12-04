@@ -103,6 +103,8 @@ class MainActivity : AppCompatActivity() {
         // The whole cookie row is a tap target as well, so the screen opens
         // from the icon, the words and the check badge alike.
         applyBrandTypefaces()
+        positionTitleCrown()
+        installDownloadPressFeedback()
         binding.rowCookies.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         // The round button on the right of the link field empties it.
         binding.btnClearUrl.setOnClickListener { binding.etUrl.setText("") }
@@ -194,6 +196,45 @@ class MainActivity : AppCompatActivity() {
             }
         }
         walk(binding.root)
+    }
+
+    /** Places the crown above the end of "Asghar", not over Downloader. */
+    private fun positionTitleCrown() {
+        val title = binding.tvTitle
+        val crown = binding.ivTitleCrown
+        title.post {
+            if (title.width > 0 && crown.width > 0) {
+                // The crown straddles the final letters of Asghar, like the
+                // reference, while leaving the Downloader word unobscured.
+                crown.x = title.x + title.wordBoundaryX - crown.width * 0.72f
+                crown.y = 0f
+            }
+        }
+    }
+
+    /** A brief scale-and-lift response on press, while preserving the click. */
+    private fun installDownloadPressFeedback() {
+        val container = binding.downloadButtonContainer
+        val lift = 2f * resources.displayMetrics.density
+        container.setOnTouchListener { _, event ->
+            if (!binding.btnDownload.isEnabled) return@setOnTouchListener false
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    container.animate().cancel()
+                    container.animate().scaleX(0.985f).scaleY(0.94f)
+                        .translationY(lift).setDuration(85L).start()
+                }
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    container.animate().cancel()
+                    container.animate().scaleX(1f).scaleY(1f)
+                        .translationY(0f).setDuration(135L).start()
+                }
+            }
+            // Let the underlying button receive the gesture and run its
+            // existing download click listener.
+            false
+        }
     }
 
     private fun forceRemoteRefresh() {

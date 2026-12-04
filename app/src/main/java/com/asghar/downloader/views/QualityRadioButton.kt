@@ -92,22 +92,23 @@ class QualityRadioButton @JvmOverloads constructor(
 
         badgePaint.color = badgeColor
         val textWidth = badgePaint.measureText(badgeText)
-        val padH = 6f * density
+        val padH = 5.5f * density
         val chipW = textWidth + padH * 2
-        val chipH = 14f * density
+        val chipH = 13f * density
         // The chip never leaves the button, even with a long label.
         val x = minOf(x0, (width - chipW - 2f * density).coerceAtLeast(compoundPaddingLeft.toFloat()))
         badgeRect.set(x, centerY - chipH / 2f, x + chipW, centerY + chipH / 2f)
         if (badgeFilled) {
             badgePaint.style = Paint.Style.FILL
-            canvas.drawRoundRect(badgeRect, chipH / 2f, chipH / 2f, badgePaint)
+            canvas.drawRoundRect(badgeRect, 3f * density, 3f * density, badgePaint)
             badgePaint.color = 0xFF0B1025.toInt()
         } else {
             badgePaint.style = Paint.Style.STROKE
             badgePaint.strokeWidth = 1.3f * density
-            canvas.drawRoundRect(badgeRect, chipH / 2f, chipH / 2f, badgePaint)
+            canvas.drawRoundRect(badgeRect, 3f * density, 3f * density, badgePaint)
             badgePaint.color = badgeColor
         }
+        badgePaint.style = Paint.Style.FILL
         val fm = badgePaint.fontMetrics
         canvas.drawText(badgeText, badgeRect.centerX(), centerY - (fm.ascent + fm.descent) / 2f, badgePaint)
     }

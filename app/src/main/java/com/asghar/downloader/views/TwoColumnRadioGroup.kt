@@ -3,6 +3,7 @@ package com.asghar.downloader.views
 import android.content.Context
 import android.util.AttributeSet
 import android.view.MotionEvent
+import android.view.View
 import android.widget.RadioGroup
 
 /**
@@ -34,27 +35,42 @@ class TwoColumnRadioGroup @JvmOverloads constructor(
 ) : RadioGroup(context, attrs) {
 
     private var leftCount = 0
+    private var downChildId = View.NO_ID
+    private var downX = 0f
+    private var downY = 0f
 
     /**
-     * A tap anywhere inside the two columns selects the option under the
-     * finger.
-     *
-     * The options are placed by hand, and on one phone a tap in the empty
-     * part of a column never reached the option that is drawn there, so
-     * the quality stayed on its old value no matter what was tapped. The
-     * group therefore watches every released tap: if the touch was not
-     * taken by a child, the option under the finger is checked anyway.
-     * A tap that a child already handled arrives here as "handled" and is
-     * left alone, so nothing is selected twice.
+     * Keep RadioGroup selection deterministic even on devices where its
+     * custom two-column children don't receive the final click callback.
+     * The normal child dispatch still runs first; on release the same row
+     * under the original down point is explicitly checked as a safety net.
      */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        val handled = super.dispatchTouchEvent(ev)
-        if (!handled && ev.actionMasked == MotionEvent.ACTION_UP) {
-            val hit = childUnder(ev.x.toInt(), ev.y.toInt())
-            if (hit is android.widget.RadioButton && hit.isEnabled) {
-                check(hit.id)
-            }
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            val down = childUnder(ev.x.toInt(), ev.y.toInt())
+            downChildId = down?.id ?: View.NO_ID
+            downX = ev.x
+            downY = ev.y
         }
+
+        val handled = super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_UP) {
+            val up = childUnder(ev.x.toInt(), ev.y.toInt())
+            val travelX = ev.x - downX
+            val travelY = ev.y - downY
+            val tapSlop = 18f * resources.displayMetrics.density
+            if (up is android.widget.RadioButton && up.isEnabled &&
+                up.id == downChildId && travelX * travelX + travelY * travelY <= tapSlop * tapSlop) {
+                // RadioGroup.check() updates the checked id used by the
+                // download path; checking the actual button guarantees its
+                // state_checked drawable refreshes immediately as well.
+                check(up.id)
+                up.isChecked = true
+            }
+            downChildId = View.NO_ID
+            return handled || (up is android.widget.RadioButton)
+        }
+        if (ev.actionMasked == MotionEvent.ACTION_CANCEL) downChildId = View.NO_ID
         return handled
     }
 
@@ -90,8 +106,8 @@ class TwoColumnRadioGroup @JvmOverloads constructor(
         // only as wide as its text, so the empty part of the column belonged
         // to nothing and a tap there did not select anything.
         val childWidthSpec = when (widthMode) {
-            MeasureSpec.EXACTLY -> MeasureSpec.makeMeasureSpec(columnWidth, MeasureSpec.EXACTLY)
-            MeasureSpec.AT_MOST -> MeasureSpec.makeMeasureSpec(columnWidth, MeasureSpec.AT_MOST)
+            MeasureSpec.EXACTLY, MeasureSpec.AT_MOST ->
+                MeasureSpec.makeMeasureSpec(columnWidth, MeasureSpec.EXACTLY)
             else -> MeasureSpec.makeMeasureSpec(columnWidth, MeasureSpec.UNSPECIFIED)
         }
         val childHeightSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)

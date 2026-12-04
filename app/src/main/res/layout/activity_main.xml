@@ -75,20 +75,20 @@
 
                 <!-- The logo with its orbit ring and the crown on the corner. -->
                 <FrameLayout
-                    android:layout_width="92dp"
-                    android:layout_height="78dp">
+                    android:layout_width="82dp"
+                    android:layout_height="72dp">
 
                     <ImageView
-                        android:layout_width="92dp"
-                        android:layout_height="68dp"
+                        android:layout_width="82dp"
+                        android:layout_height="62dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
                         android:rotation="-16"
                         android:src="@drawable/ic_orbit_ring" />
 
                     <ImageView
-                        android:layout_width="68dp"
-                        android:layout_height="68dp"
+                        android:layout_width="60dp"
+                        android:layout_height="60dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_app_logo" />
@@ -104,16 +104,17 @@
                     android:orientation="vertical">
 
                     <!--
-                        The name, with the crown perched over its end, the
-                        way the reference design puts it. The crown sits in
-                        a box of its own pinned to the top-right corner of
-                        the name, so it follows the name when the name
+                        The name, with the crown perched above the end of
+                        Asghar, before Downloader begins. The crown position
+                        follows the measured word boundary when the title
                         shrinks to fit a narrow screen.
                     -->
                     <FrameLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_gravity="start">
+                        android:layout_gravity="start"
+                        android:layout_marginTop="3dp"
+                        android:paddingTop="4dp">
 
                         <com.asghar.downloader.views.BrandTitleView
                             android:id="@+id/tvTitle"
@@ -131,11 +132,12 @@
                             half, which is why it looked like a strip.
                         -->
                         <ImageView
+                            android:id="@+id/ivTitleCrown"
                             android:layout_width="26dp"
                             android:layout_height="20dp"
-                            android:layout_gravity="top|end"
-                            android:layout_marginEnd="2dp"
+                            android:layout_gravity="top|start"
                             android:contentDescription="@null"
+                            android:rotation="10"
                             android:src="@drawable/ic_crown" />
                     </FrameLayout>
 
@@ -258,6 +260,7 @@
                         instead of next to the word.
                     -->
                     <FrameLayout
+                        android:id="@+id/downloadButtonContainer"
                         android:layout_width="match_parent"
                         android:layout_height="62dp"
                         android:layout_marginTop="14dp"
@@ -333,8 +336,8 @@
                             every option including MP3 Audio.
                         -->
                         <ImageView
-                            android:layout_width="64dp"
-                            android:layout_height="58dp"
+                            android:layout_width="74dp"
+                            android:layout_height="68dp"
                             android:layout_gravity="end|center_vertical"
                             android:contentDescription="@null"
                             android:importantForAccessibility="no"
@@ -360,8 +363,8 @@
                                 android:paddingBottom="7dp">
 
                                 <ImageView
-                                    android:layout_width="15dp"
-                                    android:layout_height="15dp"
+                                    android:layout_width="17dp"
+                                    android:layout_height="17dp"
                                     android:contentDescription="@null"
                                     android:src="@drawable/ic_gem" />
 
@@ -372,9 +375,9 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginStart="8dp"
                                     android:maxLines="1"
-                                    android:text="Select quality"
+                                    android:text="Select Quality"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp"
+                                    android:textSize="16sp"
                                     android:textStyle="bold" />
                             </LinearLayout>
                         <!--
@@ -562,8 +565,8 @@
                             android:orientation="horizontal">
 
                             <ImageView
-                                android:layout_width="24dp"
-                                android:layout_height="24dp"
+                                android:layout_width="27dp"
+                                android:layout_height="27dp"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_cookie" />
 
@@ -602,8 +605,8 @@
                             </LinearLayout>
 
                             <ImageView
-                                android:layout_width="14dp"
-                                android:layout_height="14dp"
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
                                 android:layout_marginStart="3dp"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_check" />
@@ -633,8 +636,8 @@
                                 android:orientation="horizontal">
 
                                 <ImageView
-                                    android:layout_width="16dp"
-                                    android:layout_height="16dp"
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
                                     android:contentDescription="@null"
                                     android:src="@drawable/ic_calendar" />
 
@@ -687,9 +690,9 @@
                                 android:maxLines="1"
                                 android:minWidth="70dp"
                                 android:paddingStart="16dp"
-                                android:paddingTop="5dp"
+                                android:paddingTop="6dp"
                                 android:paddingEnd="10dp"
-                                android:paddingBottom="5dp"
+                                android:paddingBottom="6dp"
                                 android:text="Update"
                                 android:textColor="#FFFFFF"
                                 android:textSize="10sp"

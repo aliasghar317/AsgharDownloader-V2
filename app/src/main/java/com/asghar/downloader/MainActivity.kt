@@ -105,6 +105,10 @@ class MainActivity : AppCompatActivity() {
         binding.rowCookies.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
         // The round button on the right of the link field empties it.
         binding.btnClearUrl.setOnClickListener { binding.etUrl.setText("") }
+        // The gear in the upper-right corner brings the settings from the
+        // internet again, which is the same thing a long press on the name
+        // of the app does.
+        binding.btnSettings.setOnClickListener { forceRemoteRefresh() }
         // The addresses come from the settings file, so that they can be
         // changed without a new APK.
         binding.btnWhatsapp.setOnClickListener {
@@ -748,7 +752,11 @@ class MainActivity : AppCompatActivity() {
         }
         val url = binding.etUrl.text.toString().trim()
         if (url.isEmpty()) {
-            binding.etUrl.error = "Paste a video link"
+            // The message is a toast and not the error of the field: the
+            // inline error paints a red badge inside the link card and a
+            // tooltip under it, and that tooltip landed on top of the
+            // download button instead of sitting with the design.
+            Toast.makeText(this, "Paste a video link", Toast.LENGTH_SHORT).show()
             return
         }
         if (LinkParser.detectPlatform(url) == "Unknown") {

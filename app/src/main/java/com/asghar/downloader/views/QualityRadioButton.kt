@@ -25,6 +25,12 @@ import com.asghar.downloader.R
  *
  * The badge is configured with the attributes badgeText, badgeColor,
  * badgeIcon and badgeFilled of this view.
+ *
+ * The chip is placed after the label and is kept small: the two columns of
+ * the quality card are narrow, and a chip drawn at the size of a sentence
+ * ran into the words of its own option. When there is genuinely not enough
+ * room the chip is pulled back inside the button rather than allowed to
+ * hang over its edge.
  */
 class QualityRadioButton @JvmOverloads constructor(
     context: Context,
@@ -40,7 +46,7 @@ class QualityRadioButton @JvmOverloads constructor(
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         isFakeBoldText = true
-        textSize = 9f * resources.displayMetrics.scaledDensity
+        textSize = 7.5f * resources.displayMetrics.scaledDensity
     }
     private val badgeRect = RectF()
 
@@ -67,12 +73,14 @@ class QualityRadioButton @JvmOverloads constructor(
         if (label.isEmpty() && badgeText.isEmpty() && iconDrawable == null) return
 
         val density = resources.displayMetrics.density
-        val x0 = compoundPaddingLeft + paint.measureText(label) + 8f * density
+        // The gap between the last letter of the label and the chip.
+        val gap = 5f * density
+        val x0 = compoundPaddingLeft + paint.measureText(label) + gap
         val centerY = paddingTop + (height - paddingTop - paddingBottom) / 2f
 
         val icon = iconDrawable
         if (icon != null) {
-            val size = 17f * density
+            val size = 15f * density
             // The badge never leaves the button, even with a long label.
             val x = minOf(x0, (width - size - 2f * density).coerceAtLeast(compoundPaddingLeft.toFloat()))
             val top = centerY - size / 2f
@@ -84,9 +92,9 @@ class QualityRadioButton @JvmOverloads constructor(
 
         badgePaint.color = badgeColor
         val textWidth = badgePaint.measureText(badgeText)
-        val padH = 6f * density
+        val padH = 5f * density
         val chipW = textWidth + padH * 2
-        val chipH = 15f * density
+        val chipH = 13f * density
         // The chip never leaves the button, even with a long label.
         val x = minOf(x0, (width - chipW - 2f * density).coerceAtLeast(compoundPaddingLeft.toFloat()))
         badgeRect.set(x, centerY - chipH / 2f, x + chipW, centerY + chipH / 2f)
@@ -96,7 +104,7 @@ class QualityRadioButton @JvmOverloads constructor(
             badgePaint.color = 0xFF0B1025.toInt()
         } else {
             badgePaint.style = Paint.Style.STROKE
-            badgePaint.strokeWidth = 1.2f * density
+            badgePaint.strokeWidth = 1.1f * density
             canvas.drawRoundRect(badgeRect, chipH / 2f, chipH / 2f, badgePaint)
             badgePaint.color = badgeColor
         }

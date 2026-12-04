@@ -19,6 +19,13 @@ import android.widget.RadioGroup
  * down), which is exactly the split of the reference for seven options:
  * three on the left and four on the right. When the settings file changes
  * the list of qualities, the split follows the new count automatically.
+ *
+ * Because an odd number of options leaves the right column one longer than
+ * the left one, the loop below runs over the LONGER of the two columns and
+ * simply skips whichever side has no child in its last row. An earlier
+ * version walked only the left column, so with seven options the last child
+ * of the right column - the MP3 Audio row - was measured for nothing and
+ * never placed, and the option disappeared from the screen.
  */
 class TwoColumnRadioGroup @JvmOverloads constructor(
     context: Context,
@@ -34,6 +41,10 @@ class TwoColumnRadioGroup @JvmOverloads constructor(
             return
         }
         leftCount = n / 2
+        val rightCount = n - leftCount
+        // The taller of the two columns decides how many rows there are.
+        val rows = maxOf(leftCount, rightCount)
+
         val totalWidth = MeasureSpec.getSize(widthSpec)
         val columnWidth = totalWidth / 2
         val widthMode = MeasureSpec.getMode(widthSpec)
@@ -52,10 +63,10 @@ class TwoColumnRadioGroup @JvmOverloads constructor(
 
         // Every row is as tall as its taller side.
         var height = paddingTop + paddingBottom
-        var row = 0
-        while (row < leftCount) {
-            height += maxOf(heights[row], heights[leftCount + row])
-            row++
+        for (row in 0 until rows) {
+            val hLeft = if (row < leftCount) heights[row] else 0
+            val hRight = if (row < rightCount) heights[leftCount + row] else 0
+            height += maxOf(hLeft, hRight)
         }
         setMeasuredDimension(totalWidth, height)
     }
@@ -67,22 +78,34 @@ class TwoColumnRadioGroup @JvmOverloads constructor(
             return
         }
         if (leftCount == 0) leftCount = n / 2
+        val rightCount = n - leftCount
+        val rows = maxOf(leftCount, rightCount)
+
         val columnWidth = (r - l - paddingLeft - paddingRight) / 2
         var y = paddingTop
-        var row = 0
-        while (row < leftCount) {
-            val left = getChildAt(row)
-            val right = getChildAt(leftCount + row)
-            val rowHeight = maxOf(left.measuredHeight, right.measuredHeight)
-            val leftTop = y + (rowHeight - left.measuredHeight) / 2
-            val rightTop = y + (rowHeight - right.measuredHeight) / 2
-            left.layout(paddingLeft, leftTop, paddingLeft + left.measuredWidth, leftTop + left.measuredHeight)
-            right.layout(
-                paddingLeft + columnWidth, rightTop,
-                paddingLeft + columnWidth + right.measuredWidth, rightTop + right.measuredHeight
-            )
+        for (row in 0 until rows) {
+            // Either side may be missing in the last row of an odd count.
+            val left = if (row < leftCount) getChildAt(row) else null
+            val rightIndex = leftCount + row
+            val right = if (rightIndex < n) getChildAt(rightIndex) else null
+
+            val rowHeight = maxOf(left?.measuredHeight ?: 0, right?.measuredHeight ?: 0)
+
+            if (left != null) {
+                val top = y + (rowHeight - left.measuredHeight) / 2
+                left.layout(
+                    paddingLeft, top,
+                    paddingLeft + left.measuredWidth, top + left.measuredHeight
+                )
+            }
+            if (right != null) {
+                val top = y + (rowHeight - right.measuredHeight) / 2
+                right.layout(
+                    paddingLeft + columnWidth, top,
+                    paddingLeft + columnWidth + right.measuredWidth, top + right.measuredHeight
+                )
+            }
             y += rowHeight
-            row++
         }
     }
 }

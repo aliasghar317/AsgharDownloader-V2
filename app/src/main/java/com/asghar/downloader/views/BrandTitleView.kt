@@ -16,6 +16,13 @@ import android.view.View
  * "Asghar" runs from white to light purple and "Downloader" runs from
  * magenta through purple to cyan-blue, both with a soft neon glow. A
  * single TextView cannot carry two gradients, so the line is painted here.
+ *
+ * The size of the letters is chosen per measurement so that the whole name
+ * always fits the width it is given. On the first attempt the name was
+ * measured at a fixed size and simply centred, which on a narrow screen
+ * pushed the first and last letters past both edges of the view and cut
+ * them off; the view now shrinks the type until the two words and the gap
+ * between them fit, and never grows past the design size.
  */
 class BrandTitleView @JvmOverloads constructor(
     context: Context,
@@ -29,10 +36,15 @@ class BrandTitleView @JvmOverloads constructor(
     private val FIRST = "Asghar"
     private val SECOND = "Downloader"
 
+    /** The size of the name in the reference design. */
+    private val designSizeSp = 25f
+
+    /** The smallest the name is allowed to shrink to, so it stays legible. */
+    private val minSizeSp = 14f
+
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         isFakeBoldText = true
         textAlign = Paint.Align.LEFT
-        textSize = 27f * scaledDensity
     }
     private val glowPaint = Paint(textPaint).apply {
         maskFilter = BlurMaskFilter(7f * density, BlurMaskFilter.Blur.NORMAL)
@@ -48,15 +60,28 @@ class BrandTitleView @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, widthSpecHeight: Int) {
+        val available = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
+            .coerceAtLeast(1)
+
+        // Shrink the type until both words fit the space, then use it.
+        var sizeSp = designSizeSp
+        textPaint.textSize = sizeSp * scaledDensity
+        val gapAt = 2f * density
+        var total = textPaint.measureText(FIRST) + gapAt + textPaint.measureText(SECOND)
+        while (total > available && sizeSp > minSizeSp) {
+            sizeSp -= 0.5f
+            textPaint.textSize = sizeSp * scaledDensity
+            total = textPaint.measureText(FIRST) + gapAt + textPaint.measureText(SECOND)
+        }
+
         firstWidth = textPaint.measureText(FIRST)
         secondWidth = textPaint.measureText(SECOND)
-        val gap = 2f * density
-        val wanted = ((firstWidth + gap + secondWidth) + paddingLeft + paddingRight).toInt()
-        val available = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-        val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) {
+
+        val mode = MeasureSpec.getMode(widthMeasureSpec)
+        val w = if (mode == MeasureSpec.EXACTLY) {
             MeasureSpec.getSize(widthMeasureSpec)
         } else {
-            minOf(wanted, available)
+            minOf((total + paddingLeft + paddingRight).toInt(), available + paddingLeft + paddingRight)
         }
         val fontMetrics = textPaint.fontMetrics
         val h = ((fontMetrics.bottom - fontMetrics.top) + paddingTop + paddingBottom).toInt()
@@ -67,7 +92,9 @@ class BrandTitleView @JvmOverloads constructor(
         super.onDraw(canvas)
         val gap = 2f * density
         val total = firstWidth + gap + secondWidth
-        val startX = (width - total) / 2f
+        // The line is centred in the view, and because onMeasure shrank the
+        // type to fit, it cannot run past either edge any more.
+        val startX = ((width - total) / 2f).coerceAtLeast(paddingLeft.toFloat())
         val fm = textPaint.fontMetrics
         val baseline = paddingTop + (-fm.top)
 

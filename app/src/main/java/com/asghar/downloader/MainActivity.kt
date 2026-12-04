@@ -92,6 +92,10 @@ class MainActivity : AppCompatActivity() {
         // background of the root must stay edge to edge, under the status
         // bar and the navigation bar, while the content keeps its padding.
         EdgeToEdge.apply(binding.homeContent)
+        // Wire the XML quality rows immediately. On a fresh install the
+        // remote quality list is not cached yet, so its first read can be
+        // empty while the remote settings download runs in the background.
+        bindQualitySelectionHandlers()
 
         binding.btnDownload.setOnClickListener { startSelectedDownload() }
         // The date of the engine opens the cookies screen. The Update button
@@ -227,7 +231,7 @@ class MainActivity : AppCompatActivity() {
                 // Keep the crown above the ending "er", as in the supplied
                 // reference, rather than over the join between the two words.
                 crown.x = title.x + title.width - crown.width
-                crown.y = 0f
+                crown.translationY = -5f * resources.displayMetrics.density
             }
         }
     }
@@ -423,6 +427,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
+     * Installs selection handlers on whichever quality rows currently exist.
+     * This is called on the XML-inflated rows before RemoteConfig is fetched,
+     * and again after the remote list reorders/rebuilds those same buttons.
+     */
+    private fun bindQualitySelectionHandlers() {
+        val group = binding.rgQuality
+        for (i in 0 until group.childCount) {
+            val button = group.getChildAt(i) as? RadioButton ?: continue
+            button.setOnClickListener {
+                group.check(button.id)
+                if (!button.isChecked) button.isChecked = true
+            }
+        }
+        group.setOnCheckedChangeListener { _, checkedId ->
+            for (i in 0 until group.childCount) {
+                val child = group.getChildAt(i) as? RadioButton ?: continue
+                child.isChecked = child.id == checkedId
+            }
+        }
+    }
+
+    /**
      * Builds the list of the qualities from the settings file.
      *
      * The names in the file are the ones the app knows: "4k", "1080p",
@@ -454,21 +480,10 @@ class MainActivity : AppCompatActivity() {
             val label = RemoteConfig.label(this, "quality_$key")
             if (label != null) button.text = label
             group.addView(button)
-            // The custom two-column layout gets an explicit selection path
-            // for every row as well as RadioGroup's own checked listener.
-            button.setOnClickListener {
-                group.check(button.id)
-                if (!button.isChecked) button.isChecked = true
-            }
             if (firstId < 0) firstId = button.id
             if (button.id == wasChecked) checkedId = button.id
         }
-        group.setOnCheckedChangeListener { _, checkedId ->
-            for (i in 0 until group.childCount) {
-                val child = group.getChildAt(i) as? android.widget.RadioButton ?: continue
-                child.isChecked = child.id == checkedId
-            }
-        }
+        bindQualitySelectionHandlers()
         // The button that was on stays on. When there is none, the first
         // one is used.
         val toCheck = if (checkedId >= 0) checkedId else firstId

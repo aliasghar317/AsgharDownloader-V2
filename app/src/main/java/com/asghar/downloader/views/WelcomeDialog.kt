@@ -9,8 +9,6 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -18,16 +16,13 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.text.SpannableString
 import android.text.Spanned
-import android.text.TextPaint
-import android.text.style.CharacterStyle
 import android.text.style.ForegroundColorSpan
-import android.text.style.UpdateAppearance
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.view.animation.OvershootInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -69,8 +64,8 @@ class WelcomeDialog(
         ).apply {
             leftMargin = dp(7f)
             rightMargin = dp(7f)
-            topMargin = dp(16f)
-            bottomMargin = -dp(4f)
+            topMargin = dp(22f)
+            bottomMargin = dp(2f)
         })
 
         val artwork = WelcomeLogoArtwork(context)
@@ -85,18 +80,18 @@ class WelcomeDialog(
         root.addView(title, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(27f), Gravity.TOP).apply {
             leftMargin = dp(14f)
             rightMargin = dp(14f)
-            topMargin = dp(63f)
+            topMargin = dp(67f)
         })
 
         root.addView(WelcomeDivider(context), FrameLayout.LayoutParams(dp(220f), dp(16f), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(90f)
+            topMargin = dp(96f)
         })
 
         val info = makeInfoPanel(context)
         root.addView(info, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f), Gravity.TOP).apply {
             leftMargin = dp(17f)
             rightMargin = dp(17f)
-            topMargin = dp(108f)
+            topMargin = dp(114f)
         })
 
         val startButton = WelcomeStartButton(context)
@@ -104,23 +99,31 @@ class WelcomeDialog(
         root.addView(startButton, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(39f), Gravity.TOP).apply {
             leftMargin = dp(26f)
             rightMargin = dp(26f)
-            topMargin = dp(161f)
+            topMargin = dp(171f)
         })
 
         dialog.setContentView(root)
-        dialog.setCancelable(false)
-        dialog.setCanceledOnTouchOutside(false)
+        dialog.setCancelable(true)
+        dialog.setCanceledOnTouchOutside(true)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             attributes = attributes.apply { dimAmount = 0.60f }
-setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(200f))
+            setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(212f))
         }
 
         // Keep the home screen crisp behind the scrim; the dark dim is enough
         // for readable dialog text without blurring the controls underneath.
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        val finishWelcome = {
+            if (finished.compareAndSet(false, true)) {
+                if (!SHOW_EVERY_LAUNCH) preferences.edit().putBoolean(SEEN, true).apply()
+                onGetStarted()
+            }
+        }
         dialog.setOnShowListener { floatArtwork.start() }
         dialog.setOnDismissListener { floatArtwork.cancel() }
+        dialog.setOnCancelListener { finishWelcome() }
         startButton.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90L).start()
@@ -131,18 +134,16 @@ setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(200
         startButton.setOnClickListener {
             root.animate().alpha(0f).scaleX(0.95f).scaleY(0.95f).setDuration(170L).withEndAction {
                 if (dialog.isShowing) dialog.dismiss()
-                if (!SHOW_EVERY_LAUNCH) preferences.edit().putBoolean(SEEN, true).apply()
-                onGetStarted()
+                finishWelcome()
             }.start()
         }
 
         dialog.show()
-        dialog.window?.setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(200f))
-        root.alpha = 0f
-        root.scaleX = 0.85f
-        root.scaleY = 0.85f
-        root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(350L)
-            .setInterpolator(OvershootInterpolator(0.55f)).start()
+        dialog.window?.setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(212f))
+        root.alpha = 0.12f
+        root.translationX = context.resources.displayMetrics.widthPixels * 0.90f
+        root.animate().alpha(1f).translationX(0f).setDuration(420L)
+            .setInterpolator(DecelerateInterpolator(1.35f)).start()
     }
 
     private fun makeInfoPanel(context: Context): View {
@@ -158,16 +159,7 @@ setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(200
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(7f), 0, 0, 0)
         }
-        val welcome = AnimatedShineTextView(context).apply {
-            text = welcomeLineSpanned()
-            maxLines = 1
-            includeFontPadding = false
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
-            setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-            typeface = Typeface.create(BrandTypefaces.bold(context), Typeface.BOLD_ITALIC)
-            gravity = Gravity.CENTER_VERTICAL
-            setShadowLayer(dp(1.5f).toFloat(), 0f, 1f, 0x55000000.toInt())
-        }
+        val welcome = PremiumWelcomeLineView(context)
         val body = AppCompatTextView(context).apply {
             text = bodySpanned()
             maxLines = 2
@@ -225,15 +217,6 @@ setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(200
         button.isFocusable = true
     }
 
-    private fun welcomeLineSpanned(): CharSequence {
-        val prefix = "Welcome to "
-        val name = "AsgharDownloader"
-        return SpannableString(prefix + name).apply {
-            setSpan(ForegroundColorSpan(0xFFF8FAFF.toInt()), 0, prefix.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(GradientSpan(intArrayOf(0xFFFF35D3.toInt(), 0xFFA02BFF.toInt(), 0xFF35E8FF.toInt()), dp(125f).toFloat()), prefix.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-    }
-
     private fun bodySpanned(): CharSequence {
         val value = "Paste a video link, choose quality, and tap Download."
         return SpannableString(value).apply {
@@ -247,25 +230,55 @@ setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(200
             color("Download", 0xFF39E635.toInt())
         }
     }
-
-    private class GradientSpan(private val colors: IntArray, private val width: Float) : CharacterStyle(), UpdateAppearance {
-        override fun updateDrawState(tp: TextPaint) {
-            tp.shader = LinearGradient(-width * 0.16f, 0f, width * 0.84f, 0f, colors, null, Shader.TileMode.CLAMP)
-            tp.setShadowLayer(2f * tp.density, 0f, 0f, 0xAA8B35FF.toInt())
-        }
-    }
 }
 
-/** Applies a clean, narrow reflection sweep over the message's gradient app name. */
-private class AnimatedShineTextView(context: Context) : AppCompatTextView(context) {
-    private val shinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+/** Crisp segmented gradient text with a sharp moving glass reflection; no drop shadow. */
+private class PremiumWelcomeLineView(context: Context) : View(context) {
+    private val scaledDensity = resources.displayMetrics.scaledDensity
+    private val prefix = "Welcome to "
+    private val brand = "AsgharDownloader"
+    private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(BrandTypefaces.bold(context), Typeface.BOLD_ITALIC)
+        textAlign = Paint.Align.LEFT
+        color = 0xFFF8FAFF.toInt()
     }
-    private var phase = 0f
+    private val shinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = basePaint.typeface
+        textAlign = Paint.Align.LEFT
+    }
+    private var sweep = 0f
+    private var prefixWidth = 0f
+    private var brandWidth = 0f
+    private var textSizePx = 13f * scaledDensity
     private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 2600L
         repeatCount = ValueAnimator.INFINITE
-        addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+        addUpdateListener { sweep = it.animatedValue as Float; postInvalidateOnAnimation() }
+    }
+
+    init {
+        contentDescription = "$prefix$brand"
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val available = (width - paddingLeft - paddingRight).coerceAtLeast(1).toFloat()
+        textSizePx = 13f * scaledDensity
+        basePaint.textSize = textSizePx
+        var total = basePaint.measureText(prefix) + basePaint.measureText(brand)
+        val minSize = 10f * scaledDensity
+        while (total > available && textSizePx > minSize) {
+            textSizePx -= 0.5f * scaledDensity
+            basePaint.textSize = textSizePx
+            total = basePaint.measureText(prefix) + basePaint.measureText(brand)
+        }
+        prefixWidth = basePaint.measureText(prefix)
+        brandWidth = basePaint.measureText(brand)
+        shinePaint.textSize = textSizePx
+        val fm = basePaint.fontMetrics
+        val desiredHeight = (fm.bottom - fm.top + paddingTop + paddingBottom).toInt()
+        setMeasuredDimension(width, resolveSize(desiredHeight, heightMeasureSpec))
     }
 
     override fun onAttachedToWindow() {
@@ -279,19 +292,34 @@ private class AnimatedShineTextView(context: Context) : AppCompatTextView(contex
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (width == 0 || height == 0) { super.onDraw(canvas); return }
-        val save = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
         super.onDraw(canvas)
-        val band = width * 0.20f
-        val x = -band + phase * (width + band)
+        val fm = basePaint.fontMetrics
+        val baseline = height / 2f - (fm.ascent + fm.descent) / 2f
+        val start = paddingLeft.toFloat()
+        val brandStart = start + prefixWidth
+        basePaint.shader = null
+        basePaint.color = 0xFFF8FAFF.toInt()
+        canvas.drawText(prefix, start, baseline, basePaint)
+        basePaint.shader = LinearGradient(
+            brandStart, baseline - textSizePx, brandStart + brandWidth, baseline,
+            intArrayOf(0xFFFF35D3.toInt(), 0xFFA02BFF.toInt(), 0xFF35E8FF.toInt()),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawText(brand, brandStart, baseline, basePaint)
+        basePaint.shader = null
+
+        // A narrow white reflection passes over the actual letter shapes, not the panel.
+        val totalWidth = prefixWidth + brandWidth
+        val band = (totalWidth * 0.22f).coerceAtLeast(1f)
+        val shineX = start - band + sweep * (totalWidth + band)
         shinePaint.shader = LinearGradient(
-            x, 0f, x + band, 0f,
-            intArrayOf(0x00FFFFFF.toInt(), 0x77FFFFFF.toInt(), 0x00FFFFFF.toInt()),
+            shineX, 0f, shineX + band, 0f,
+            intArrayOf(0x00FFFFFF.toInt(), 0xAFFFFFFF.toInt(), 0x00FFFFFF.toInt()),
             floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
         )
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shinePaint)
+        canvas.drawText(prefix, start, baseline, shinePaint)
+        canvas.drawText(brand, brandStart, baseline, shinePaint)
         shinePaint.shader = null
-        canvas.restoreToCount(save)
     }
 }
 
@@ -494,6 +522,22 @@ private class WelcomeLogoArtwork(context: Context) : View(context) {
             intArrayOf(0xFFFFF3A6.toInt(), 0xFFFFD54F.toInt(), 0xFFFFA000.toInt()), null, Shader.TileMode.CLAMP)
         canvas.drawPath(crown, p); p.clearShadowLayer(); p.shader = null
         p.style = Paint.Style.STROKE; p.strokeWidth = 1f * d; p.color = 0xFFFFF1A8.toInt(); canvas.drawPath(crown, p)
+        // Crisp glass-like specular sweep on the gold face (no muddy blur).
+        val crownGloss = Path().apply {
+            moveTo(left + 8f * d, top + 11f * d)
+            cubicTo(left + 15f * d, top + 6f * d, left + 25f * d, top + 6f * d, left + 34f * d, top + 10f * d)
+            lineTo(left + 29f * d, top + 11f * d)
+            cubicTo(left + 22f * d, top + 8f * d, left + 15f * d, top + 9f * d, left + 10f * d, top + 13f * d)
+            close()
+        }
+        canvas.withSave {
+            clipPath(crown)
+            p.style = Paint.Style.FILL
+            p.shader = LinearGradient(left, top + 6f * d, left + crownWidth, top + 17f * d,
+                intArrayOf(0xAFFFFFFF.toInt(), 0x44FFFFFF, 0x00FFFFFF.toInt()), null, Shader.TileMode.CLAMP)
+            canvas.drawPath(crownGloss, p)
+            p.shader = null
+        }
         p.style = Paint.Style.FILL
         // Glossy lower band, three gold tip beads and colored jewels.
         p.shader = LinearGradient(0f, top + 22f * d, 0f, top + 28f * d, intArrayOf(0xFFFFE88C.toInt(), 0xFFFFA000.toInt()), null, Shader.TileMode.CLAMP)
@@ -549,7 +593,8 @@ private class WelcomeClapperArtwork(context: Context) : View(context) {
         paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f * d
         paint.shader = LinearGradient(ring.left, ring.top, ring.right, ring.bottom,
             intArrayOf(0xFFE040FB.toInt(), 0xFF8B5CF6.toInt(), 0xFF22D3EE.toInt()), null, Shader.TileMode.CLAMP)
-        canvas.drawOval(ring, paint); paint.shader = null
+        paint.setShadowLayer(5f * d, 0f, 0f, 0xAA9A3CFF.toInt())
+        canvas.drawOval(ring, paint); paint.clearShadowLayer(); paint.shader = null
         canvas.withSave {
             rotate(-13f, cx, cy)
             val left = 7f * d; val top = 6f * d; val w = 29f * d; val h = 31f * d
@@ -563,6 +608,11 @@ private class WelcomeClapperArtwork(context: Context) : View(context) {
                 paint.color = if (i % 2 == 0) Color.WHITE else 0xFFC4B5FD.toInt()
                 canvas.drawRect(x, top + (7f - i * 0.7f) * d, x + 4f * d, top + (10f - i * 0.7f) * d, paint)
             }
+            // A hard glossy streak on the clapper edge makes the small icon read as glass.
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.2f * d; paint.strokeCap = Paint.Cap.ROUND
+            paint.color = 0xBFFFFFFF.toInt()
+            canvas.drawLine(left + 4f * d, top + 11f * d, left + 22f * d, top + 7f * d, paint)
+            paint.style = Paint.Style.FILL
             val play = Path().apply { moveTo(left + 11f * d, top + 17f * d); lineTo(left + 11f * d, top + 29f * d); lineTo(left + 22f * d, top + 23f * d); close() }
             paint.color = Color.WHITE; canvas.drawPath(play, paint)
             paint.style = Paint.Style.STROKE; paint.strokeWidth = 1f * d; paint.color = 0xFF22D3EE.toInt(); canvas.drawRoundRect(left, top + 7f * d, left + w, top + h, 4f * d, 4f * d, paint)

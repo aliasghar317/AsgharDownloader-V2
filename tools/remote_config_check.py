@@ -148,13 +148,15 @@ def main():
     # is shown each launch, and cannot be dismissed except by its button.
     welcome = open(os.path.join(KT, "views", "WelcomeDialog.kt"), encoding="utf-8").read()
     check("the welcome card keeps a compact fixed frame",
-          "dp(200f)" in welcome and "0.86f" in welcome)
+          "dp(212f)" in welcome and "0.86f" in welcome)
     check("the welcome title stays centered and fits small screens",
           "gravity = Gravity.CENTER" in welcome and "setAutoSizeTextTypeUniformWithConfiguration" in welcome)
     check("the welcome dialog includes the requested instructions",
           '"Welcome to "' in welcome and '"Paste a video link, choose quality, and tap Download."' in welcome)
-    check("the welcome dialog cannot close from outside or back",
-          "setCancelable(false)" in welcome and "setCanceledOnTouchOutside(false)" in welcome)
+    check("the welcome dialog closes on outside touch",
+          "setCancelable(true)" in welcome and "setCanceledOnTouchOutside(true)" in welcome)
+    check("the welcome dialog slides in from the right",
+          "translationX = context.resources.displayMetrics.widthPixels * 0.90f" in welcome)
     check("the home background stays crisp behind a dark scrim",
           "setRenderEffect" not in welcome and "dimAmount = 0.60f" in welcome)
     brand_title = open(os.path.join(KT, "views", "BrandTitleView.kt"), encoding="utf-8").read()

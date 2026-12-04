@@ -144,24 +144,20 @@ def main():
     # folder: a folder of audios says "audios" and not "videos". The
     # kind of the folder is kept apart from its name, because the name
     # can be changed from the settings file.
-    # The welcome window is only as big as the words need, the note under
-    # the message can be taken away from the settings file, and a tap
-    # outside the window closes it as well.
-    check("the welcome window is only as big as the words need",
-          "WRAP_CONTENT" in home and "setLayout(" in home)
-    # The name of the app is written in the middle by the view itself, so
-    # it stays in the middle of the window. The view is not a TextView,
-    # so it has no gravity of its own.
-    check("the name of the app stays in the middle of the window",
-          "GradientTextView" in home and
-          "Paint.Align.CENTER" in gradient)
-    check("the note under the message can be taken away",
-          'dialogText(this@MainActivity, "note")' in home)
-    check("a tap outside the window closes it as well",
-          "setCancelable(true)" in home and
-          "setOnCancelListener" in home and "setOnDismissListener" in home)
-    check("the permissions are asked for once and once only",
-          "permissionsAsked" in home and "compareAndSet" in home)
+    # The premium welcome card uses a fixed compact frame, stays centered,
+    # is shown each launch, and cannot be dismissed except by its button.
+    welcome = open(os.path.join(KT, "views", "WelcomeDialog.kt"), encoding="utf-8").read()
+    check("the welcome card keeps a compact fixed frame",
+          "dp(200f)" in welcome and "0.86f" in welcome)
+    check("the welcome title stays centered and fits small screens",
+          "gravity = Gravity.CENTER" in welcome and "setAutoSizeTextTypeUniformWithConfiguration" in welcome)
+    check("the welcome dialog includes the requested instructions",
+          '"Welcome to "' in welcome and '"Paste a video link, choose quality, and tap Download."' in welcome)
+    check("the welcome dialog cannot close from outside or back",
+          "setCancelable(false)" in welcome and "setCanceledOnTouchOutside(false)" in welcome)
+    check("the welcome dialog opens at launch and permissions follow Get Started",
+          "showOpeningMessage()" in home and "onGetStarted()" in welcome and
+          "requestRequiredPermissions()" in home and "SHOW_EVERY_LAUNCH = true" in welcome)
     check("the folder says what it holds",
           'val kind: String' in adapter and
           'item.kind == "audios"' in adapter)

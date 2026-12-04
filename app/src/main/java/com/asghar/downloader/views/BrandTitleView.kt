@@ -1,5 +1,6 @@
 package com.asghar.downloader.views
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
@@ -8,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
+import android.view.animation.LinearInterpolator
 
 /**
  * The app name in the header of the home screen: "Asghar" + "Downloader".
@@ -54,6 +56,20 @@ class BrandTitleView @JvmOverloads constructor(
     private val glowPaint = Paint(textPaint).apply {
         maskFilter = BlurMaskFilter(7f * density, BlurMaskFilter.Blur.NORMAL)
     }
+    private val shinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = BrandTypefaces.bold(context)
+        textAlign = Paint.Align.LEFT
+    }
+    private var shinePhase = 0f
+    private val shineAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 3000L
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener {
+            shinePhase = it.animatedValue as Float
+            postInvalidateOnAnimation()
+        }
+    }
 
     private var firstWidth = 0f
     private var secondWidth = 0f
@@ -70,6 +86,16 @@ class BrandTitleView @JvmOverloads constructor(
         // The accessibility label of the line, so a screen reader reads the name.
         contentDescription = "AsgharDownloader"
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!shineAnimator.isStarted) shineAnimator.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        shineAnimator.cancel()
+        super.onDetachedFromWindow()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, widthSpecHeight: Int) {
@@ -136,5 +162,19 @@ class BrandTitleView @JvmOverloads constructor(
             null, Shader.TileMode.CLAMP
         )
         canvas.drawText(SECOND, startX + firstWidth + gap, baseline, textPaint)
+        textPaint.shader = null
+
+        // A narrow white reflection travels across the same lettering every 3 seconds.
+        val band = total * 0.18f
+        val shineX = startX - band + shinePhase * (total + band)
+        shinePaint.textSize = textPaint.textSize
+        shinePaint.shader = LinearGradient(
+            shineX, 0f, shineX + band, 0f,
+            intArrayOf(0x00FFFFFF, 0xAFFFFFFF.toInt(), 0x00FFFFFF),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawText(FIRST, startX, baseline, shinePaint)
+        canvas.drawText(SECOND, startX + firstWidth + gap, baseline, shinePaint)
+        shinePaint.shader = null
     }
 }

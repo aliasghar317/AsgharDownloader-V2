@@ -155,6 +155,11 @@ def main():
           '"Welcome to "' in welcome and '"Paste a video link, choose quality, and tap Download."' in welcome)
     check("the welcome dialog cannot close from outside or back",
           "setCancelable(false)" in welcome and "setCanceledOnTouchOutside(false)" in welcome)
+    check("the home background stays crisp behind a dark scrim",
+          "setRenderEffect" not in welcome and "dimAmount = 0.60f" in welcome)
+    brand_title = open(os.path.join(KT, "views", "BrandTitleView.kt"), encoding="utf-8").read()
+    check("the welcome heading reuses the premium animated brand title",
+          "val title = BrandTitleView(context)" in welcome and "shineAnimator" in brand_title)
     check("the welcome dialog opens at launch and permissions follow Get Started",
           "showOpeningMessage()" in home and "onGetStarted()" in welcome and
           "requestRequiredPermissions()" in home and "SHOW_EVERY_LAUNCH = true" in welcome)

@@ -9,12 +9,13 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
-import android.os.Build
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextPaint
@@ -80,39 +81,30 @@ class WelcomeDialog(
             repeatMode = ValueAnimator.REVERSE
         }
 
-        val title = AppCompatTextView(context).apply {
-            text = appNameSpanned(context)
-            gravity = Gravity.CENTER
-            maxLines = 1
-            includeFontPadding = false
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 24f)
-            setAutoSizeTextTypeUniformWithConfiguration(17, 24, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-            typeface = Typeface.create(BrandTypefaces.bold(context), Typeface.BOLD_ITALIC)
-            setShadowLayer(dp(5f).toFloat(), 0f, 0f, 0x775E31FF.toInt())
-        }
+        val title = BrandTitleView(context)
         root.addView(title, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(27f), Gravity.TOP).apply {
             leftMargin = dp(14f)
             rightMargin = dp(14f)
-            topMargin = dp(61f)
+            topMargin = dp(63f)
         })
 
         root.addView(WelcomeDivider(context), FrameLayout.LayoutParams(dp(220f), dp(16f), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(88f)
+            topMargin = dp(90f)
         })
 
         val info = makeInfoPanel(context)
         root.addView(info, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f), Gravity.TOP).apply {
             leftMargin = dp(17f)
             rightMargin = dp(17f)
-            topMargin = dp(106f)
+            topMargin = dp(108f)
         })
 
         val startButton = WelcomeStartButton(context)
         buildButtonContents(context, startButton)
-        root.addView(startButton, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40f), Gravity.TOP).apply {
+        root.addView(startButton, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(39f), Gravity.TOP).apply {
             leftMargin = dp(26f)
             rightMargin = dp(26f)
-            topMargin = dp(157f)
+            topMargin = dp(161f)
         })
 
         dialog.setContentView(root)
@@ -125,17 +117,10 @@ class WelcomeDialog(
 setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(200f))
         }
 
-        val home = (context as? android.app.Activity)?.findViewById<View>(android.R.id.content)
-        if (Build.VERSION.SDK_INT >= 31) {
-            home?.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
-                dp(14f).toFloat(), dp(14f).toFloat(), Shader.TileMode.CLAMP
-            ))
-        }
+        // Keep the home screen crisp behind the scrim; the dark dim is enough
+        // for readable dialog text without blurring the controls underneath.
         dialog.setOnShowListener { floatArtwork.start() }
-        dialog.setOnDismissListener {
-            if (Build.VERSION.SDK_INT >= 31) home?.setRenderEffect(null)
-            floatArtwork.cancel()
-        }
+        dialog.setOnDismissListener { floatArtwork.cancel() }
         startButton.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90L).start()
@@ -173,8 +158,8 @@ setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(200
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(7f), 0, 0, 0)
         }
-        val welcome = AppCompatTextView(context).apply {
-            text = welcomeLineSpanned(context)
+        val welcome = AnimatedShineTextView(context).apply {
+            text = welcomeLineSpanned()
             maxLines = 1
             includeFontPadding = false
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -240,20 +225,12 @@ setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(200
         button.isFocusable = true
     }
 
-    private fun appNameSpanned(context: Context): CharSequence {
-        val value = "AsgharDownloader"
-        return SpannableString(value).apply {
-            setSpan(ForegroundColorSpan(0xFFF3E8FF.toInt()), 0, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(GradientSpan(intArrayOf(0xFFE040FB.toInt(), 0xFFA855F7.toInt(), 0xFF22D3EE.toInt()), dp(135f).toFloat()), 6, value.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-    }
-
-    private fun welcomeLineSpanned(context: Context): CharSequence {
+    private fun welcomeLineSpanned(): CharSequence {
         val prefix = "Welcome to "
         val name = "AsgharDownloader"
         return SpannableString(prefix + name).apply {
             setSpan(ForegroundColorSpan(0xFFF8FAFF.toInt()), 0, prefix.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(GradientSpan(intArrayOf(0xFFE040FB.toInt(), 0xFFA855F7.toInt(), 0xFF3B82F6.toInt()), dp(115f).toFloat()), prefix.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(GradientSpan(intArrayOf(0xFFFF35D3.toInt(), 0xFFA02BFF.toInt(), 0xFF35E8FF.toInt()), dp(125f).toFloat()), prefix.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 
@@ -273,8 +250,48 @@ setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(200
 
     private class GradientSpan(private val colors: IntArray, private val width: Float) : CharacterStyle(), UpdateAppearance {
         override fun updateDrawState(tp: TextPaint) {
-            tp.shader = LinearGradient(0f, 0f, width.coerceAtLeast(1f), 0f, colors, null, Shader.TileMode.CLAMP)
+            tp.shader = LinearGradient(-width * 0.16f, 0f, width * 0.84f, 0f, colors, null, Shader.TileMode.CLAMP)
+            tp.setShadowLayer(2f * tp.density, 0f, 0f, 0xAA8B35FF.toInt())
         }
+    }
+}
+
+/** Applies a clean, narrow reflection sweep over the message's gradient app name. */
+private class AnimatedShineTextView(context: Context) : AppCompatTextView(context) {
+    private val shinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+    }
+    private var phase = 0f
+    private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 2600L
+        repeatCount = ValueAnimator.INFINITE
+        addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!animator.isStarted) animator.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        animator.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (width == 0 || height == 0) { super.onDraw(canvas); return }
+        val save = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+        super.onDraw(canvas)
+        val band = width * 0.20f
+        val x = -band + phase * (width + band)
+        shinePaint.shader = LinearGradient(
+            x, 0f, x + band, 0f,
+            intArrayOf(0x00FFFFFF.toInt(), 0x77FFFFFF.toInt(), 0x00FFFFFF.toInt()),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shinePaint)
+        shinePaint.shader = null
+        canvas.restoreToCount(save)
     }
 }
 
@@ -528,14 +545,14 @@ private class WelcomeClapperArtwork(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f; val cy = height / 2f
-        ring.set(2f * d, 11f * d, width - 2f * d, height - 5f * d)
+        ring.set(1f * d, 2f * d, width - 1f * d, height - 2f * d)
         paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f * d
         paint.shader = LinearGradient(ring.left, ring.top, ring.right, ring.bottom,
             intArrayOf(0xFFE040FB.toInt(), 0xFF8B5CF6.toInt(), 0xFF22D3EE.toInt()), null, Shader.TileMode.CLAMP)
         canvas.drawOval(ring, paint); paint.shader = null
         canvas.withSave {
             rotate(-13f, cx, cy)
-            val left = 7f * d; val top = 9f * d; val w = 29f * d; val h = 31f * d
+            val left = 7f * d; val top = 6f * d; val w = 29f * d; val h = 31f * d
             paint.style = Paint.Style.FILL; paint.color = 0xFF17153E.toInt(); paint.setShadowLayer(3f * d, 0f, 1f * d, 0xBB9B32FF.toInt())
             canvas.drawRoundRect(left, top + 7f * d, left + w, top + h, 4f * d, 4f * d, paint); paint.clearShadowLayer()
             // Slate bar with alternating white and violet diagonal slashes.

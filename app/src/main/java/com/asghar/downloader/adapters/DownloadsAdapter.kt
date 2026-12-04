@@ -57,7 +57,19 @@ class DownloadsAdapter(
     sealed class ListItem {
         data class SectionHeader(val title: String, val actionText: String = "") : ListItem()
         data class DownloadItem(val task: DownloadStore.Task) : ListItem()
-        data class FolderItem(val platform: String, val tasks: List<DownloadStore.Task>) : ListItem()
+        /**
+         * A folder of the list.
+         *
+         * The kind says what is in the folder: "videos" or "audios". It is
+         * kept apart from the name, because the name can be changed from
+         * the settings file, and the word after the number has to be the
+         * right one in any case.
+         */
+        data class FolderItem(
+            val platform: String,
+            val tasks: List<DownloadStore.Task>,
+            val kind: String
+        ) : ListItem()
     }
 
     private var items = emptyList<ListItem>()
@@ -94,6 +106,10 @@ class DownloadsAdapter(
             "SoundCloud" to listOf("soundcloud")
         )
         val groups = linkedMapOf<String, MutableList<DownloadStore.Task>>()
+        // The kind of every folder: "videos" or "audios". It is kept
+        // apart from the name of the folder, because the name can be
+        // changed from the settings file.
+        val kinds = linkedMapOf<String, String>()
         // The names of the folders come from the settings file, so that
         // they can be changed without a new APK.
         val videosWord = word("videos", "Videos")
@@ -102,9 +118,13 @@ class DownloadsAdapter(
         order.forEach {
             groups["${it.first} $videosWord"] = mutableListOf()
             groups["${it.first} $audiosWord"] = mutableListOf()
+            kinds["${it.first} $videosWord"] = "videos"
+            kinds["${it.first} $audiosWord"] = "audios"
         }
         groups["$otherWord $videosWord"] = mutableListOf()
         groups["$otherWord $audiosWord"] = mutableListOf()
+        kinds["$otherWord $videosWord"] = "videos"
+        kinds["$otherWord $audiosWord"] = "audios"
 
         completed.forEach { task ->
             val u = task.url.lowercase()
@@ -113,7 +133,13 @@ class DownloadsAdapter(
             groups["$platform $kind"]?.add(task)
         }
         groups.forEach { (name, tasks) ->
-            if (tasks.isNotEmpty()) result += ListItem.FolderItem(name, tasks.sortedByDescending { it.id })
+            if (tasks.isNotEmpty()) {
+                result += ListItem.FolderItem(
+                    name,
+                    tasks.sortedByDescending { it.id },
+                    kinds[name] ?: "videos"
+                )
+            }
         }
 
         val oldItems = items
@@ -175,8 +201,16 @@ class DownloadsAdapter(
         // The line with the number of the videos and the size. It can be
         // hidden from the settings file.
         val showMeta = RemoteConfig.downloadsShowMeta(context, "meta", true)
+        // The word after the number is the one of the folder: a folder of
+        // audios says "audios", and not "videos". Before, every folder
+        // said "videos", even the ones that hold audios.
+        val folderWord = if (item.kind == "audios") {
+            word("audios", "audios").lowercase()
+        } else {
+            word("videos", "videos").lowercase()
+        }
         holder.meta.text = if (showMeta)
-            "${item.tasks.size} ${word("videos", "videos")}${if (total > 0) " · ${DownloadStore.formatBytes(total)}" else ""}"
+            "${item.tasks.size} $folderWord${if (total > 0) " · ${DownloadStore.formatBytes(total)}" else ""}"
         else ""
         val watched = item.tasks.map { it.watchedPercent }.average().toInt().coerceIn(0, 100)
         holder.status.text = if (watched > 0)

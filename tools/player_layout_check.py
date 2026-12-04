@@ -357,12 +357,19 @@ def main():
     check("the mode that is now active is shown", "resizeModeName" in activity)
     check("the mode is applied after the cycle", "applyResizeMode()" in cycle)
 
-    print("7c) the video opens in 16:9 and not as a full screen picture")
-    # The complaint was that the video opened as a full zoomed picture. The
-    # player starts in 16:9 now.
-    check("the player starts in 16:9", "private var resizeMode = RESIZE_16_9" in activity)
-    check("the saved mode starts in 16:9 as well",
-          "getInt(KEY_RESIZE_MODE, RESIZE_16_9)" in activity)
+    print("7c) the size of the picture when the video is opened comes from the file")
+    # The complaint was that the video did not open the way it should. The
+    # size that the video opens with comes from the settings file now, so
+    # that it can be changed without a new APK. "Fit" means the whole
+    # video is visible.
+    check("the player starts with a size", "private var resizeMode = RESIZE_16_9" in activity)
+    check("the size it starts with comes from the settings file",
+          "defaultResizeMode()" in activity and
+          "getInt(KEY_RESIZE_MODE, defaultResizeMode())" in activity)
+    check("the settings file is asked for that size",
+          "RemoteConfig.playerDefaultResize(" in activity)
+    check("the size is turned into a mode of the app",
+          "resizeModeFromNumber(" in activity)
     # "Fill - crop" has to crop the video. A matrix cannot change the shape
     # of the video, so the frame itself has to do the cropping.
     fill_block = activity[activity.find("RESIZE_FILL -> {"):]

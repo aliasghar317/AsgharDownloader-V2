@@ -690,6 +690,24 @@ object RemoteConfig {
     }
 
     /**
+     * The size of the picture that the video has when it is opened.
+     *
+     * It comes from "player.default_resize" and it is the number that is
+     * shown on the button of the size: 1 is 16:9, 2 is 4:3, 3 is Fit,
+     * 4 is Fill - crop, 5 is Zoom 100%, 6 is Stretch.
+     *
+     * The size that the app uses when the file says nothing is 16:9.
+     */
+    fun playerDefaultResize(context: Context): Int {
+        val json = load(context)
+        val player = json.optJSONObject("player") ?: return 4
+        val value = player.optInt("default_resize", 4)
+        // Only the sizes that the app knows.
+        if (value in 1..6) return value
+        return 4
+    }
+
+    /**
      * A list of names from the file, for the sound settings of the phone.
      *
      * The names are the ones the phone knows. A name that is not there is

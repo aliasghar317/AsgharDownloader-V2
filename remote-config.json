@@ -229,15 +229,22 @@
   },
   "player": {
     "_readme": [
-      "The parts of the video player.",
-      "  parts   - the buttons and the boxes. false hides them, true shows them.",
-      "            lock, eq, speed, resize, rotate, pip, audio",
-      "  labels  - the words on the buttons",
-      "  speeds  - the speeds of the video, for example 0.5 and 1.5",
-      "  resize_order - the sizes of the picture, as the numbers that are",
-      "            shown on the screen: 1 is 16:9, 2 is 4:3, 3 is Fit,",
-      "            4 is Fill - crop, 5 is Zoom 100%, 6 is Stretch",
-      "  eq_presets - the sound settings, by the names the phone gives them"
+      "The video player:",
+      "  parts         the buttons and the boxes. false hides them.",
+      "                 The parts are lock, eq, speed, resize, rotate,",
+      "                 pip and audio",
+      "  labels        the words on the buttons",
+      "  speeds        the speeds of the video",
+      "  resize_order  the order of the sizes of the picture, as the",
+      "                 numbers that are shown on the screen: 1 is 16:9,",
+      "                 2 is 4:3, 3 is Fit, 4 is Fill - crop,",
+      "                 5 is Zoom 100%, 6 is Stretch",
+      "  default_resize",
+      "                 the size of the picture when the video is opened.",
+      "                 The same numbers: 3 is Fit, which means the whole",
+      "                 video is visible. The size that the app uses when",
+      "                 this is not there is 1 (16:9)",
+      "  eq_presets    the sound settings, by the names the phone gives them"
     ],
     "parts": {
       "lock": true,
@@ -262,9 +269,9 @@
       2
     ],
     "resize_order": [
+      3,
       1,
       2,
-      3,
       4,
       5,
       6
@@ -278,7 +285,8 @@
       "Hip-Hop",
       "Dance",
       "Bass"
-    ]
+    ],
+    "default_resize": 3
   },
   "ytdlp": {
     "_readme": [

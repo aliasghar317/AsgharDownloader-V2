@@ -206,7 +206,12 @@ class VideoPlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The display mode survives a rotation of the screen.
-        resizeMode = savedInstanceState?.getInt(KEY_RESIZE_MODE, RESIZE_16_9) ?: RESIZE_16_9
+        // The size of the picture when the video is opened comes from the
+        // settings file, so that it can be changed without a new APK. The
+        // size that was in use when the screen was left is kept, so that
+        // turning the phone does not change it.
+        resizeMode = savedInstanceState?.getInt(KEY_RESIZE_MODE, defaultResizeMode())
+            ?: defaultResizeMode()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(R.layout.activity_video_player)
         enterImmersive()
@@ -896,6 +901,34 @@ class VideoPlayerActivity : AppCompatActivity() {
      * The number is shown in front of the size button, so that it is clear
      * which size it is and which one comes next.
      */
+    /**
+     * The size of the picture that the file names, as a mode of the app.
+     *
+     * The file names it by the number that is shown on the button: 1 is
+     * 16:9, 2 is 4:3, 3 is Fit, 4 is Fill - crop, 5 is Zoom 100% and 6
+     * is Stretch.
+     */
+    private fun resizeModeFromNumber(number: Int): Int = when (number) {
+        1 -> RESIZE_16_9
+        2 -> RESIZE_4_3
+        3 -> RESIZE_FIT
+        4 -> RESIZE_FILL
+        5 -> RESIZE_ZOOM
+        6 -> RESIZE_STRETCH
+        else -> RESIZE_16_9
+    }
+
+    /**
+     * The size of the picture that the video has when it is opened.
+     *
+     * It comes from the settings file, under "player.default_resize", so
+     * that it can be changed without a new APK. When the file says
+     * nothing, 16:9 is used.
+     */
+    private fun defaultResizeMode(): Int {
+        return resizeModeFromNumber(RemoteConfig.playerDefaultResize(this))
+    }
+
     private fun resizeModeNumber(mode: Int): Int = when (mode) {
         RESIZE_16_9 -> 1
         RESIZE_4_3 -> 2

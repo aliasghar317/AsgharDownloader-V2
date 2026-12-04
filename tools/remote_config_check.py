@@ -139,6 +139,13 @@ def main():
           "fun ytdlpShowBuild(" in remote)
     check("the time between the checks comes from the file",
           "RemoteConfig.ytdlpIntervalMinutes(" in manager)
+    # The word after the number in a folder has to be the one of the
+    # folder: a folder of audios says "audios" and not "videos". The
+    # kind of the folder is kept apart from its name, because the name
+    # can be changed from the settings file.
+    check("the folder says what it holds",
+          'val kind: String' in adapter and
+          'item.kind == "audios"' in adapter)
     check("the time between the readings comes from the file",
           "fun settingsIntervalMinutes(" in remote and
           "settingsIntervalMinutes(" in remote)
@@ -222,6 +229,11 @@ def main():
           "fun playerNumbers(" in remote and "fun playerPresets(" in remote)
     check("the parts of the player are hidden",
           "hidePart(" in player)
+    # The size of the picture when the video is opened comes from the
+    # settings file, so that it can be changed without a new APK.
+    check("the size the video starts with comes from the file",
+          "fun playerDefaultResize(" in remote and
+          "defaultResizeMode()" in player)
     check("the sound button follows the file",
           'playerPart(this, "eq")' in player or 'hidePart("eq"' in player)
     check("the words on the buttons are changed",
@@ -330,6 +342,12 @@ def main():
                 check("the player names the speeds", "speeds" in pl)
                 check("the player names the order of the sizes",
                       "resize_order" in pl)
+                check("the player names the size it starts with",
+                      "default_resize" in pl)
+                default_resize = pl.get("default_resize")
+                check("the size it starts with is one the app knows",
+                      isinstance(default_resize, int) and 1 <= default_resize <= 6,
+                      default_resize)
                 check("the player names the sound settings",
                       "eq_presets" in pl)
                 # The parts that the app knows.

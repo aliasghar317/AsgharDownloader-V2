@@ -115,6 +115,11 @@ WHAT IS IN THE FILE
                                screen: 1 is 16:9, 2 is 4:3, 3 is Fit,
                                4 is Fill - crop, 5 is Zoom 100%,
                                6 is Stretch
+                  default_resize
+                               the size of the picture when the video is
+                               opened. The same numbers: 3 is Fit, which
+                               means the whole video is visible. When it
+                               is not there, 1 (16:9) is used.
                   eq_presets    the sound settings, by the names the
                                phone gives them
 

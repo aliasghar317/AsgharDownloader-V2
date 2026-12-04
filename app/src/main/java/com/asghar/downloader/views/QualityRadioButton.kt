@@ -42,6 +42,23 @@ class QualityRadioButton @JvmOverloads constructor(
     private var badgeColor: Int = Color.WHITE
     private var badgeIcon: Int = 0
     private var badgeFilled: Boolean = false
+    private var badgeStartOverride: Float? = null
+
+    /** Whether this row has a text chip that should share a column anchor. */
+    internal val hasTextBadge: Boolean
+        get() = badgeText.isNotEmpty()
+
+    /** The natural left edge of this row's badge, in this button's coordinates. */
+    internal fun naturalBadgeStart(): Float =
+        compoundPaddingLeft + paint.measureText(text?.toString().orEmpty()) + 5f * resources.displayMetrics.density
+
+    /** Aligns matching badges without shifting the radio or its label. */
+    internal fun setBadgeStartOverride(start: Float?) {
+        if (badgeStartOverride != start) {
+            badgeStartOverride = start
+            invalidate()
+        }
+    }
 
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -75,7 +92,8 @@ class QualityRadioButton @JvmOverloads constructor(
         val density = resources.displayMetrics.density
         // The gap between the last letter of the label and the chip.
         val gap = 5f * density
-        val x0 = compoundPaddingLeft + paint.measureText(label) + gap
+        val naturalBadgeStart = compoundPaddingLeft + paint.measureText(label) + gap
+        val x0 = badgeStartOverride ?: naturalBadgeStart
         val centerY = paddingTop + (height - paddingTop - paddingBottom) / 2f
 
         val icon = iconDrawable

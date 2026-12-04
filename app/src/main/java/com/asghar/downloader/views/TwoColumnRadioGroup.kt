@@ -139,6 +139,19 @@ class TwoColumnRadioGroup @JvmOverloads constructor(
         val rightCount = n - leftCount
         val rows = maxOf(leftCount, rightCount)
 
+        // Keep the 4K and HD chips on the left column aligned to the same
+        // vertical guide: use the longest left label's natural badge start.
+        val sharedBadgeStart = (0 until leftCount)
+            .mapNotNull { getChildAt(it) as? QualityRadioButton }
+            .filter { it.hasTextBadge }
+            .maxOfOrNull { it.naturalBadgeStart() }
+        for (i in 0 until n) {
+            val option = getChildAt(i) as? QualityRadioButton ?: continue
+            option.setBadgeStartOverride(
+                if (i < leftCount && option.hasTextBadge) sharedBadgeStart else null
+            )
+        }
+
         val columnWidth = (r - l - paddingLeft - paddingRight) / 2
         var y = paddingTop
         for (row in 0 until rows) {

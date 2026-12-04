@@ -231,7 +231,7 @@ class MainActivity : AppCompatActivity() {
                 // Keep the crown above the ending "er", as in the supplied
                 // reference, rather than over the join between the two words.
                 crown.x = title.x + title.width - crown.width
-                crown.translationY = -5f * resources.displayMetrics.density
+                crown.translationY = -8f * resources.displayMetrics.density
             }
         }
     }

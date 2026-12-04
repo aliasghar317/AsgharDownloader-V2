@@ -147,10 +147,14 @@
   },
   "dialogs": {
     "_readme": [
-      "The small windows that are shown to the person.",
-      "  labels  - the words on the buttons of the windows",
-      "  welcome - the window that is shown the first time the app is",
-      "            opened. The names are title and body"
+      "The small windows that are shown to the person:",
+      "  labels   the words on the buttons of the windows",
+      "  welcome  the window that is shown the first time the app is opened.",
+      "             The names are title, body and note. The title is the",
+      "             name of the app, with its colour and its animation, and",
+      "             it stays in the middle. The body is the message. The",
+      "             note is the small line under the message - leave it",
+      "             empty and it is not shown at all"
     ],
     "labels": {
       "ok": "OK",
@@ -164,7 +168,8 @@
     },
     "welcome": {
       "title": "ASGHAR DOWNLOADER",
-      "body": "Welcome to Asghar Downloader\n\nPaste a video link, choose your preferred quality, and tap Download.\n\nPlease download only content you own or have permission to save."
+      "body": "Welcome to Asghar Downloader\n\nPaste a video link, choose your preferred quality, and tap Download.",
+      "note": ""
     }
   },
   "cookies": {

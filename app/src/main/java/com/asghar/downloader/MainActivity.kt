@@ -226,16 +226,12 @@ class MainActivity : AppCompatActivity() {
     private fun positionTitleCrown() {
         val title = binding.tvTitle
         val crown = binding.ivTitleCrown
-        val density = resources.displayMetrics.density
-        // Keep the actual crown emoji and give it a soft golden sticker glow.
-        crown.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
-        crown.setShadowLayer(5f * density, 0f, 0f, 0xFFFFC83D.toInt())
         title.post {
             if (title.width > 0 && crown.width > 0) {
                 // Keep the crown above the ending "er", as in the supplied
                 // reference, rather than over the join between the two words.
                 crown.x = title.x + title.width - crown.width + 2f * resources.displayMetrics.density
-                crown.translationY = -10f * resources.displayMetrics.density
+                crown.translationY = -11f * resources.displayMetrics.density
             }
         }
     }

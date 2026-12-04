@@ -32,6 +32,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.graphics.withSave
+import com.asghar.downloader.R
 
 /** Compact, vector-only welcome dialog matching the neon premium home screen. */
 class WelcomeDialog(
@@ -73,7 +74,7 @@ class WelcomeDialog(
 
         val artwork = WelcomeLogoArtwork(context)
         root.addView(artwork, FrameLayout.LayoutParams(dp(152f), dp(70f), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        val floatArtwork = ObjectAnimator.ofFloat(artwork, View.TRANSLATION_Y, -dp(2f).toFloat(), dp(2f).toFloat()).apply {
+        val floatArtwork = ObjectAnimator.ofFloat(artwork, "translationY", -dp(2f).toFloat(), dp(2f).toFloat()).apply {
             duration = 2000L
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.REVERSE
@@ -87,8 +88,7 @@ class WelcomeDialog(
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 24f)
             setAutoSizeTextTypeUniformWithConfiguration(17, 24, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             typeface = Typeface.create(BrandTypefaces.bold(context), Typeface.BOLD_ITALIC)
-            setShadowLayer(dp(5f).toFloat(), 0f, 0f, 0x775E31FF)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setShadowLayer(dp(5f).toFloat(), 0f, 0f, 0x775E31FF.toInt())
         }
         root.addView(title, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(27f), Gravity.TOP).apply {
             leftMargin = dp(14f)
@@ -181,7 +181,7 @@ class WelcomeDialog(
             setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             typeface = Typeface.create(BrandTypefaces.bold(context), Typeface.BOLD_ITALIC)
             gravity = Gravity.CENTER_VERTICAL
-            setShadowLayer(dp(1.5f).toFloat(), 0f, 1f, 0x55000000)
+            setShadowLayer(dp(1.5f).toFloat(), 0f, 1f, 0x55000000.toInt())
         }
         val body = AppCompatTextView(context).apply {
             text = bodySpanned()
@@ -192,7 +192,7 @@ class WelcomeDialog(
             typeface = BrandTypefaces.bold(context)
             gravity = Gravity.CENTER_VERTICAL
             setLineSpacing(0f, 0.96f)
-            setShadowLayer(dp(1f).toFloat(), 0f, 1f, 0x44000000)
+            setShadowLayer(dp(1f).toFloat(), 0f, 1f, 0x44000000.toInt())
         }
         words.addView(welcome, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(18f)))
         words.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26f)))
@@ -309,27 +309,27 @@ private class WelcomeCardSurface(context: Context) : View(context) {
                 intArrayOf(0xFF0A0A2A.toInt(), 0xFF12123F.toInt(), 0xFF1A0F5C.toInt()), null, Shader.TileMode.CLAMP)
             canvas.drawPath(path, paint)
             paint.shader = RadialGradient(rect.left + 18f * d, rect.bottom - 10f * d, 110f * d,
-                intArrayOf(0x397E22CE, 0x007E22CE), null, Shader.TileMode.CLAMP)
+                intArrayOf(0x397E22CE.toInt(), 0x007E22CE.toInt()), null, Shader.TileMode.CLAMP)
             canvas.drawRect(rect, paint)
             paint.shader = RadialGradient(rect.right - 12f * d, rect.bottom - 10f * d, 115f * d,
-                intArrayOf(0x333B82F6, 0x003B82F6), null, Shader.TileMode.CLAMP)
+                intArrayOf(0x333B82F6.toInt(), 0x003B82F6.toInt()), null, Shader.TileMode.CLAMP)
             canvas.drawRect(rect, paint)
             paint.shader = null
 
             // Fine glass catchlights on both upper inner corners.
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 1.1f * d
-            paint.color = 0x4DFFFFFF
+            paint.color = 0x4DFFFFFF.toInt()
             paint.strokeCap = Paint.Cap.ROUND
             canvas.drawArc(rect.left + 3f * d, rect.top + 3f * d, rect.left + 58f * d, rect.top + 37f * d, 190f, 78f, false, paint)
             canvas.drawArc(rect.right - 58f * d, rect.top + 3f * d, rect.right - 3f * d, rect.top + 37f * d, 270f, 78f, false, paint)
 
             // Faint, mirrored waves at the lower corners.
             paint.strokeWidth = 1.2f * d
-            paint.color = 0x668B5CF6
+            paint.color = 0x668B5CF6.toInt()
             val wave = Path().apply { moveTo(rect.left + 2f * d, rect.bottom - 24f * d); cubicTo(rect.left + 32f * d, rect.bottom - 11f * d, rect.left + 55f * d, rect.bottom - 11f * d, rect.left + 83f * d, rect.bottom - 20f * d) }
             canvas.drawPath(wave, paint)
-            paint.color = 0x663B82F6
+            paint.color = 0x663B82F6.toInt()
             val waveRight = Path().apply { moveTo(rect.right - 83f * d, rect.bottom - 20f * d); cubicTo(rect.right - 55f * d, rect.bottom - 11f * d, rect.right - 32f * d, rect.bottom - 11f * d, rect.right - 2f * d, rect.bottom - 24f * d) }
             canvas.drawPath(waveRight, paint)
         }
@@ -373,7 +373,7 @@ private class WelcomeInfoSurface(context: Context) : FrameLayout(context) {
         p.strokeWidth = 1.3f * d
         p.shader = LinearGradient(r.left, r.top, r.right, r.bottom,
             intArrayOf(0xFFA855F7.toInt(), 0xFF3B82F6.toInt()), null, Shader.TileMode.CLAMP)
-        p.setShadowLayer(3f * d, 0f, 0f, 0x664B7BFF)
+        p.setShadowLayer(3f * d, 0f, 0f, 0x664B7BFF.toInt())
         canvas.drawRoundRect(r, 18f * d, 18f * d, p)
         p.clearShadowLayer(); p.shader = null
     }
@@ -429,7 +429,7 @@ private class WelcomeLogoArtwork(context: Context) : View(context) {
         p.style = Paint.Style.STROKE; p.strokeWidth = 1.8f * d; p.color = 0xCFFFFFFF.toInt()
         canvas.drawRoundRect(tile, 15f * d, 15f * d, p)
         p.style = Paint.Style.FILL
-        p.shader = LinearGradient(0f, tile.top, 0f, tile.centerY(), intArrayOf(0x59FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(0f, tile.top, 0f, tile.centerY(), intArrayOf(0x59FFFFFF.toInt(), 0x00FFFFFF.toInt()), null, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(tile.left + 2f * d, tile.top + 2f * d, tile.right - 2f * d, tile.centerY(), 13f * d, 13f * d, p)
         p.shader = null
 
@@ -499,9 +499,9 @@ private class WelcomeDivider(context: Context) : View(context) {
         val cy = height / 2f
         val cx = width / 2f
         paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * d; paint.strokeCap = Paint.Cap.ROUND
-        paint.shader = LinearGradient(0f, cy, cx - 13f * d, cy, intArrayOf(0x00D946EF, 0xFFD946EF.toInt()), null, Shader.TileMode.CLAMP)
+        paint.shader = LinearGradient(0f, cy, cx - 13f * d, cy, intArrayOf(0x00D946EF.toInt(), 0xFFD946EF.toInt()), null, Shader.TileMode.CLAMP)
         canvas.drawLine(0f, cy, cx - 15f * d, cy, paint)
-        paint.shader = LinearGradient(cx + 15f * d, cy, width.toFloat(), cy, intArrayOf(0xFF3B82F6.toInt(), 0x0022D3EE), null, Shader.TileMode.CLAMP)
+        paint.shader = LinearGradient(cx + 15f * d, cy, width.toFloat(), cy, intArrayOf(0xFF3B82F6.toInt(), 0x0022D3EE.toInt()), null, Shader.TileMode.CLAMP)
         canvas.drawLine(cx + 15f * d, cy, width.toFloat(), cy, paint)
         paint.shader = null
         star.reset()
@@ -615,13 +615,13 @@ private class WelcomeStartButton(context: Context) : FrameLayout(context) {
         canvas.drawRoundRect(rect, radius, radius, paint)
         // White glass cap along the upper half.
         paint.style = Paint.Style.FILL
-        paint.shader = LinearGradient(0f, rect.top, 0f, rect.centerY(), intArrayOf(0x42FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+        paint.shader = LinearGradient(0f, rect.top, 0f, rect.centerY(), intArrayOf(0x42FFFFFF.toInt(), 0x00FFFFFF.toInt()), null, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect.left + d, rect.top + d, rect.right - d, rect.centerY(), radius, radius, paint)
         paint.shader = null
         // A narrow moving reflection crosses the button once per cycle.
         val x = rect.left + ((sweep + 1f) / 2f) * rect.width()
         paint.shader = LinearGradient(x - 18f * d, 0f, x + 18f * d, 0f,
-            intArrayOf(0x00FFFFFF, 0x55FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+            intArrayOf(0x00FFFFFF.toInt(), 0x55FFFFFF.toInt(), 0x00FFFFFF.toInt()), null, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, radius, radius, paint)
         paint.shader = null
     }

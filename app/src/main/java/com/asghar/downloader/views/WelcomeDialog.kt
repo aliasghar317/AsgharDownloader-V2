@@ -57,7 +57,7 @@ class WelcomeDialog(
         val root = FrameLayout(context).apply {
             clipChildren = false
             clipToPadding = false
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(200f))
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         val card = WelcomeCardSurface(context).apply {
             alpha = 0.78f
@@ -122,7 +122,7 @@ class WelcomeDialog(
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             attributes = attributes.apply { dimAmount = 0.60f }
-            setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(200f))
         }
 
         val home = (context as? android.app.Activity)?.findViewById<View>(android.R.id.content)
@@ -152,7 +152,7 @@ class WelcomeDialog(
         }
 
         dialog.show()
-        dialog.window?.setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+        dialog.window?.setLayout((context.resources.displayMetrics.widthPixels * 0.86f).toInt(), dp(200f))
         root.alpha = 0f
         root.scaleX = 0.85f
         root.scaleY = 0.85f

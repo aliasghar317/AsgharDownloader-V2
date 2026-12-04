@@ -246,7 +246,7 @@ class MainActivity : AppCompatActivity() {
         applyRemoteSections()
 
         // 2) The texts.
-        RemoteConfig.label(this, "download")?.let { binding.btnDownload.text = it }
+        RemoteConfig.label(this, "download")?.let { binding.btnDownloadLabel.text = it }
         RemoteConfig.label(this, "quality")?.let { binding.tvQualityLabel.text = it }
         RemoteConfig.label(this, "url_hint")?.let { binding.etUrl.hint = it }
         RemoteConfig.label(this, "whatsapp")?.let { binding.tvWhatsappLabel.text = it }
@@ -726,7 +726,11 @@ class MainActivity : AppCompatActivity() {
     private fun prepareEngine() {
         engineReady = false
         binding.tvEngineStatus.text = "Preparing YouTube engine…"
+        // The pill is the thing that is switched off; the word on it is
+        // dimmed with it, because the word sits in a label of its own now
+        // so that the icon and the word can be centred together.
         binding.btnDownload.isEnabled = false
+        binding.btnDownloadLabel.isEnabled = false
         thread(name = "engine-init") {
             // Startup is strictly offline: only initialize the bundled engine.
             val initialized = YoutubeDLManager.init(this@MainActivity)
@@ -741,6 +745,7 @@ class MainActivity : AppCompatActivity() {
                 engineReady = ok
                 binding.tvEngineStatus.text = if (ok) "Downloader ready" else "Downloader unavailable"
                 binding.btnDownload.isEnabled = ok
+                binding.btnDownloadLabel.isEnabled = ok
             }
         }
     }

@@ -48,10 +48,15 @@ class TwoColumnRadioGroup @JvmOverloads constructor(
         val totalWidth = MeasureSpec.getSize(widthSpec)
         val columnWidth = totalWidth / 2
         val widthMode = MeasureSpec.getMode(widthSpec)
-        val childWidthSpec = MeasureSpec.makeMeasureSpec(
-            columnWidth,
-            if (widthMode == MeasureSpec.EXACTLY) MeasureSpec.AT_MOST else widthMode
-        )
+        // Each option is given the WHOLE width of its column, and not merely
+        // room for its own letters. Measuring with AT_MOST made every option
+        // only as wide as its text, so the empty part of the column belonged
+        // to nothing and a tap there did not select anything.
+        val childWidthSpec = when (widthMode) {
+            MeasureSpec.EXACTLY -> MeasureSpec.makeMeasureSpec(columnWidth, MeasureSpec.EXACTLY)
+            MeasureSpec.AT_MOST -> MeasureSpec.makeMeasureSpec(columnWidth, MeasureSpec.AT_MOST)
+            else -> MeasureSpec.makeMeasureSpec(columnWidth, MeasureSpec.UNSPECIFIED)
+        }
         val childHeightSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
 
         val heights = IntArray(n)

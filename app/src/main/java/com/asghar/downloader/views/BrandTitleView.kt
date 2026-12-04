@@ -37,10 +37,10 @@ class BrandTitleView @JvmOverloads constructor(
     private val SECOND = "Downloader"
 
     /** The size of the name in the reference design. */
-    private val designSizeSp = 25f
+    private val designSizeSp = 19f
 
     /** The smallest the name is allowed to shrink to, so it stays legible. */
-    private val minSizeSp = 14f
+    private val minSizeSp = 12f
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         isFakeBoldText = true

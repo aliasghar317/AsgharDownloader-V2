@@ -57,6 +57,7 @@ def main():
     adapter = read(os.path.join(KT, "adapters", "DownloadsAdapter.kt"))
     service = read(os.path.join(KT, "services", "DownloadService.kt"))
     layout = read(LAYOUT)
+    gradient = read(os.path.join(KT, "views", "GradientTextView.kt"))
 
     print("1) the settings file is read from the internet")
     check("there is a class for the settings", "object RemoteConfig" in remote)
@@ -143,6 +144,24 @@ def main():
     # folder: a folder of audios says "audios" and not "videos". The
     # kind of the folder is kept apart from its name, because the name
     # can be changed from the settings file.
+    # The welcome window is only as big as the words need, the note under
+    # the message can be taken away from the settings file, and a tap
+    # outside the window closes it as well.
+    check("the welcome window is only as big as the words need",
+          "WRAP_CONTENT" in home and "setLayout(" in home)
+    # The name of the app is written in the middle by the view itself, so
+    # it stays in the middle of the window. The view is not a TextView,
+    # so it has no gravity of its own.
+    check("the name of the app stays in the middle of the window",
+          "GradientTextView" in home and
+          "Paint.Align.CENTER" in gradient)
+    check("the note under the message can be taken away",
+          'dialogText(this@MainActivity, "note")' in home)
+    check("a tap outside the window closes it as well",
+          "setCancelable(true)" in home and
+          "setOnCancelListener" in home and "setOnDismissListener" in home)
+    check("the permissions are asked for once and once only",
+          "permissionsAsked" in home and "compareAndSet" in home)
     check("the folder says what it holds",
           'val kind: String' in adapter and
           'item.kind == "audios"' in adapter)
@@ -335,6 +354,14 @@ def main():
                               for k, v in extra.items() if not k.startswith("_")),
                           [k for k, v in extra.items()
                            if not k.startswith("_") and not (isinstance(v, str) and v.strip())])
+            if "dialogs" in data:
+                dg = data["dialogs"]
+                check("the dialogs name the welcome window", "welcome" in dg)
+                if "welcome" in dg:
+                    wm = dg["welcome"]
+                    check("the welcome window has a title", "title" in wm)
+                    check("the welcome window has a body", "body" in wm)
+                    check("the welcome window has a note", "note" in wm)
             if "player" in data:
                 pl = data["player"]
                 check("the player names its parts", "parts" in pl)

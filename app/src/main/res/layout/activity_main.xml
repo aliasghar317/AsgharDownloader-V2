@@ -129,18 +129,13 @@
                             measured end of the title and lifted slightly so
                             it sits above, not touching, the final "er".
                         -->
-                        <TextView
+                        <com.asghar.downloader.views.CrownStickerView
                             android:id="@+id/ivTitleCrown"
                             android:layout_width="22dp"
                             android:layout_height="20dp"
                             android:layout_gravity="top|start"
-                            android:fontFamily="sans-serif"
-                            android:gravity="center"
                             android:importantForAccessibility="no"
-                            android:includeFontPadding="false"
-                            android:rotation="12"
-                            android:text="👑"
-                            android:textSize="16sp" />
+                            android:rotation="16" />
                     </FrameLayout>
 
                     <LinearLayout

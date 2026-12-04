@@ -230,8 +230,8 @@ class MainActivity : AppCompatActivity() {
             if (title.width > 0 && crown.width > 0) {
                 // Keep the crown above the ending "er", as in the supplied
                 // reference, rather than over the join between the two words.
-                crown.x = title.x + title.width - crown.width
-                crown.translationY = -8f * resources.displayMetrics.density
+                crown.x = title.x + title.width - crown.width + 2f * resources.displayMetrics.density
+                crown.translationY = -10f * resources.displayMetrics.density
             }
         }
     }

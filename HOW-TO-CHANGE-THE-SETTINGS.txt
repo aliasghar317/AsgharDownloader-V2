@@ -149,7 +149,13 @@ WHAT IS IN THE FILE
   dialogs     the small windows that are shown to the person:
                  labels   the words on the buttons of the windows
                  welcome  the window that is shown the first time the app
-                          is opened. The names are title and body
+                          is opened. The names are:
+                   title  the name of the app. It has its colour and
+                          its animation, and it stays in the middle of
+                          the window.
+                   body   the message under the name.
+                   note   the small line under the message. Leave it
+                          empty and the line is not shown at all.
 
   links       the addresses of the buttons at the bottom of the home
                screen:

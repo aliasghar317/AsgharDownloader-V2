@@ -620,40 +620,84 @@ class MainActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         val content = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            setPadding((22 * density).toInt(), (14 * density).toInt(), (22 * density).toInt(), (4 * density).toInt())
+            // The window is only as big as the words need. The extra
+            // space around them is taken away, so that the window is not
+            // taller than the message.
+            setPadding((18 * density).toInt(), (6 * density).toInt(), (18 * density).toInt(), (2 * density).toInt())
         }
         val titleView = com.asghar.downloader.views.GradientTextView(this).apply {
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                (58 * density).toInt()
+                (46 * density).toInt()
             )
             // The name of the app on the welcome window comes from the
             // settings file, so that it can be changed without a new APK.
             RemoteConfig.dialogText(this@MainActivity, "title")?.let { setTitle(it) }
+            // The name of the app stays in the middle of the window.
+            gravity = android.view.Gravity.CENTER
+            textAlignment = android.view.View.TEXT_ALIGNMENT_CENTER
         }
         val messageView = android.widget.TextView(this).apply {
             // The words come from the settings file, so that they can be
             // changed without a new APK.
             text = RemoteConfig.dialogText(this@MainActivity, "body")
-                ?: "Welcome to Asghar Downloader\n\nPaste a video link, choose your preferred quality, and tap Download.\n\nPlease download only content you own or have permission to save."
+                ?: "Welcome to Asghar Downloader\n\nPaste a video link, choose your preferred quality, and tap Download."
             setTextColor(0xFF20202A.toInt())
-            textSize = 15f
+            textSize = 14f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             gravity = android.view.Gravity.START
-            setLineSpacing(2f, 1.05f)
-            setPadding((4 * density).toInt(), (4 * density).toInt(), (4 * density).toInt(), (12 * density).toInt())
+            setLineSpacing(1f, 1.02f)
+            setPadding((2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt())
         }
         content.addView(titleView)
         content.addView(messageView)
+
+        // The small note under the message - the line that says that only
+        // own content should be downloaded. It is a part of its own in the
+        // settings file, so that it can be taken away without changing the
+        // rest of the message.
+        val noteText = RemoteConfig.dialogText(this@MainActivity, "note")
+        if (!noteText.isNullOrBlank()) {
+            val noteView = android.widget.TextView(this).apply {
+                text = noteText
+                setTextColor(0xFF4A4A55.toInt())
+                textSize = 12f
+                gravity = android.view.Gravity.START
+                setLineSpacing(0f, 1f)
+                setPadding((2 * density).toInt(), (8 * density).toInt(), (2 * density).toInt(), (2 * density).toInt())
+            }
+            content.addView(noteView)
+        }
+
+        // The permissions are asked for once and once only: the button,
+        // the tap outside the window and the closing of the window all
+        // come here, and only the first one counts.
+        val permissionsAsked = java.util.concurrent.atomic.AtomicBoolean(false)
+        val askOnce = {
+            if (permissionsAsked.compareAndSet(false, true)) requestRequiredPermissions()
+        }
         val dialog = AlertDialog.Builder(this)
             .setView(content)
-            .setPositiveButton(RemoteConfig.dialogLabel(this, "get_started") ?: "GET STARTED") { _, _ -> requestRequiredPermissions() }
-            .setCancelable(false)
+            .setPositiveButton(RemoteConfig.dialogLabel(this, "get_started") ?: "GET STARTED") { _, _ -> askOnce() }
+            // The window can be closed by a tap outside it as well, not
+            // only by the button. The person should not be stuck on it.
+            .setCancelable(true)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
                 setTextColor(0xFF8B5CF6.toInt())
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+            // The window is only as wide and as tall as the words need.
+            dialog.window?.let { w ->
+                val screenWidth = resources.displayMetrics.widthPixels
+                val wanted = (screenWidth * 0.86f).toInt()
+                w.setLayout(wanted, android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+                // The space around the words that the window adds by
+                // itself is taken away.
+                val decor = w.decorView
+                val pad = (18 * density).toInt()
+                decor.setPadding(pad, (4 * density).toInt(), pad, 0)
             }
             // Safety net: force the gradient title to (re)start its
             // animation once the dialog window is actually visible, in
@@ -661,6 +705,9 @@ class MainActivity : AppCompatActivity() {
             // to animate.
             titleView.restartAnimation()
         }
+        // A tap on the dark space around the window closes it as well.
+        dialog.setOnCancelListener { askOnce() }
+        dialog.setOnDismissListener { askOnce() }
         dialog.show()
     }
 

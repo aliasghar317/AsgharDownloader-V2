@@ -153,8 +153,9 @@ def main():
           "gravity = Gravity.CENTER" in welcome and "setAutoSizeTextTypeUniformWithConfiguration" in welcome)
     check("the welcome dialog includes the requested instructions",
           '"Welcome to "' in welcome and '"Paste a video link, choose quality, and tap Download."' in welcome)
-    check("the welcome dialog closes on outside touch",
-          "setCancelable(true)" in welcome and "setCanceledOnTouchOutside(true)" in welcome)
+    check("the welcome dialog closes on outside touch but ignores Back",
+          "setCancelable(true)" in welcome and "setCanceledOnTouchOutside(true)" in welcome and
+          "setOnKeyListener" in welcome and "KeyEvent.KEYCODE_BACK" in welcome)
     check("the welcome dialog slides in from the right",
           "translationX = context.resources.displayMetrics.widthPixels * 0.90f" in welcome)
     check("the home background stays crisp behind a dark scrim",

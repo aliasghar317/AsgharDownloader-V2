@@ -18,6 +18,7 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -105,6 +106,8 @@ class WelcomeDialog(
         dialog.setContentView(root)
         dialog.setCancelable(true)
         dialog.setCanceledOnTouchOutside(true)
+        // Outside taps dismiss the dialog, but keep the original Back-key lock.
+        dialog.setOnKeyListener { _, keyCode, _ -> keyCode == KeyEvent.KEYCODE_BACK }
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)

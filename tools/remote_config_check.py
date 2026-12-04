@@ -57,6 +57,7 @@ def main():
     adapter = read(os.path.join(KT, "adapters", "DownloadsAdapter.kt"))
     service = read(os.path.join(KT, "services", "DownloadService.kt"))
     layout = read(LAYOUT)
+    gradient = read(os.path.join(KT, "views", "GradientTextView.kt"))
 
     print("1) the settings file is read from the internet")
     check("there is a class for the settings", "object RemoteConfig" in remote)
@@ -148,8 +149,12 @@ def main():
     # outside the window closes it as well.
     check("the welcome window is only as big as the words need",
           "WRAP_CONTENT" in home and "setLayout(" in home)
+    # The name of the app is written in the middle by the view itself, so
+    # it stays in the middle of the window. The view is not a TextView,
+    # so it has no gravity of its own.
     check("the name of the app stays in the middle of the window",
-          "TEXT_ALIGNMENT_CENTER" in home or "Gravity.CENTER" in home)
+          "GradientTextView" in home and
+          "Paint.Align.CENTER" in gradient)
     check("the note under the message can be taken away",
           'dialogText(this@MainActivity, "note")' in home)
     check("a tap outside the window closes it as well",

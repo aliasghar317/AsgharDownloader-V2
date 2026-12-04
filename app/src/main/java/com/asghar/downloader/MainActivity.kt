@@ -633,9 +633,8 @@ class MainActivity : AppCompatActivity() {
             // The name of the app on the welcome window comes from the
             // settings file, so that it can be changed without a new APK.
             RemoteConfig.dialogText(this@MainActivity, "title")?.let { setTitle(it) }
-            // The name of the app stays in the middle of the window.
-            gravity = android.view.Gravity.CENTER
-            textAlignment = android.view.View.TEXT_ALIGNMENT_CENTER
+            // The name of the app is written in the middle of the view by
+            // the view itself, so it stays in the middle of the window.
         }
         val messageView = android.widget.TextView(this).apply {
             // The words come from the settings file, so that they can be

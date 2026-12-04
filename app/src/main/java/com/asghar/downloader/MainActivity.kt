@@ -215,9 +215,10 @@ class MainActivity : AppCompatActivity() {
     /** A brief scale-and-lift response on press, while preserving the click. */
     private fun installDownloadPressFeedback() {
         val container = binding.downloadButtonContainer
+        val button = binding.btnDownload
         val lift = 2f * resources.displayMetrics.density
-        container.setOnTouchListener { _, event ->
-            if (!binding.btnDownload.isEnabled) return@setOnTouchListener false
+        button.setOnTouchListener { _, event ->
+            if (!button.isEnabled) return@setOnTouchListener false
             when (event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
                     container.animate().cancel()

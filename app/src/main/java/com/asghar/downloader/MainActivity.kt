@@ -103,6 +103,7 @@ class MainActivity : AppCompatActivity() {
         // The whole cookie row is a tap target as well, so the screen opens
         // from the icon, the words and the check badge alike.
         applyBrandTypefaces()
+        setQualityHeading(binding.tvQualityLabel.text.toString())
         positionTitleCrown()
         installDownloadPressFeedback()
         binding.rowCookies.setOnClickListener { startActivity(Intent(this, YouTubeCookiesActivity::class.java)) }
@@ -197,6 +198,24 @@ class MainActivity : AppCompatActivity() {
             }
         }
         walk(binding.root)
+    }
+
+    /** Capitalizes and emphasizes the Q in the quality heading. */
+    private fun setQualityHeading(label: String) {
+        val normalized = label.replace(Regex("(?i)quality"), "Quality")
+        val q = normalized.indexOf("Quality")
+        if (q < 0) {
+            binding.tvQualityLabel.text = label
+            return
+        }
+        val styled = android.text.SpannableString(normalized)
+        styled.setSpan(
+            android.text.style.RelativeSizeSpan(1.2f),
+            q,
+            q + 1,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        binding.tvQualityLabel.text = styled
     }
 
     /** Places the crown sticker above the final letters of Downloader. */
@@ -315,7 +334,7 @@ class MainActivity : AppCompatActivity() {
 
         // 2) The texts.
         RemoteConfig.label(this, "download")?.let { binding.btnDownloadLabel.text = it }
-        RemoteConfig.label(this, "quality")?.let { binding.tvQualityLabel.text = it }
+        RemoteConfig.label(this, "quality")?.let { setQualityHeading(it) }
         RemoteConfig.label(this, "url_hint")?.let { binding.etUrl.hint = it }
         RemoteConfig.label(this, "whatsapp")?.let { binding.tvWhatsappLabel.text = it }
         RemoteConfig.label(this, "downloads")?.let { binding.tvDownloadsLabel.text = it }
@@ -435,6 +454,12 @@ class MainActivity : AppCompatActivity() {
             val label = RemoteConfig.label(this, "quality_$key")
             if (label != null) button.text = label
             group.addView(button)
+            // The custom two-column layout gets an explicit selection path
+            // for every row as well as RadioGroup's own checked listener.
+            button.setOnClickListener {
+                group.check(button.id)
+                if (!button.isChecked) button.isChecked = true
+            }
             if (firstId < 0) firstId = button.id
             if (button.id == wasChecked) checkedId = button.id
         }

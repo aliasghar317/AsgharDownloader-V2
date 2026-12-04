@@ -3,7 +3,6 @@ package com.asghar.downloader.views
 import android.content.Context
 import android.util.AttributeSet
 import android.view.MotionEvent
-import android.view.View
 import android.widget.RadioGroup
 
 /**
@@ -35,42 +34,43 @@ class TwoColumnRadioGroup @JvmOverloads constructor(
 ) : RadioGroup(context, attrs) {
 
     private var leftCount = 0
-    private var downChildId = View.NO_ID
     private var downX = 0f
     private var downY = 0f
+    private var hasDown = false
 
     /**
-     * Keep RadioGroup selection deterministic even on devices where its
-     * custom two-column children don't receive the final click callback.
-     * The normal child dispatch still runs first; on release the same row
-     * under the original down point is explicitly checked as a safety net.
+     * Keep selection deterministic for the custom-placed RadioButtons.
+     * Coordinates are captured BEFORE normal dispatch because ViewGroup may
+     * offset the MotionEvent while forwarding it to a child. The release
+     * point is then hit-tested in this group's own coordinate space, even if
+     * the child callback or framework hit rectangle misses the touch.
      */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
-            val down = childUnder(ev.x.toInt(), ev.y.toInt())
-            downChildId = down?.id ?: View.NO_ID
-            downX = ev.x
-            downY = ev.y
+        val action = ev.actionMasked
+        val eventX = ev.x
+        val eventY = ev.y
+        if (action == MotionEvent.ACTION_DOWN) {
+            downX = eventX
+            downY = eventY
+            hasDown = true
         }
 
         val handled = super.dispatchTouchEvent(ev)
-        if (ev.actionMasked == MotionEvent.ACTION_UP) {
-            val up = childUnder(ev.x.toInt(), ev.y.toInt())
-            val travelX = ev.x - downX
-            val travelY = ev.y - downY
-            val tapSlop = 18f * resources.displayMetrics.density
-            if (up is android.widget.RadioButton && up.isEnabled &&
-                up.id == downChildId && travelX * travelX + travelY * travelY <= tapSlop * tapSlop) {
-                // RadioGroup.check() updates the checked id used by the
-                // download path; checking the actual button guarantees its
-                // state_checked drawable refreshes immediately as well.
-                check(up.id)
-                up.isChecked = true
+        if (action == MotionEvent.ACTION_UP) {
+            val hit = childUnder(eventX.toInt(), eventY.toInt())
+            val dx = eventX - downX
+            val dy = eventY - downY
+            val tapSlop = 28f * resources.displayMetrics.density
+            if (hasDown && hit is android.widget.RadioButton && hit.isEnabled &&
+                dx * dx + dy * dy <= tapSlop * tapSlop) {
+                // This is the same checked id read by startSelectedDownload().
+                check(hit.id)
+                hit.isChecked = true
             }
-            downChildId = View.NO_ID
-            return handled || (up is android.widget.RadioButton)
+            hasDown = false
+            return handled || (hit is android.widget.RadioButton)
         }
-        if (ev.actionMasked == MotionEvent.ACTION_CANCEL) downChildId = View.NO_ID
+        if (action == MotionEvent.ACTION_CANCEL) hasDown = false
         return handled
     }
 

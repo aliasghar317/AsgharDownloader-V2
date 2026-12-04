@@ -50,12 +50,25 @@ class TwoColumnRadioGroup @JvmOverloads constructor(
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val handled = super.dispatchTouchEvent(ev)
         if (!handled && ev.actionMasked == MotionEvent.ACTION_UP) {
-            val hit = childAt(ev.x.toInt(), ev.y.toInt())
+            val hit = childUnder(ev.x.toInt(), ev.y.toInt())
             if (hit is android.widget.RadioButton && hit.isEnabled) {
                 check(hit.id)
             }
         }
         return handled
+    }
+
+    /**
+     * The option whose placed rectangle covers a point, or null. The group
+     * places its children by hand, so the hit test walks the placed rows
+     * itself instead of relying on the framework helper.
+     */
+    private fun childUnder(x: Int, y: Int): android.view.View? {
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (x >= c.left && x < c.right && y >= c.top && y < c.bottom) return c
+        }
+        return null
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {

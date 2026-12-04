@@ -104,10 +104,9 @@
                     android:orientation="vertical">
 
                     <!--
-                        The name, with the crown perched above the end of
-                        Asghar, before Downloader begins. The crown position
-                        follows the measured word boundary when the title
-                        shrinks to fit a narrow screen.
+                        The name, with the crown sticker perched above the
+                        final letters. Its position follows the measured
+                        title width when the name shrinks for a narrow screen.
                     -->
                     <FrameLayout
                         android:layout_width="wrap_content"
@@ -131,14 +130,18 @@
                             with a negative margin and the box cut it in
                             half, which is why it looked like a strip.
                         -->
-                        <ImageView
+                        <TextView
                             android:id="@+id/ivTitleCrown"
-                            android:layout_width="26dp"
-                            android:layout_height="20dp"
+                            android:layout_width="30dp"
+                            android:layout_height="28dp"
                             android:layout_gravity="top|start"
-                            android:contentDescription="@null"
-                            android:rotation="10"
-                            android:src="@drawable/ic_crown" />
+                            android:fontFamily="sans-serif"
+                            android:gravity="center"
+                            android:importantForAccessibility="no"
+                            android:includeFontPadding="false"
+                            android:rotation="8"
+                            android:text="👑"
+                            android:textSize="22sp" />
                     </FrameLayout>
 
                     <LinearLayout
@@ -329,15 +332,14 @@
                         android:paddingBottom="10dp">
 
                         <!--
-                            The clapperboard illustration. It is the first
-                            child of the card, so it is drawn BEHIND the
-                            options, and it is small and pinned to the
-                            middle of the right edge, clear of the text of
-                            every option including MP3 Audio.
+                            The larger clapperboard illustration is behind
+                            the radio rows and anchored at the right edge,
+                            matching the prominent play sticker in the
+                            supplied reference without blocking option taps.
                         -->
                         <ImageView
-                            android:layout_width="74dp"
-                            android:layout_height="68dp"
+                            android:layout_width="84dp"
+                            android:layout_height="78dp"
                             android:layout_gravity="end|center_vertical"
                             android:contentDescription="@null"
                             android:importantForAccessibility="no"
@@ -357,14 +359,14 @@
                                 android:background="@drawable/bg_quality_tab"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal"
-                                android:paddingStart="16dp"
-                                android:paddingTop="7dp"
-                                android:paddingEnd="18dp"
-                                android:paddingBottom="7dp">
+                                android:paddingStart="12dp"
+                                android:paddingTop="6dp"
+                                android:paddingEnd="14dp"
+                                android:paddingBottom="6dp">
 
                                 <ImageView
-                                    android:layout_width="17dp"
-                                    android:layout_height="17dp"
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
                                     android:contentDescription="@null"
                                     android:src="@drawable/ic_gem" />
 
@@ -373,11 +375,11 @@
                                     android:id="@+id/tvQualityLabel"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginStart="8dp"
+                                    android:layout_marginStart="7dp"
                                     android:maxLines="1"
                                     android:text="Select Quality"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="16sp"
+                                    android:textSize="14sp"
                                     android:textStyle="bold" />
                             </LinearLayout>
                         <!--
@@ -411,6 +413,8 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
                                     android:button="@drawable/radio_neon"
+                                    android:gravity="center_vertical"
+                                    android:includeFontPadding="false"
                                     android:ellipsize="end"
                                     android:maxLines="1"
                                     android:paddingStart="2dp"
@@ -428,6 +432,8 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
                                     android:button="@drawable/radio_neon"
+                                    android:gravity="center_vertical"
+                                    android:includeFontPadding="false"
                                     android:ellipsize="end"
                                     android:maxLines="1"
                                     android:paddingStart="2dp"
@@ -445,6 +451,8 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
                                     android:button="@drawable/radio_neon"
+                                    android:gravity="center_vertical"
+                                    android:includeFontPadding="false"
                                     android:checked="true"
                                     android:ellipsize="end"
                                     android:maxLines="1"
@@ -463,6 +471,8 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
                                     android:button="@drawable/radio_neon"
+                                    android:gravity="center_vertical"
+                                    android:includeFontPadding="false"
                                     android:ellipsize="end"
                                     android:maxLines="1"
                                     android:paddingStart="2dp"
@@ -477,6 +487,8 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
                                     android:button="@drawable/radio_neon"
+                                    android:gravity="center_vertical"
+                                    android:includeFontPadding="false"
                                     android:ellipsize="end"
                                     android:maxLines="1"
                                     android:paddingStart="2dp"
@@ -491,6 +503,8 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
                                     android:button="@drawable/radio_neon"
+                                    android:gravity="center_vertical"
+                                    android:includeFontPadding="false"
                                     android:ellipsize="end"
                                     android:maxLines="1"
                                     android:paddingStart="2dp"
@@ -505,6 +519,8 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="34dp"
                                     android:button="@drawable/radio_neon"
+                                    android:gravity="center_vertical"
+                                    android:includeFontPadding="false"
                                     android:ellipsize="end"
                                     android:maxLines="1"
                                     android:paddingStart="2dp"

@@ -20,7 +20,7 @@
     <!-- The outline of the gem. -->
     <path
         android:pathData="M12,2.6 L19.2,9 L12,21.6 L4.8,9 Z"
-        android:strokeWidth="1.8"
+        android:strokeWidth="2.5"
         android:strokeLineJoin="round">
         <aapt:attr name="android:strokeColor">
             <gradient
@@ -38,6 +38,6 @@
     <!-- The facet lines. -->
     <path
         android:pathData="M4.8,9 H19.2 M12,2.6 L9,9 L12,21.6 M12,2.6 L15,9 L12,21.6"
-        android:strokeColor="#B3FFFFFF"
-        android:strokeWidth="1.1" />
+        android:strokeColor="#E6FFFFFF"
+        android:strokeWidth="1.6" />
 </vector>

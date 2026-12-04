@@ -179,7 +179,8 @@ class MainActivity : AppCompatActivity() {
      */
     private fun applyBrandTypefaces() {
         fun walk(v: android.view.View) {
-            if (v is android.widget.TextView && v !is com.asghar.downloader.views.BrandTitleView) {
+            if (v is android.widget.TextView && v.id != R.id.ivTitleCrown &&
+                v !is com.asghar.downloader.views.BrandTitleView) {
                 v.typeface = when (v.id) {
                     R.id.tvHeaderTagline, R.id.tvFooterTagline ->
                         com.asghar.downloader.views.BrandTypefaces.italic(this)
@@ -198,15 +199,15 @@ class MainActivity : AppCompatActivity() {
         walk(binding.root)
     }
 
-    /** Places the crown above the end of "Asghar", not over Downloader. */
+    /** Places the crown sticker above the final letters of Downloader. */
     private fun positionTitleCrown() {
         val title = binding.tvTitle
         val crown = binding.ivTitleCrown
         title.post {
             if (title.width > 0 && crown.width > 0) {
-                // The crown straddles the final letters of Asghar, like the
-                // reference, while leaving the Downloader word unobscured.
-                crown.x = title.x + title.wordBoundaryX - crown.width * 0.72f
+                // Keep the crown above the ending "er", as in the supplied
+                // reference, rather than over the join between the two words.
+                crown.x = title.x + title.width - crown.width
                 crown.y = 0f
             }
         }

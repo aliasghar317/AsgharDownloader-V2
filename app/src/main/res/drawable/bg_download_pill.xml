@@ -1,86 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    The premium DOWNLOAD pill.
-
-    Shape gradients allow at most three named stops, so the four-stop ramp
-    of the reference (#E000FF -> #8A00FF -> #273BFF -> #00C8FF) is built
-    from two overlapping gradients: the magenta-to-purple-to-blue ramp,
-    then a cyan fade that grows towards the right-hand end.
-
-    The reference pill has one smooth body with a thin bright edge along
-    the top. Two earlier versions added a hard white streak and a hard
-    rim light as separate placed layers, and on a real phone those read
-    as two lines floating above and below the pill. They are gone: the
-    top edge light and the bottom shade are now full-cover gradients with
-    a few colour stops, so they blend into the body instead of sitting on
-    it as bands.
-
-    The neon halo around the pill lives in bg_download_glow, on the box
-    that surrounds the button.
--->
+<!-- Magenta-violet-cyan glass DOWNLOAD pill with a crisp neon rim. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <!-- The ramp: magenta -> purple -> blue. -->
-    <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <gradient
-                android:angle="0"
-                android:startColor="#E000FF"
-                android:centerColor="#8A00FF"
-                android:endColor="#273BFF" />
-        </shape>
-    </item>
-    <!-- The cyan end of the ramp, growing towards the right. -->
+    <!-- The visible perimeter is a bright gradient stroke, not a shadow. -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="26dp" />
             <gradient android:angle="0">
-                <item android:offset="0" android:color="#0000C8FF" />
-                <item android:offset="0.5" android:color="#0000C8FF" />
-                <item android:offset="1" android:color="#FF00C8FF" />
+                <item android:offset="0" android:color="#FFFFD9FF" />
+                <item android:offset="0.32" android:color="#FFF03BFF" />
+                <item android:offset="0.68" android:color="#FF6E62FF" />
+                <item android:offset="1" android:color="#FF72F4FF" />
             </gradient>
         </shape>
     </item>
-    <!-- The soft glass sheen over the upper part of the body. -->
-    <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <gradient android:angle="270">
-                <item android:offset="0" android:color="#40FFFFFF" />
-                <item android:offset="0.42" android:color="#00FFFFFF" />
-                <item android:offset="1" android:color="#00FFFFFF" />
-            </gradient>
-        </shape>
-    </item>
-    <!-- The thin bright edge along the top, blended into the body. -->
-    <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <gradient android:angle="270">
-                <item android:offset="0" android:color="#8CFFFFFF" />
-                <item android:offset="0.05" android:color="#33FFFFFF" />
-                <item android:offset="0.13" android:color="#00FFFFFF" />
-                <item android:offset="1" android:color="#00FFFFFF" />
-            </gradient>
-        </shape>
-    </item>
-    <!-- The dark floor, so the pill reads as a solid volume. -->
-    <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <gradient android:angle="270">
-                <item android:offset="0" android:color="#00000000" />
-                <item android:offset="0.72" android:color="#00000000" />
-                <item android:offset="1" android:color="#40140033" />
-            </gradient>
-        </shape>
-    </item>
-    <!-- The crisp neon edge. -->
-    <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <stroke android:width="1.4dp" android:color="#A6FFB0FF" />
-        </shape>
+    <!-- Inset the glass body to leave a clean, continuous neon edge. -->
+    <item android:left="1.5dp" android:top="1.5dp" android:right="1.5dp" android:bottom="1.5dp">
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="24.5dp" />
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#E000FF"
+                        android:centerColor="#7600FF"
+                        android:endColor="#00BFFF" />
+                </shape>
+            </item>
+            <!-- Soft glass sheen along the upper face. -->
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="24.5dp" />
+                    <gradient android:angle="270">
+                        <item android:offset="0" android:color="#52FFFFFF" />
+                        <item android:offset="0.16" android:color="#1AFFFFFF" />
+                        <item android:offset="0.46" android:color="#00FFFFFF" />
+                        <item android:offset="1" android:color="#00FFFFFF" />
+                    </gradient>
+                </shape>
+            </item>
+            <!-- A narrow top catchlight keeps the border luminous. -->
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="24.5dp" />
+                    <gradient android:angle="270">
+                        <item android:offset="0" android:color="#B3FFFFFF" />
+                        <item android:offset="0.045" android:color="#40FFFFFF" />
+                        <item android:offset="0.12" android:color="#00FFFFFF" />
+                        <item android:offset="1" android:color="#00FFFFFF" />
+                    </gradient>
+                </shape>
+            </item>
+            <!-- A fine inner glint; the glow around the control is separate. -->
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="24.5dp" />
+                    <stroke android:width="0.8dp" android:color="#CCFFFFFF" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
 </layer-list>

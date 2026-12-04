@@ -4,6 +4,10 @@
     quality card: a deep violet-to-indigo ramp (#6500E8 -> #3900C8) with a
     violet halo, a bright edge along the top and a magenta rim light along
     the bottom, so the tab reads as a raised chip of glass.
+
+    The top and bottom lights cover the whole tab with several colour stops,
+    because a layer-list item may only be offset by a dimension and never by
+    a fraction.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- The violet halo. -->
@@ -34,24 +38,25 @@
                 </shape>
             </item>
             <!-- The magenta rim along the bottom edge. -->
-            <item android:top="70%">
+            <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="16dp" />
-                    <gradient
-                        android:angle="90"
-                        android:startColor="#00000000"
-                        android:endColor="#59E000FF" />
+                    <gradient android:angle="270">
+                        <item android:offset="0" android:color="#00000000" />
+                        <item android:offset="0.68" android:color="#00000000" />
+                        <item android:offset="1" android:color="#59E000FF" />
+                    </gradient>
                 </shape>
             </item>
             <!-- The bright edge along the top. -->
-            <item android:bottom="76%">
+            <item>
                 <shape android:shape="rectangle">
-                    <corners android:radius="14dp" />
-                    <gradient
-                        android:angle="0"
-                        android:startColor="#8CC77DFF"
-                        android:centerColor="#4DC77DFF"
-                        android:endColor="#26C77DFF" />
+                    <corners android:radius="16dp" />
+                    <gradient android:angle="270">
+                        <item android:offset="0" android:color="#8CC77DFF" />
+                        <item android:offset="0.22" android:color="#26C77DFF" />
+                        <item android:offset="1" android:color="#00C77DFF" />
+                    </gradient>
                 </shape>
             </item>
             <!-- The crisp edge. -->

@@ -2,7 +2,12 @@
 <!--
     The horizontal cookies / last-updated card: a purple-to-cyan gradient
     border around the midnight blue glass (#10162D), with a faint halo
-    outside the border and a soft sheen on the upper part of the glass.
+    outside the border, a violet wash from the left and a soft sheen on the
+    upper part of the glass.
+
+    The soft layers cover the whole glass with several colour stops, because
+    a layer-list item may only be offset by a dimension and never by a
+    fraction.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- A faint halo just outside the border. -->
@@ -36,8 +41,7 @@
                     <solid android:color="#10162D" />
                 </shape>
             </item>
-            <!-- A violet wash from the left so the card is not one flat
-                 colour from edge to edge. -->
+            <!-- A violet wash from the left. -->
             <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="16.5dp" />
@@ -49,13 +53,14 @@
                 </shape>
             </item>
             <!-- The sheen across the upper part of the glass. -->
-            <item android:bottom="74%">
+            <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="16.5dp" />
-                    <gradient
-                        android:angle="270"
-                        android:startColor="#21FFFFFF"
-                        android:endColor="#00FFFFFF" />
+                    <gradient android:angle="270">
+                        <item android:offset="0" android:color="#21FFFFFF" />
+                        <item android:offset="0.24" android:color="#00FFFFFF" />
+                        <item android:offset="1" android:color="#00FFFFFF" />
+                    </gradient>
                 </shape>
             </item>
         </layer-list>

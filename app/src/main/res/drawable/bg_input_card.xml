@@ -6,7 +6,9 @@
 
     The border is the first layer and the glass an inset second layer,
     which is the standard way to get a gradient border out of shape
-    drawables.
+    drawables. The sheen and the bounce light are layered over the whole
+    glass with several colour stops, because a layer-list item may only be
+    offset by a dimension and never by a fraction.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- A faint halo just outside the border. -->
@@ -31,7 +33,7 @@
                 android:endColor="#2E7BFF" />
         </shape>
     </item>
-    <!-- The dark glass. -->
+    <!-- The dark glass, with its sheen and bounce light. -->
     <item android:left="3.2dp" android:top="3.2dp" android:right="3.2dp" android:bottom="3.2dp">
         <layer-list>
             <item>
@@ -41,23 +43,25 @@
                 </shape>
             </item>
             <!-- The sheen across the upper part of the glass. -->
-            <item android:bottom="72%">
+            <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="18.5dp" />
-                    <gradient
-                        android:angle="270"
-                        android:startColor="#26FFFFFF"
-                        android:endColor="#00FFFFFF" />
+                    <gradient android:angle="270">
+                        <item android:offset="0" android:color="#26FFFFFF" />
+                        <item android:offset="0.26" android:color="#00FFFFFF" />
+                        <item android:offset="1" android:color="#00FFFFFF" />
+                    </gradient>
                 </shape>
             </item>
             <!-- A cool bounce along the bottom edge. -->
-            <item android:top="80%">
+            <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="18.5dp" />
-                    <gradient
-                        android:angle="90"
-                        android:startColor="#00000000"
-                        android:endColor="#2600C8FF" />
+                    <gradient android:angle="270">
+                        <item android:offset="0" android:color="#00000000" />
+                        <item android:offset="0.78" android:color="#00000000" />
+                        <item android:offset="1" android:color="#2600C8FF" />
+                    </gradient>
                 </shape>
             </item>
         </layer-list>

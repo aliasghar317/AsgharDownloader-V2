@@ -2,6 +2,10 @@
 <!--
     The purple-to-magenta "Update" pill with a glowing border, a magenta
     halo, a bright edge along the top and a glass sheen over its upper half.
+
+    The lights cover the whole pill with several colour stops, because a
+    layer-list item may only be offset by a dimension and never by a
+    fraction.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- The magenta halo. -->
@@ -31,25 +35,26 @@
                         android:endColor="#E000FF" />
                 </shape>
             </item>
-            <!-- The glass sheen over the upper half. -->
-            <item android:bottom="54%">
+            <!-- The bright edge along the top. -->
+            <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="18dp" />
-                    <gradient
-                        android:angle="270"
-                        android:startColor="#59FFFFFF"
-                        android:endColor="#00FFFFFF" />
+                    <gradient android:angle="270">
+                        <item android:offset="0" android:color="#8CC77DFF" />
+                        <item android:offset="0.2" android:color="#4DC77DFF" />
+                        <item android:offset="1" android:color="#00FFFFFF" />
+                    </gradient>
                 </shape>
             </item>
-            <!-- The bright edge along the top. -->
-            <item android:top="4dp" android:bottom="78%">
+            <!-- The glass sheen over the upper half. -->
+            <item>
                 <shape android:shape="rectangle">
-                    <corners android:radius="14dp" />
-                    <gradient
-                        android:angle="0"
-                        android:startColor="#8CC77DFF"
-                        android:centerColor="#4DC77DFF"
-                        android:endColor="#26FFFFFF" />
+                    <corners android:radius="18dp" />
+                    <gradient android:angle="270">
+                        <item android:offset="0" android:color="#4DFFFFFF" />
+                        <item android:offset="0.46" android:color="#00FFFFFF" />
+                        <item android:offset="1" android:color="#00FFFFFF" />
+                    </gradient>
                 </shape>
             </item>
             <!-- The crisp edge. -->

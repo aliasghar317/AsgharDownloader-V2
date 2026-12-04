@@ -2,15 +2,22 @@
 <!--
     The premium DOWNLOAD pill.
 
-    Shape gradients allow at most three stops, so the four-stop ramp of the
-    reference (#E000FF -> #8A00FF -> #273BFF -> #00C8FF) is built from two
-    overlapping gradients: the magenta-to-purple-to-blue ramp, then a cyan
-    fade over the right-hand part of the button.
+    Shape gradients allow at most three named stops, so the four-stop ramp
+    of the reference (#E000FF -> #8A00FF -> #273BFF -> #00C8FF) is built
+    from two overlapping gradients: the magenta-to-purple-to-blue ramp,
+    then a cyan fade that grows towards the right-hand end.
 
     On top of that: a stepped neon halo around the whole pill (four rings
     of falling opacity, standing in for a blur), a hard specular streak
     along the upper glass, a dark floor so the pill reads as a solid
     volume, and a bright rim light on the lower edge.
+
+    Two constraints shape this file:
+      - a layer-list item may only be offset by a dimension, never by a
+        fraction, so every placed layer uses dp worked out from the 62dp
+        pill (a 74dp view with a 6dp inset);
+      - the soft layers that cover part of the pill are layered over the
+        whole pill with several colour stops instead of being cropped.
 
     The pill is drawn 6dp inside the view bounds so that the halo has room
     to live; the layout gives the button the extra height.
@@ -49,9 +56,10 @@
         </shape>
     </item>
 
-    <!-- ===== the pill body: magenta -> purple -> blue ===== -->
+    <!-- ===== the pill body ===== -->
     <item android:left="6dp" android:top="6dp" android:right="6dp" android:bottom="6dp">
         <layer-list>
+            <!-- The ramp: magenta -> purple -> blue. -->
             <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="34dp" />
@@ -62,39 +70,41 @@
                         android:endColor="#273BFF" />
                 </shape>
             </item>
-            <!-- The cyan end of the ramp over the right part. -->
-            <item android:left="46%">
+            <!-- The cyan end of the ramp, growing towards the right. -->
+            <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="34dp" />
-                    <gradient
-                        android:angle="0"
-                        android:startColor="#0000C8FF"
-                        android:centerColor="#6600C8FF"
-                        android:endColor="#FF00C8FF" />
+                    <gradient android:angle="0">
+                        <item android:offset="0" android:color="#0000C8FF" />
+                        <item android:offset="0.55" android:color="#0000C8FF" />
+                        <item android:offset="1" android:color="#FF00C8FF" />
+                    </gradient>
                 </shape>
             </item>
             <!-- The dark floor, so the pill is a solid and not a flat strip. -->
-            <item android:top="60%">
+            <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="34dp" />
-                    <gradient
-                        android:angle="270"
-                        android:startColor="#00000000"
-                        android:endColor="#40140033" />
+                    <gradient android:angle="270">
+                        <item android:offset="0" android:color="#00000000" />
+                        <item android:offset="0.6" android:color="#00000000" />
+                        <item android:offset="1" android:color="#40140033" />
+                    </gradient>
                 </shape>
             </item>
             <!-- The soft glass sheen over the upper half. -->
-            <item android:bottom="52%">
+            <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="34dp" />
-                    <gradient
-                        android:angle="270"
-                        android:startColor="#4DFFFFFF"
-                        android:endColor="#00FFFFFF" />
+                    <gradient android:angle="270">
+                        <item android:offset="0" android:color="#4DFFFFFF" />
+                        <item android:offset="0.48" android:color="#00FFFFFF" />
+                        <item android:offset="1" android:color="#00FFFFFF" />
+                    </gradient>
                 </shape>
             </item>
             <!-- The hard specular streak right under the top edge. -->
-            <item android:top="5dp" android:bottom="76%">
+            <item android:top="5dp" android:bottom="47dp">
                 <shape android:shape="rectangle">
                     <corners android:radius="30dp" />
                     <gradient
@@ -105,7 +115,7 @@
                 </shape>
             </item>
             <!-- The bright rim light along the bottom edge. -->
-            <item android:top="82%" android:bottom="5dp">
+            <item android:top="51dp" android:bottom="5dp">
                 <shape android:shape="rectangle">
                     <corners android:radius="30dp" />
                     <gradient

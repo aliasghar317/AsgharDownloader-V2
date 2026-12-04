@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     The glass card of the quality section: a violet-to-blue gradient border
-    around the deep glass (#080D22), with a soft halo outside the border and
-    a faint sheen on the upper part of the glass.
+    around the deep glass (#080D22), with a soft halo outside the border, a
+    violet wash from the left so the card is not one flat colour, and a
+    faint sheen on the upper part of the glass.
+
+    The soft layers cover the whole glass with several colour stops, because
+    a layer-list item may only be offset by a dimension and never by a
+    fraction.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- A faint halo just outside the border. -->
@@ -36,8 +41,7 @@
                     <solid android:color="#080D22" />
                 </shape>
             </item>
-            <!-- A violet wash from the left, so the card is not one flat
-                 colour from edge to edge. -->
+            <!-- A violet wash from the left. -->
             <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="20.5dp" />
@@ -49,13 +53,14 @@
                 </shape>
             </item>
             <!-- The sheen across the upper part of the glass. -->
-            <item android:bottom="78%">
+            <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="20.5dp" />
-                    <gradient
-                        android:angle="270"
-                        android:startColor="#1FFFFFFF"
-                        android:endColor="#00FFFFFF" />
+                    <gradient android:angle="270">
+                        <item android:offset="0" android:color="#1FFFFFFF" />
+                        <item android:offset="0.22" android:color="#00FFFFFF" />
+                        <item android:offset="1" android:color="#00FFFFFF" />
+                    </gradient>
                 </shape>
             </item>
         </layer-list>

@@ -195,19 +195,17 @@ class DownloadsAdapter(
         when (val item = items[position]) {
             is ListItem.SectionHeader -> bindHeader(holder as HeaderHolder, item)
             is ListItem.DownloadItem -> {
+                // The background art replaces decorative labels and headers,
+                // not the live download cards. Keep active jobs visible so
+                // their progress and pause/resume controls remain reachable.
                 val view = holder.itemView
                 val params = view.layoutParams
-                if (backgroundArtMode) {
-                    view.visibility = View.GONE
-                    if (params != null) { params.height = 0; view.layoutParams = params }
-                } else {
-                    view.visibility = View.VISIBLE
-                    if (params != null && params.height == 0) {
-                        params.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                        view.layoutParams = params
-                    }
-                    bindDownload(holder as ItemHolder, item.task)
+                view.visibility = View.VISIBLE
+                if (params != null && params.height == 0) {
+                    params.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    view.layoutParams = params
                 }
+                bindDownload(holder as ItemHolder, item.task)
             }
             is ListItem.FolderItem -> bindFolder(holder as FolderHolder, item)
         }

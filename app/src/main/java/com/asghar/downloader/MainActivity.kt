@@ -75,7 +75,7 @@ class MainActivity : AppCompatActivity() {
     // the date is not known right at the start.
     private val dateRunnable = object : Runnable {
         override fun run() {
-            refreshEngineDate()
+            if (engineReady) refreshEngineDate()
             mainHandler.postDelayed(this, 15_000L)
         }
     }
@@ -135,7 +135,6 @@ class MainActivity : AppCompatActivity() {
         showOpeningMessage()
         prepareEngine()
         refreshCookieHint()
-        refreshEngineDate()
 
         // The settings that come from the internet.
         //
@@ -528,8 +527,13 @@ class MainActivity : AppCompatActivity() {
         // The engine is brought up to date every time the app comes to
         // front. Nothing is said about it: the date on the home screen
         // changes by itself, and no message is shown.
-        engineExecutor.execute {
-            runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
+        // Do not start the automatic update while the bundled engine is
+        // still being installed during first launch. prepareEngine() starts
+        // the first check after initialization; later foregrounds check here.
+        if (engineReady) {
+            engineExecutor.execute {
+                runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
+            }
         }
         // Whether the engine on the phone is the newest one is found out
         // when the app comes to the front, not every few seconds.
@@ -657,13 +661,15 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, "Update in progress…", Toast.LENGTH_SHORT).show()
         engineExecutor.execute {
             val result = YoutubeDLManager.updateToLatest(this)
-            val date = YoutubeDLManager.installedEngineDate(this)
+            val date = YoutubeDLManager.installedEngineDateOnly(this)
+            val build = YoutubeDLManager.installedEngineBuild(this)
             mainHandler.post {
                 updateRunning = false
                 if (!isFinishing && !isDestroyed) {
                     binding.btnUpdateYtDlpMain.isEnabled = true
                     binding.btnUpdateYtDlpMain.alpha = 1f
                     engineDate = if (date.isNullOrBlank()) "Date unknown" else date
+                    engineBuild = build
                     showEngineLine()
                     // The mark next to the date is put right again, so
                     // that it shows the state of the engine that is on the
@@ -762,6 +768,7 @@ class MainActivity : AppCompatActivity() {
                 binding.tvEngineStatus.text = if (ok) "Downloader ready" else "Downloader unavailable"
                 binding.btnDownload.isEnabled = ok
                 binding.btnDownloadLabel.isEnabled = ok
+                if (ok && !isFinishing && !isDestroyed) refreshEngineDate()
             }
         }
     }

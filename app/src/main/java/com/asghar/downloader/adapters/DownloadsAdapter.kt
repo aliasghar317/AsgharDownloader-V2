@@ -3,6 +3,7 @@ package com.asghar.downloader.adapters
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -187,6 +188,12 @@ class DownloadsAdapter(
         holder.title.text = item.title
         holder.action.text = item.actionText
         holder.action.visibility = if (item.actionText.isBlank()) View.GONE else View.VISIBLE
+        val availableLabel = word("available", "available")
+        holder.check.visibility = if (item.actionText.contains(availableLabel, ignoreCase = true)) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
     }
 
     private fun bindFolder(holder: FolderHolder, item: ListItem.FolderItem) {
@@ -212,10 +219,24 @@ class DownloadsAdapter(
         holder.meta.text = if (showMeta)
             "${item.tasks.size} $folderWord${if (total > 0) " · ${DownloadStore.formatBytes(total)}" else ""}"
         else ""
+        holder.metaRow.visibility = if (showMeta) View.VISIBLE else View.GONE
+        holder.kindIcon.setImageResource(
+            if (item.kind == "audios") R.drawable.ic_folder_audio else R.drawable.ic_folder_video
+        )
         val watched = item.tasks.map { it.watchedPercent }.average().toInt().coerceIn(0, 100)
         holder.status.text = if (watched > 0)
             "$watched% ${stateWord("watched", "watched")}"
         else stateWord("not_open", "Not open")
+        val statusColor = when {
+            watched == 100 -> Color.parseColor("#35F07B")
+            watched in 1..29 -> Color.parseColor("#FFE23E")
+            watched > 29 -> Color.parseColor("#E2F5FF")
+            else -> Color.parseColor("#B8C7DC")
+        }
+        holder.status.setTextColor(statusColor)
+        holder.statusIcon.setColorFilter(
+            if (item.kind == "audios") Color.parseColor("#79F0E7") else statusColor
+        )
         val thumbTask = item.tasks.firstOrNull { it.thumbnailUrl.isNotBlank() } ?: item.tasks.firstOrNull()
         loadThumbnail(holder.thumb, thumbTask?.thumbnailUrl, thumbTask?.outputPath)
 
@@ -400,11 +421,15 @@ class DownloadsAdapter(
     class HeaderHolder(v: View) : RecyclerView.ViewHolder(v) {
         val title: TextView = v.findViewById(R.id.tvHeaderTitle)
         val action: TextView = v.findViewById(R.id.tvHeaderAction)
+        val check: ImageView = v.findViewById(R.id.ivHeaderCheck)
     }
     class FolderHolder(v: View) : RecyclerView.ViewHolder(v) {
         val thumb: ImageView = v.findViewById(R.id.ivFolderThumb)
         val name: TextView = v.findViewById(R.id.tvFolderName)
         val meta: TextView = v.findViewById(R.id.tvFolderMeta)
+        val metaRow: View = v.findViewById(R.id.llFolderMetaRow)
+        val kindIcon: ImageView = v.findViewById(R.id.ivFolderKind)
+        val statusIcon: ImageView = v.findViewById(R.id.ivFolderStatus)
         val status: TextView = v.findViewById(R.id.tvFolderStatus)
         val open: Button = v.findViewById(R.id.btnFolderOpen)
     }

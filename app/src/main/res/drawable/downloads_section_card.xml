@@ -1,17 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:left="1dp" android:top="2dp" android:right="1dp" android:bottom="0dp">
+    <item>
         <shape android:shape="rectangle">
-            <corners android:radius="19dp" />
-            <solid android:color="#151C34" />
-            <stroke android:width="1dp" android:color="#4568E8" />
+            <corners android:radius="21dp" />
+            <gradient android:angle="0">
+                <item android:offset="0" android:color="#F321FF" />
+                <item android:offset="0.46" android:color="#7B21FF" />
+                <item android:offset="1" android:color="#00D9FF" />
+            </gradient>
         </shape>
     </item>
-    <item android:left="0dp" android:top="0dp" android:right="2dp" android:bottom="2dp">
+    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
         <shape android:shape="rectangle">
             <corners android:radius="19dp" />
-            <gradient android:angle="0" android:startColor="#191A3D" android:centerColor="#11182E" android:endColor="#101D31" />
-            <stroke android:width="1dp" android:color="#32D7E7" />
+            <gradient android:angle="0" android:startColor="#090D22" android:centerColor="#090D23" android:endColor="#08152D" />
+            <stroke android:width="0.7dp" android:color="#804CFFFF" />
         </shape>
     </item>
 </layer-list>

@@ -43,6 +43,8 @@ class MyDownloadsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMyDownloadsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        window.statusBarColor = android.graphics.Color.parseColor("#23005C")
+        window.navigationBarColor = android.graphics.Color.parseColor("#050817")
         EdgeToEdge.apply(binding.root)
         binding.ivDownloadsSparkle.startAnimation(
             AnimationUtils.loadAnimation(this, R.anim.downloads_sparkle_pulse)

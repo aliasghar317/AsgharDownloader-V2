@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="downloads_thumb_width">133dp</dimen>
+    <dimen name="downloads_thumb_height">67dp</dimen>
+    <dimen name="downloads_open_width">88dp</dimen>
+    <dimen name="downloads_name_min">15sp</dimen>
+    <dimen name="downloads_name_max">18sp</dimen>
+    <dimen name="downloads_meta_min">12sp</dimen>
+    <dimen name="downloads_meta_max">14sp</dimen>
+    <dimen name="downloads_meta_text">14sp</dimen>
+    <dimen name="downloads_status_text">15sp</dimen>
+    <dimen name="downloads_open_text">16sp</dimen>
+</resources>

@@ -1,20 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Continuous magenta-to-cyan outside rim; the blur lives in its sibling glow view. -->
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="21dp" />
+            <corners android:radius="30dp" />
             <gradient android:angle="0">
-                <item android:offset="0" android:color="#F321FF" />
-                <item android:offset="0.46" android:color="#7B21FF" />
-                <item android:offset="1" android:color="#00D9FF" />
+                <item android:offset="0" android:color="#FFE040FB" />
+                <item android:offset="0.46" android:color="#FF8B3DFF" />
+                <item android:offset="1" android:color="#FF22D3EE" />
             </gradient>
         </shape>
     </item>
-    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
+    <!-- dark glass fill -->
+    <item android:left="2.5dp" android:top="2.5dp" android:right="2.5dp" android:bottom="2.5dp">
         <shape android:shape="rectangle">
-            <corners android:radius="19dp" />
-            <gradient android:angle="0" android:startColor="#090D22" android:centerColor="#090D23" android:endColor="#08152D" />
-            <stroke android:width="0.7dp" android:color="#804CFFFF" />
+            <corners android:radius="27.5dp" />
+            <gradient android:angle="0" android:startColor="#0A0A28" android:centerColor="#101344" android:endColor="#141A5A" />
+        </shape>
+    </item>
+    <!-- faint diagonal glass catchlight -->
+    <item android:left="3dp" android:top="3dp" android:right="3dp" android:bottom="3dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="27dp" />
+            <gradient android:angle="315">
+                <item android:offset="0" android:color="#19FFFFFF" />
+                <item android:offset="0.22" android:color="#0DFFFFFF" />
+                <item android:offset="0.62" android:color="#00FFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
+            </gradient>
+        </shape>
+    </item>
+    <item android:left="3dp" android:top="3dp" android:right="3dp" android:bottom="3dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="27dp" />
+            <gradient android:angle="270">
+                <item android:offset="0" android:color="#2FFFFFFF" />
+                <item android:offset="0.12" android:color="#0FFFFFFF" />
+                <item android:offset="0.38" android:color="#00FFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
+            </gradient>
         </shape>
     </item>
 </layer-list>

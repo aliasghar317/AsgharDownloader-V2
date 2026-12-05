@@ -5,6 +5,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.os.Handler
 import android.os.Looper
 import android.view.LayoutInflater
@@ -184,15 +187,55 @@ class DownloadsAdapter(
         }
     }
 
+    override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
+        super.onViewAttachedToWindow(holder)
+        val view = holder.itemView
+        if (view.getTag(R.id.downloads_fade_in_done) == true) return
+        view.setTag(R.id.downloads_fade_in_done, true)
+        view.alpha = 0f
+        view.translationY = 12f * view.resources.displayMetrics.density
+        val position = holder.bindingAdapterPosition.coerceAtLeast(0)
+        view.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setStartDelay((position.coerceAtMost(10) * 60L))
+            .setDuration(300L)
+            .start()
+    }
+
     private fun bindHeader(holder: HeaderHolder, item: ListItem.SectionHeader) {
+        val isDownloadingTitle = item.title.equals(word("downloading", "Downloading"), ignoreCase = true)
+        val params = holder.itemView.layoutParams
+        if (isDownloadingTitle) {
+            holder.itemView.visibility = View.GONE
+            if (params != null) { params.height = 0; holder.itemView.layoutParams = params }
+            return
+        }
+        holder.itemView.visibility = View.VISIBLE
+        if (params != null && params.height == 0) {
+            params.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            holder.itemView.layoutParams = params
+        }
         holder.title.text = item.title
-        holder.action.text = item.actionText
         holder.action.visibility = if (item.actionText.isBlank()) View.GONE else View.VISIBLE
         val availableLabel = word("available", "available")
-        holder.check.visibility = if (item.actionText.contains(availableLabel, ignoreCase = true)) {
-            View.VISIBLE
+        val availableAt = item.actionText.lastIndexOf(availableLabel, ignoreCase = true)
+        if (availableAt > 0) {
+            val actionText = SpannableString(item.actionText)
+            actionText.setSpan(
+                ForegroundColorSpan(Color.parseColor("#39E635")), 0, availableAt,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            actionText.setSpan(
+                ForegroundColorSpan(Color.parseColor("#D9FFE3")), availableAt, item.actionText.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            holder.action.text = actionText
+            holder.action.setCompoundDrawablesWithIntrinsicBounds(0, 0, R.drawable.ic_check_inline, 0)
+            holder.action.compoundDrawablePadding = (6f * context.resources.displayMetrics.density).toInt()
         } else {
-            View.GONE
+            holder.action.text = item.actionText
+            holder.action.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0)
         }
     }
 
@@ -221,22 +264,30 @@ class DownloadsAdapter(
         else ""
         holder.metaRow.visibility = if (showMeta) View.VISIBLE else View.GONE
         holder.kindIcon.setImageResource(
-            if (item.kind == "audios") R.drawable.ic_folder_audio else R.drawable.ic_folder_video
+            when {
+                item.kind == "audios" -> R.drawable.ic_folder_audio
+                item.platform.equals("YouTube Videos", ignoreCase = true) -> R.drawable.ic_folder_youtube
+                else -> R.drawable.ic_folder_video
+            }
         )
         val watched = item.tasks.map { it.watchedPercent }.average().toInt().coerceIn(0, 100)
         holder.status.text = if (watched > 0)
             "$watched% ${stateWord("watched", "watched")}"
         else stateWord("not_open", "Not open")
         val statusColor = when {
-            watched == 100 -> Color.parseColor("#35F07B")
-            watched in 1..29 -> Color.parseColor("#FFE23E")
-            watched > 29 -> Color.parseColor("#E2F5FF")
-            else -> Color.parseColor("#B8C7DC")
+            watched == 100 -> Color.parseColor("#39E635")
+            watched in 1..25 -> Color.parseColor("#FFD600")
+            watched in 26..99 -> Color.parseColor("#E5E7F5")
+            else -> Color.parseColor("#9CA3C7")
+        }
+        val eyeColor = when {
+            watched == 100 -> Color.parseColor("#22D3EE")
+            watched in 1..25 -> Color.parseColor("#FFD600")
+            watched in 26..99 -> Color.parseColor("#A5B4FC")
+            else -> Color.parseColor("#9CA3C7")
         }
         holder.status.setTextColor(statusColor)
-        holder.statusIcon.setColorFilter(
-            if (item.kind == "audios") Color.parseColor("#79F0E7") else statusColor
-        )
+        holder.statusIcon.setColorFilter(eyeColor)
         val thumbTask = item.tasks.firstOrNull { it.thumbnailUrl.isNotBlank() } ?: item.tasks.firstOrNull()
         loadThumbnail(holder.thumb, thumbTask?.thumbnailUrl, thumbTask?.outputPath)
 
@@ -248,6 +299,18 @@ class DownloadsAdapter(
         }
         holder.itemView.setOnClickListener(open)
         holder.open.setOnClickListener(open)
+        holder.open.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90L).start()
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(130L).start()
+            }
+            false
+        }
+        holder.open.setOnFocusChangeListener { view, hasFocus ->
+            view.animate().scaleX(if (hasFocus) 1.03f else 1f)
+                .scaleY(if (hasFocus) 1.03f else 1f).setDuration(140L).start()
+        }
     }
 
     /** Best-effort size for completed tasks that were stored without totalBytes. */
@@ -277,7 +340,7 @@ class DownloadsAdapter(
         val thumbKey = task.thumbnailUrl.ifBlank { task.outputPath }
         if (b.ivThumb.tag != thumbKey) {
             b.ivThumb.tag = thumbKey
-            b.ivThumb.setImageResource(R.drawable.thumb_placeholder)
+            b.ivThumb.setImageResource(R.drawable.downloads_thumb_placeholder)
         }
         b.watchProgress.visibility = if (task.watchedPercent > 0) View.VISIBLE else View.GONE
         if (task.watchedPercent > 0) b.watchProgress.progress = task.watchedPercent
@@ -387,8 +450,15 @@ class DownloadsAdapter(
         val remote = remoteUrl.orEmpty()
         val local = localPath.orEmpty()
         val key = remote.ifBlank { local }
-        view.tag = key
-        if (key.isBlank()) return
+        if (key.isBlank()) {
+            view.tag = ""
+            view.setImageResource(R.drawable.downloads_thumb_placeholder)
+            return
+        }
+        if (view.tag != key) {
+            view.tag = key
+            view.setImageResource(R.drawable.downloads_thumb_placeholder)
+        }
         val cached = bitmapCache.get(key) ?: ThumbnailCache.get(context, key)
         if (cached != null) {
             bitmapCache.put(key, cached)
@@ -396,7 +466,7 @@ class DownloadsAdapter(
             return
         }
         thumbExecutor.execute {
-            val bitmap = if (remote.isNotBlank()) ThumbnailCache.loadRemote(context, remote) else null
+            val bitmap = (if (remote.isNotBlank()) ThumbnailCache.loadRemote(context, remote) else null)
                 ?: ThumbnailCache.loadLocal(context, local)
             if (bitmap != null) {
                 ThumbnailCache.put(context, key, bitmap)
@@ -421,7 +491,6 @@ class DownloadsAdapter(
     class HeaderHolder(v: View) : RecyclerView.ViewHolder(v) {
         val title: TextView = v.findViewById(R.id.tvHeaderTitle)
         val action: TextView = v.findViewById(R.id.tvHeaderAction)
-        val check: ImageView = v.findViewById(R.id.ivHeaderCheck)
     }
     class FolderHolder(v: View) : RecyclerView.ViewHolder(v) {
         val thumb: ImageView = v.findViewById(R.id.ivFolderThumb)

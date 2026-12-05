@@ -1,63 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/downloadsRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#050817">
+    android:background="#05030F"
+    android:clipChildren="false">
 
-    <!-- Drawn in Views/Canvas so the liquid neon ribbons remain fixed as the list scrolls. -->
+    <!-- The drawing view is full-bleed, including behind the transparent status bar. -->
     <com.asghar.downloader.views.DownloadsNeonRibbonsView
+        android:id="@+id/downloadsRibbons"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <ImageView
-        android:id="@+id/ivDownloadsSparkle"
-        android:layout_width="22dp"
-        android:layout_height="22dp"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="10dp"
-        android:src="@drawable/ic_sparkle"
-        android:alpha="0.9"
-        android:contentDescription="" />
+    <View
+        android:id="@+id/navScrim"
+        android:layout_width="match_parent"
+        android:layout_height="24dp"
+        android:layout_gravity="bottom"
+        android:background="#0A0F2A"
+        android:importantForAccessibility="no" />
 
     <LinearLayout
+        android:id="@+id/downloadsContent"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:clipChildren="false"
         android:orientation="vertical">
 
-        <LinearLayout
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="80dp"
-            android:gravity="center_vertical"
-            android:paddingStart="10dp"
-            android:paddingEnd="20dp">
+            android:layout_height="64dp">
             <ImageButton
                 android:id="@+id/btnBack"
-                android:layout_width="46dp"
-                android:layout_height="54dp"
+                android:layout_width="28dp"
+                android:layout_height="44dp"
+                android:layout_gravity="center_vertical|start"
+                android:layout_marginStart="22dp"
                 android:background="@android:color/transparent"
                 android:contentDescription="Back"
-                android:padding="11dp"
+                android:padding="2dp"
                 android:src="@drawable/ic_back"
-                android:tint="#FFFFFF" />
+                android:tint="#FFFFFFFF" />
             <ImageView
-                android:layout_width="58dp"
-                android:layout_height="58dp"
-                android:layout_marginStart="3dp"
-                android:layout_marginEnd="10dp"
+                android:layout_width="50dp"
+                android:layout_height="50dp"
+                android:layout_gravity="center_vertical|start"
+                android:layout_marginStart="65dp"
                 android:src="@drawable/ic_download_folder_neon"
                 android:contentDescription="" />
             <TextView
                 android:id="@+id/tvTitle"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:layout_gravity="center_vertical|start"
+                android:layout_marginStart="129dp"
                 android:fontFamily="serif"
-                android:letterSpacing="0.01"
+                android:letterSpacing="0.005"
+                android:maxLines="1"
                 android:text="Downloads"
-                android:textColor="#FFFFFF"
-                android:textSize="30sp"
+                android:textColor="#FFFFFFFF"
+                android:textSize="33sp"
                 android:textStyle="bold" />
-        </LinearLayout>
+        </FrameLayout>
 
         <TextView
             android:id="@+id/tvCookieStatus"
@@ -70,7 +74,6 @@
             android:text="Cookies: Checking…"
             android:textColor="#C6A7FF"
             android:textSize="11sp" />
-
         <TextView
             android:id="@+id/tvAppBuild"
             android:layout_width="match_parent"
@@ -81,7 +84,6 @@
             android:text="App: …"
             android:textColor="#8490AA"
             android:textSize="10sp" />
-
         <TextView
             android:id="@+id/tvCrashReport"
             android:layout_width="match_parent"
@@ -99,12 +101,13 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
+            android:clipChildren="false"
             android:clipToPadding="false"
             android:overScrollMode="never"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="3dp"
-            android:paddingBottom="68dp" />
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="70dp" />
 
         <TextView
             android:id="@+id/tvEmpty"
@@ -116,5 +119,33 @@
             android:textColor="#A6A2C0"
             android:textSize="15sp"
             android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- The divider is positioned above the navigation bar by the Activity inset listener. -->
+    <LinearLayout
+        android:id="@+id/bottomDecoration"
+        android:layout_width="wrap_content"
+        android:layout_height="20dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="34dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <View
+            android:layout_width="108dp"
+            android:layout_height="2dp"
+            android:background="@drawable/downloads_bottom_line_left" />
+        <View android:layout_width="8dp" android:layout_height="1dp" />
+        <ImageView
+            android:id="@+id/ivDownloadsSparkle"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:src="@drawable/ic_sparkle"
+            android:alpha="0.96"
+            android:contentDescription="" />
+        <View android:layout_width="8dp" android:layout_height="1dp" />
+        <View
+            android:layout_width="108dp"
+            android:layout_height="2dp"
+            android:background="@drawable/downloads_bottom_line_right" />
     </LinearLayout>
 </FrameLayout>

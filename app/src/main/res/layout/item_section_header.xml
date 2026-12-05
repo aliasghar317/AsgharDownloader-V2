@@ -1,65 +1,69 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="5dp"
-    android:layout_marginTop="7dp"
-    android:layout_marginEnd="5dp"
+    android:layout_marginStart="17dp"
+    android:layout_marginTop="6dp"
+    android:layout_marginEnd="17dp"
     android:layout_marginBottom="12dp"
     android:background="@drawable/downloads_section_card"
-    android:elevation="5dp"
-    android:gravity="center_vertical"
-    android:minHeight="86dp"
-    android:orientation="horizontal"
-    android:paddingStart="17dp"
-    android:paddingEnd="16dp"
-    android:paddingTop="11dp"
-    android:paddingBottom="11dp">
+    android:elevation="7dp"
+    android:minHeight="70dp">
 
-    <FrameLayout
-        android:layout_width="54dp"
-        android:layout_height="54dp"
-        android:background="@drawable/downloads_header_icon_ring">
-        <ImageView
-            android:layout_width="31dp"
-            android:layout_height="31dp"
-            android:layout_gravity="center"
-            android:src="@drawable/ic_downloads"
-            android:tint="#FFFFFF"
-            android:contentDescription="" />
-    </FrameLayout>
+    <com.asghar.downloader.views.DownloadsCardGlowView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
     <LinearLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="21dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
-        <TextView
-            android:id="@+id/tvHeaderTitle"
-            android:layout_width="match_parent"
+        android:gravity="center_vertical"
+        android:minHeight="70dp"
+        android:orientation="horizontal"
+        android:paddingStart="25dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
+        <FrameLayout
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:background="@drawable/downloads_header_icon_ring">
+            <ImageView
+                android:layout_width="27dp"
+                android:layout_height="27dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_downloads"
+                android:tint="#FFFFFFFF"
+                android:contentDescription="" />
+        </FrameLayout>
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:fontFamily="serif"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#FFFFFF"
-            android:textSize="22sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/tvHeaderAction"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#35F47A"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:layout_marginStart="16dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/tvHeaderTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="serif"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#FFFFFFFF"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvHeaderAction"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:drawablePadding="6dp"
+                android:ellipsize="end"
+                android:gravity="center_vertical"
+                android:maxLines="1"
+                android:textColor="#39E635"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
-    <ImageView
-        android:id="@+id/ivHeaderCheck"
-        android:layout_width="27dp"
-        android:layout_height="27dp"
-        android:layout_marginStart="9dp"
-        android:src="@drawable/ic_check"
-        android:contentDescription="" />
-</LinearLayout>
+</FrameLayout>

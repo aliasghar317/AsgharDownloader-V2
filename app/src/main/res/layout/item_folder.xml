@@ -1,132 +1,157 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="5dp"
+    android:layout_marginStart="10dp"
+    android:layout_marginEnd="10dp"
     android:layout_marginBottom="11dp"
-    android:layout_marginEnd="5dp"
     android:background="@drawable/downloads_folder_card"
-    android:elevation="4dp"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingStart="8dp"
-    android:paddingEnd="9dp"
-    android:paddingTop="7dp"
-    android:paddingBottom="7dp">
-    <FrameLayout
-        android:layout_width="108dp"
-        android:layout_height="62dp"
-        android:background="#15152A"
-        android:foreground="@drawable/downloads_thumbnail_frame">
-        <ImageView
-            android:id="@+id/ivFolderThumb"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="#202A40"
-            android:scaleType="centerCrop"
-            android:src="@drawable/thumb_placeholder"
-            android:contentDescription="Folder thumbnail" />
-        <FrameLayout
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_gravity="center"
-            android:background="@drawable/downloads_play_badge">
-            <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_player_play"
-                android:contentDescription="" />
-        </FrameLayout>
-    </FrameLayout>
+    android:clipChildren="false"
+    android:elevation="7dp"
+    android:minHeight="82dp">
+
+    <com.asghar.downloader.views.DownloadsCardGlowView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
     <LinearLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:layout_marginStart="8dp"
-        android:orientation="vertical">
-        <TextView
-            android:id="@+id/tvFolderName"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:fontFamily="serif"
-            android:textColor="#FFFFFF"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-        <LinearLayout
-            android:id="@+id/llFolderMetaRow"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+        android:gravity="center_vertical"
+        android:minHeight="82dp"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="7dp"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp">
+        <FrameLayout
+            android:layout_width="@dimen/downloads_thumb_width"
+            android:layout_height="@dimen/downloads_thumb_height"
+            android:background="@drawable/downloads_thumbnail_clip"
+            android:clipChildren="true">
             <ImageView
-                android:id="@+id/ivFolderKind"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_marginEnd="4dp"
-                android:src="@drawable/ic_folder_video"
-                android:contentDescription="" />
-            <TextView
-                android:id="@+id/tvFolderMeta"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="#E8EAF7"
-                android:textSize="11sp" />
-        </LinearLayout>
+                android:id="@+id/ivFolderThumb"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/downloads_thumbnail_clip"
+                android:clipToOutline="true"
+                android:scaleType="centerCrop"
+                android:src="@drawable/downloads_thumb_placeholder"
+                android:contentDescription="Folder thumbnail" />
+            <!-- Transparent stroke-only rim: never covers the thumbnail pixels. -->
+            <com.asghar.downloader.views.DownloadsThumbnailFrameView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+            <FrameLayout
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center"
+                android:background="@drawable/downloads_play_badge">
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_player_play"
+                    android:contentDescription="" />
+            </FrameLayout>
+        </FrameLayout>
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <ImageView
-                android:id="@+id/ivFolderStatus"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_marginEnd="4dp"
-                android:src="@drawable/ic_folder_eye"
-                android:contentDescription="" />
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
             <TextView
-                android:id="@+id/tvFolderStatus"
-                android:layout_width="0dp"
+                android:id="@+id/tvFolderName"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:autoSizeMaxTextSize="@dimen/downloads_name_max"
+                android:autoSizeMinTextSize="@dimen/downloads_name_min"
+                android:autoSizeStepGranularity="1sp"
+                android:autoSizeTextType="uniform"
                 android:ellipsize="end"
+                android:fontFamily="serif"
                 android:maxLines="1"
-                android:textColor="#FFE15A"
-                android:textSize="11sp"
+                android:textColor="#FFFFFFFF"
+                android:textSize="18sp"
                 android:textStyle="bold" />
+            <LinearLayout
+                android:id="@+id/llFolderMetaRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <ImageView
+                    android:id="@+id/ivFolderKind"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_marginEnd="6dp"
+                    android:src="@drawable/ic_folder_video"
+                    android:contentDescription="" />
+                <TextView
+                    android:id="@+id/tvFolderMeta"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:autoSizeMaxTextSize="@dimen/downloads_meta_max"
+                    android:autoSizeMinTextSize="@dimen/downloads_meta_min"
+                    android:autoSizeStepGranularity="1sp"
+                    android:autoSizeTextType="uniform"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="#E5E7F5"
+                    android:textSize="@dimen/downloads_meta_text" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <ImageView
+                    android:id="@+id/ivFolderStatus"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_marginEnd="6dp"
+                    android:src="@drawable/ic_folder_eye"
+                    android:contentDescription="" />
+                <TextView
+                    android:id="@+id/tvFolderStatus"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="#FFD600"
+                    android:textSize="@dimen/downloads_status_text"
+                    android:textStyle="normal" />
+            </LinearLayout>
         </LinearLayout>
+        <View
+            android:layout_width="1dp"
+            android:layout_height="30dp"
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="10dp"
+            android:background="@drawable/downloads_divider_glow"
+            android:alpha="0.58" />
+        <Button
+            android:id="@+id/btnFolderOpen"
+            android:layout_width="@dimen/downloads_open_width"
+            android:layout_height="38dp"
+            android:background="@drawable/downloads_open_pill"
+            android:drawableStart="@drawable/ic_open_external"
+            android:drawablePadding="6dp"
+            android:drawableTint="#FFFFFFFF"
+            android:gravity="center"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="Open"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFFFF"
+            android:textSize="@dimen/downloads_open_text"
+            android:textStyle="bold" />
     </LinearLayout>
-    <View
-        android:layout_width="1dp"
-        android:layout_height="42dp"
-        android:layout_marginStart="5dp"
-        android:layout_marginEnd="5dp"
-        android:background="@drawable/downloads_divider_glow" />
-    <Button
-        android:id="@+id/btnFolderOpen"
-        android:layout_width="78dp"
-        android:layout_height="36dp"
-        android:layout_marginStart="2dp"
-        android:background="@drawable/downloads_open_pill"
-        android:drawableStart="@drawable/ic_open_external"
-        android:drawablePadding="1dp"
-        android:drawableTint="#FFFFFF"
-        android:gravity="center"
-        android:minWidth="0dp"
-        android:minHeight="0dp"
-        android:paddingStart="4dp"
-        android:paddingEnd="4dp"
-        android:text="Open"
-        android:textAllCaps="false"
-        android:textColor="#FFFFFF"
-        android:textSize="12sp"
-        android:textStyle="bold" />
-</LinearLayout>
+</FrameLayout>

@@ -2,19 +2,37 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="20dp" />
+            <corners android:radius="24dp" />
             <gradient android:angle="0">
-                <item android:offset="0" android:color="#F000FF" />
-                <item android:offset="0.42" android:color="#7A25FF" />
-                <item android:offset="1" android:color="#00DFFF" />
+                <item android:offset="0" android:color="#FFC026D3" />
+                <item android:offset="0.43" android:color="#FFA855F7" />
+                <item android:offset="1" android:color="#FF3B82F6" />
             </gradient>
+        </shape>
+    </item>
+    <item android:left="1.5dp" android:top="1.5dp" android:right="1.5dp" android:bottom="1.5dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="22.5dp" />
+            <gradient android:angle="270" android:startColor="#0A0A28" android:centerColor="#0C0D31" android:endColor="#10103A" />
+        </shape>
+    </item>
+    <!-- a second hairline, inset from the luminous outer rim -->
+    <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <solid android:color="#00000000" />
+            <stroke android:width="0.8dp" android:color="#665C68FF" />
         </shape>
     </item>
     <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
         <shape android:shape="rectangle">
-            <corners android:radius="18dp" />
-            <gradient android:angle="0" android:startColor="#080B1D" android:centerColor="#0B1025" android:endColor="#07162C" />
-            <stroke android:width="0.7dp" android:color="#B02F72FF" />
+            <corners android:radius="22dp" />
+            <gradient android:angle="270">
+                <item android:offset="0" android:color="#23FFFFFF" />
+                <item android:offset="0.1" android:color="#0BFFFFFF" />
+                <item android:offset="0.38" android:color="#00FFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
+            </gradient>
         </shape>
     </item>
 </layer-list>

@@ -1,20 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="24dp" />
-            <gradient android:angle="0">
-                <item android:offset="0" android:color="#F000FF" />
-                <item android:offset="0.52" android:color="#792BFF" />
-                <item android:offset="1" android:color="#00DFFF" />
-            </gradient>
-        </shape>
-    </item>
-    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="22dp" />
-            <gradient android:angle="0" android:startColor="#D510E9" android:centerColor="#6B23E8" android:endColor="#087CDC" />
-            <stroke android:width="0.7dp" android:color="#B7D5FF" />
-        </shape>
-    </item>
-</layer-list>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true" android:drawable="@drawable/downloads_open_pill_pressed" />
+    <item android:drawable="@drawable/downloads_open_pill_normal" />
+</selector>

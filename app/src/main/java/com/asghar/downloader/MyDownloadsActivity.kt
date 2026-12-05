@@ -6,6 +6,11 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.animation.AnimationUtils
+import android.widget.FrameLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -16,8 +21,8 @@ import com.asghar.downloader.services.DownloadService
 import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.CrashReporter
 import com.asghar.downloader.utils.DownloadStore
-import com.asghar.downloader.utils.EdgeToEdge
 import com.asghar.downloader.utils.RemoteConfig
+import com.asghar.downloader.views.DownloadsCardGlowPulse
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -43,13 +48,37 @@ class MyDownloadsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMyDownloadsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        window.statusBarColor = android.graphics.Color.parseColor("#23005C")
-        window.navigationBarColor = android.graphics.Color.parseColor("#050817")
-        EdgeToEdge.apply(binding.root)
-        binding.ivDownloadsSparkle.startAnimation(
-            AnimationUtils.loadAnimation(this, R.anim.downloads_sparkle_pulse)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.parseColor("#0A0F2A")
+        WindowInsetsControllerCompat(window, binding.root).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            binding.downloadsContent.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            binding.downloadsRibbons.setNavigationBarInset(bars.bottom)
+            val navParams = binding.navScrim.layoutParams
+            navParams.height = bars.bottom
+            binding.navScrim.layoutParams = navParams
+            binding.navScrim.visibility = if (bars.bottom > 0) View.VISIBLE else View.GONE
+            (binding.bottomDecoration.layoutParams as FrameLayout.LayoutParams).apply {
+                bottomMargin = bars.bottom + (10 * resources.displayMetrics.density).toInt()
+            }.also { binding.bottomDecoration.layoutParams = it }
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.root)
+        binding.tvTitle.setShadowLayer(
+            10f * resources.displayMetrics.density, 0f, 0f,
+            android.graphics.Color.parseColor("#9D795BFF")
         )
-
         val action: (DownloadStore.Task, String) -> Unit = { task, command ->
             val intent = Intent(this, DownloadService::class.java).apply {
                 putExtra("ACTION", command)
@@ -263,6 +292,10 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        DownloadsCardGlowPulse.start()
+        binding.ivDownloadsSparkle.startAnimation(
+            AnimationUtils.loadAnimation(this, R.anim.downloads_sparkle_pulse)
+        )
         // The parts that can be hidden are put right every time the screen
         // comes back, so that a change in the settings file is seen at once.
         applyRemoteDownloadsSettings()
@@ -274,6 +307,7 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     override fun onPause() {
         handler.removeCallbacks(refreshRunnable)
+        DownloadsCardGlowPulse.stop()
         super.onPause()
     }
 

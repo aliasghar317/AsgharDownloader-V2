@@ -1,19 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Transparent center: this drawable is only a colored stroke, never a scrim. -->
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="10dp" />
+            <corners android:radius="12dp" />
             <gradient android:angle="0">
-                <item android:offset="0" android:color="#F222FF" />
-                <item android:offset="0.5" android:color="#774BFF" />
-                <item android:offset="1" android:color="#14E8FF" />
+                <item android:offset="0" android:color="#FFF0ABFC" />
+                <item android:offset="0.48" android:color="#FFB026FF" />
+                <item android:offset="1" android:color="#FF22D3EE" />
             </gradient>
         </shape>
     </item>
-    <item android:left="1.5dp" android:top="1.5dp" android:right="1.5dp" android:bottom="1.5dp">
+    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
         <shape android:shape="rectangle">
-            <corners android:radius="9dp" />
-            <solid android:color="#050817" />
+            <corners android:radius="10dp" />
+            <solid android:color="#00000000" />
+            <stroke android:width="0.8dp" android:color="#70A5B4FC" />
         </shape>
     </item>
 </layer-list>

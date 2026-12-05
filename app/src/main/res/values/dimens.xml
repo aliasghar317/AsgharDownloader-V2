@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compact layouts keep the Open pill fixed and reduce the thumbnail first. -->
+    <dimen name="downloads_thumb_width">108dp</dimen>
+    <dimen name="downloads_thumb_height">61dp</dimen>
+    <dimen name="downloads_open_width">80dp</dimen>
+    <dimen name="downloads_name_min">14sp</dimen>
+    <dimen name="downloads_name_max">16sp</dimen>
+    <dimen name="downloads_meta_min">11.5sp</dimen>
+    <dimen name="downloads_meta_max">12.5sp</dimen>
+    <dimen name="downloads_meta_text">12.5sp</dimen>
+    <dimen name="downloads_status_text">13.5sp</dimen>
+    <dimen name="downloads_open_text">15sp</dimen>
+</resources>

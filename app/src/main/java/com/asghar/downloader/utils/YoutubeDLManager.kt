@@ -86,6 +86,13 @@ object YoutubeDLManager {
     // True while the background update is running, so that it does not start
     // a second time.
     private val autoUpdateRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val autoUpdateCallbacksLock = Any()
+    private val pendingAutoUpdateCallbacks = mutableListOf<() -> Unit>()
+
+    // Manual and automatic checks must never download/install over one another.
+    // Both paths ultimately enter updateToLatest(), so this serializes the full
+    // check-download-verify-install transaction without changing its callers.
+    private val updateLock = Any()
 
     /**
      * Cached runtime version. Reading it costs one extra yt-dlp process launch, so it is
@@ -624,7 +631,16 @@ object YoutubeDLManager {
      * are only written when an update goes all the way through. That way the
      * button always does the right thing, even after the app was updated.
      */
-    fun updateToLatest(context: Context): UpdateResult {
+    fun updateToLatest(context: Context): UpdateResult = synchronized(updateLock) {
+        try {
+            updateToLatestLocked(context)
+        } catch (e: Throwable) {
+            Log.e(TAG, "The yt-dlp update did not complete", e)
+            UpdateResult.FAILED
+        }
+    }
+
+    private fun updateToLatestLocked(context: Context): UpdateResult {
         val app = context.applicationContext
         if (!ready && !init(app)) return UpdateResult.ENGINE_UNAVAILABLE
         if (!hasInternet(app)) return UpdateResult.NO_INTERNET
@@ -992,9 +1008,12 @@ object YoutubeDLManager {
      * The person sees the result in the version line on the Downloads
      * screen - the date there changes by itself.
      */
-    fun updateInBackground(context: Context) {
+    fun updateInBackground(context: Context, onComplete: (() -> Unit)? = null) {
         val app = context.applicationContext
-        if (autoUpdateRunning.getAndSet(true)) return
+        synchronized(autoUpdateCallbacksLock) {
+            onComplete?.let { pendingAutoUpdateCallbacks.add(it) }
+            if (autoUpdateRunning.getAndSet(true)) return
+        }
         Thread {
             try {
                 if (!hasInternet(app)) {
@@ -1038,7 +1057,11 @@ object YoutubeDLManager {
                 // already there keeps working.
                 Log.w(TAG, "The background update did not go through", e)
             } finally {
-                autoUpdateRunning.set(false)
+                val callbacks = synchronized(autoUpdateCallbacksLock) {
+                    autoUpdateRunning.set(false)
+                    pendingAutoUpdateCallbacks.toList().also { pendingAutoUpdateCallbacks.clear() }
+                }
+                callbacks.forEach { callback -> runCatching { callback() } }
             }
         }.apply {
             isDaemon = true

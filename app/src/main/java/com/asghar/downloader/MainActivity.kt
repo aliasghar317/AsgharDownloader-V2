@@ -532,7 +532,13 @@ class MainActivity : AppCompatActivity() {
         // the first check after initialization; later foregrounds check here.
         if (engineReady) {
             engineExecutor.execute {
-                runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
+                runCatching {
+                    YoutubeDLManager.updateInBackground(this@MainActivity) {
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) refreshEngineDate()
+                        }
+                    }
+                }
             }
         }
         // Whether the engine on the phone is the newest one is found out
@@ -761,7 +767,13 @@ class MainActivity : AppCompatActivity() {
             // said about it: the person sees the new date in the version
             // line on the Downloads screen, and nothing else changes.
             if (ok) {
-                runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
+                runCatching {
+                    YoutubeDLManager.updateInBackground(this@MainActivity) {
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) refreshEngineDate()
+                        }
+                    }
+                }
             }
             runOnUiThread {
                 engineReady = ok

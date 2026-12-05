@@ -1000,24 +1000,33 @@ class DownloadService : Service() {
     private fun friendlyError(raw: String?, url: String): String {
         val msg = raw?.replace('\n', ' ')?.replace('\r', ' ')?.trim().orEmpty()
         val l = msg.lowercase()
-        val youtube = LinkParser.detectPlatform(url) == "YouTube"
+        val platform = LinkParser.detectPlatform(url)
+        val youtube = platform == "YouTube"
+        val facebook = platform == "Facebook"
         val hasCookies = CookieStore.hasCookies(this)
         val ownCookies = CookieStore.hasUserSavedCookies(this)
         // The name of the custom set that is in use, so the message can be specific.
         val setName = CookieStore.activeCustomNamePublic(this)
         val vpnHint = if (isVpnActive()) " A VPN is connected - turn it off and retry." else ""
         return when {
+            facebook && l.contains("unable to download webpage") && (l.contains("302") || l.contains("redirect loop")) ->
+                "Facebook returned a redirect loop. Its current response can reject some VPN exit servers; " +
+                    "try another VPN location or retry later. YouTube cookies are not used for Facebook."
+            facebook && l.contains("unable to download webpage") && l.contains("403") ->
+                "Facebook refused the request (HTTP 403). This can depend on the VPN exit server or the post's visibility; " +
+                    "try another VPN location or retry later. YouTube cookies are not used for Facebook."
             l.contains("unable to download webpage") && (l.contains("302") || l.contains("redirect loop")) ->
-                "The site sent a redirect that never ends (HTTP 302). This happens with Facebook and " +
-                    "Instagram when the connection comes from a data centre address. Turn the VPN off " +
-                    "and retry, or use a residential connection."
+                "The site sent a redirect that never ends (HTTP 302). This can happen with Instagram " +
+                    "when the connection comes from a data centre address. Turn the VPN off and retry, " +
+                    "or use a residential connection."
             l.contains("unable to download webpage") && l.contains("403") ->
-                "The site refused the request (HTTP 403). This usually means the connection is from a " +
-                    "data centre address. Turn the VPN off and retry."
+                "The site refused the request (HTTP 403). This may be caused by the network route. " +
+                    "For YouTube, check the selected cookies; otherwise retry on another network."
             l.contains("unable to download webpage") && l.contains("404") ->
                 "The page was not found (HTTP 404). The link may be wrong or the post may be private."
             l.contains("unable to download webpage") ->
-                "The page could not be opened. Check the link, and turn the VPN off if one is connected."
+                if (youtube) "The YouTube page could not be opened. Check the link and cookies, and turn the VPN off if one is connected."
+                else "The page could not be opened. Check the link, and turn the VPN off if one is connected."
             l.contains("asghar_dead_builtin") ->
                 "The built-in cookies are no longer accepted by YouTube - that sign-in session has ended." +
                     "$vpnHint Add your own cookies in YouTube Sign-in (fresh export), then retry."
@@ -1050,8 +1059,8 @@ class DownloadService : Service() {
                     ownCookies -> "YouTube rejected your cookies \"$setName\" (expired, blocked or signed out).$vpnHint Export fresh cookies from a private/incognito window and save them again."
                     else -> "The built-in cookies are blocked or expired.$vpnHint Add your own cookies in YouTube Sign-in, then retry."
                 }
-            l.contains("netscape format") || l.contains("cookies file") || l.contains("cookiejar") ||
-                l.contains("invalid cookie") || l.contains("failed to load cookies") ->
+            youtube && (l.contains("netscape format") || l.contains("cookies file") || l.contains("cookiejar") ||
+                l.contains("invalid cookie") || l.contains("failed to load cookies")) ->
                 "Cookies format is invalid. Open YouTube Sign-in, clear and paste cookies again (Netscape format)."
             youtube && l.contains("confirm your age") ->
                 if (hasCookies) "This video is age-restricted. Add cookies from a signed-in adult account."
@@ -1077,9 +1086,13 @@ class DownloadService : Service() {
                 "The video and audio streams could not be combined. Try another quality and retry."
             l.contains("could not write header") || l.contains("muxer") ->
                 "The video and audio streams could not be combined. Try another quality and retry."
+            (facebook && (l.contains("http error 403") || l.contains("forbidden"))) ->
+                "Facebook refused the download (403). It may be limiting this VPN exit server or the post may not be public. " +
+                    "YouTube cookies do not apply to Facebook."
             l.contains("http error 403") || l.contains("forbidden") ->
                 if (youtube && ownCookies) "The site refused the download (403). Your cookies \"$setName\" may be blocked - add a fresh set in YouTube Sign-in and retry."
-                else "The site refused the download (403). Update yt-dlp or refresh cookies, then retry."
+                else if (youtube) "The site refused the download (403). Update yt-dlp or refresh YouTube cookies, then retry."
+                else "The site refused the download (403). Check that the link is public and retry later."
             l.contains("http error 429") || l.contains("too many requests") ->
                 "Too many requests. Wait a little and retry."
             l.contains("no space left") -> "Not enough storage space on the phone."

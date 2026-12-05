@@ -187,29 +187,35 @@ class PlatformFolderCardRow @JvmOverloads constructor(
 
         listOf(R.id.ivFolderKind, R.id.ivFolderStatus).forEach { id ->
             findViewById<View>(id)?.let { icon ->
-                val size = dp(14f * k)
-                icon.layoutParams = (icon.layoutParams as? LayoutParams ?: LayoutParams(size, size)).apply {
-                    width = size
-                    height = size
-                    if (this is MarginLayoutParams) marginEnd = dp(5f * k)
+                // Preserve the parent's LinearLayout.LayoutParams; replacing these with
+                // FrameLayout.LayoutParams crashes as soon as a completed row is measured.
+                icon.layoutParams = icon.layoutParams.apply {
+                    width = dp(14f * k)
+                    height = dp(14f * k)
+                    if (this is android.view.ViewGroup.MarginLayoutParams) {
+                        marginEnd = dp(5f * k)
+                    }
                 }
             }
         }
 
         findViewById<View>(R.id.llFolderMetaRow)?.let { row ->
-            (row.layoutParams as? LayoutParams)?.let { params ->
+            val params = row.layoutParams
+            if (params is ViewGroup.MarginLayoutParams) {
                 params.topMargin = dp(2f * k)
                 row.layoutParams = params
             }
         }
         findViewById<View>(R.id.folderStatusRow)?.let { row ->
-            (row.layoutParams as? LayoutParams)?.let { params ->
+            val params = row.layoutParams
+            if (params is ViewGroup.MarginLayoutParams) {
                 params.topMargin = dp(1f * k)
                 row.layoutParams = params
             }
         }
         findViewById<View>(R.id.tvFolderOpenText)?.let { label ->
-            (label.layoutParams as? LayoutParams)?.let { params ->
+            val params = label.layoutParams
+            if (params is ViewGroup.MarginLayoutParams) {
                 params.marginStart = dp(6f * k)
                 label.layoutParams = params
             }

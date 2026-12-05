@@ -75,7 +75,7 @@
                 android:maxLines="1"
                 android:fontFamily="serif"
                 android:textColor="#FFFFFFFF"
-                android:textSize="15sp" />
+                android:textSize="14sp" />
             <TextView
                 android:id="@+id/tvMeta"
                 android:layout_width="match_parent"

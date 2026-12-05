@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.animation.AnimationUtils
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -43,6 +44,9 @@ class MyDownloadsActivity : AppCompatActivity() {
         binding = ActivityMyDownloadsBinding.inflate(layoutInflater)
         setContentView(binding.root)
         EdgeToEdge.apply(binding.root)
+        binding.ivDownloadsSparkle.startAnimation(
+            AnimationUtils.loadAnimation(this, R.anim.downloads_sparkle_pulse)
+        )
 
         val action: (DownloadStore.Task, String) -> Unit = { task, command ->
             val intent = Intent(this, DownloadService::class.java).apply {
@@ -273,6 +277,7 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        binding.ivDownloadsSparkle.clearAnimation()
         // The screen is taken out of the list, so that a screen that is
         // closed does not keep the screen alive.
         RemoteConfig.removeSettingsListener(settingsListener)

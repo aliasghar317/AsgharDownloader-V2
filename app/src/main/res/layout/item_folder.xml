@@ -1,17 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="88dp"
-    android:background="#0B0B0B"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="10dp"
+    android:background="@drawable/downloads_folder_card"
+    android:elevation="2dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="16dp"
+    android:paddingStart="10dp"
     android:paddingEnd="12dp"
-    android:paddingTop="5dp"
-    android:paddingBottom="5dp">
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
     <FrameLayout
-        android:layout_width="108dp"
-        android:layout_height="64dp">
+        android:layout_width="104dp"
+        android:layout_height="70dp"
+        android:background="@drawable/downloads_play_badge">
         <ImageView
             android:id="@+id/ivFolderThumb"
             android:layout_width="match_parent"
@@ -20,12 +23,24 @@
             android:scaleType="centerCrop"
             android:src="@drawable/thumb_placeholder"
             android:contentDescription="Folder thumbnail" />
+        <FrameLayout
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_gravity="center"
+            android:background="@drawable/downloads_play_badge">
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_player_play"
+                android:contentDescription="" />
+        </FrameLayout>
     </FrameLayout>
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:layout_marginStart="9dp"
+        android:layout_marginStart="11dp"
         android:orientation="vertical">
         <TextView
             android:id="@+id/tvFolderName"
@@ -35,28 +50,33 @@
             android:maxLines="1"
             android:fontFamily="serif"
             android:textColor="#FFFFFF"
-            android:textSize="15sp" />
+            android:textSize="16sp"
+            android:textStyle="bold" />
         <TextView
             android:id="@+id/tvFolderMeta"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:textColor="#A5A5A5"
-            android:textSize="10sp" />
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#9AB8D5"
+            android:textSize="11sp" />
         <TextView
             android:id="@+id/tvFolderStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:textColor="#BDBDBD"
-            android:textSize="10sp" />
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#55E3B5"
+            android:textSize="11sp" />
     </LinearLayout>
     <Button
         android:id="@+id/btnFolderOpen"
-        android:layout_width="70dp"
+        android:layout_width="64dp"
         android:layout_height="34dp"
-        android:layout_marginStart="9dp"
-        android:background="@drawable/play_button_bg"
+        android:layout_marginStart="7dp"
+        android:background="@drawable/downloads_open_pill"
         android:minWidth="0dp"
         android:minHeight="0dp"
         android:padding="0dp"

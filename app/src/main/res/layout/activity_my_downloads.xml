@@ -3,10 +3,17 @@
     android:id="@+id/downloadsRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#05030F"
-    android:clipChildren="false">
+    android:background="@android:color/transparent"
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
-    <!-- The drawing view is full-bleed, including behind the transparent status bar. -->
+    <!-- Preferred fixed artwork. If it cannot be decoded, the legacy Views below remain visible. -->
+    <com.asghar.downloader.views.DownloadsBackgroundView
+        android:id="@+id/downloadsBackground"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Legacy drawn waves remain as an image-missing fallback only. -->
     <com.asghar.downloader.views.DownloadsNeonRibbonsView
         android:id="@+id/downloadsRibbons"
         android:layout_width="match_parent"
@@ -20,6 +27,7 @@
         android:background="#0A0F2A"
         android:importantForAccessibility="no" />
 
+    <!-- Kept intact for the fallback path and existing settings/status behavior. -->
     <LinearLayout
         android:id="@+id/downloadsContent"
         android:layout_width="match_parent"
@@ -42,13 +50,14 @@
                 android:src="@drawable/ic_back"
                 android:tint="#FFFFFFFF" />
             <ImageView
+                android:id="@+id/ivHeaderFolder"
                 android:layout_width="50dp"
                 android:layout_height="50dp"
                 android:layout_gravity="center_vertical|start"
                 android:layout_marginStart="65dp"
                 android:src="@drawable/ic_download_folder_neon"
                 android:contentDescription="" />
-            <TextView
+            <com.asghar.downloader.views.DownloadsGlowTextView
                 android:id="@+id/tvTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -121,7 +130,32 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- The divider is positioned above the navigation bar by the Activity inset listener. -->
+    <!-- Fixed-image-only labels: the card and its icons are already baked into bg_downloads. -->
+    <TextView
+        android:id="@+id/tvStorageTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="serif"
+        android:ellipsize="end"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:text="Downloaded"
+        android:textColor="#FFFFFFFF"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/tvStorageAvailable"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:textColor="#D9FFE3"
+        android:textSize="15sp"
+        android:visibility="gone" />
+
+    <!-- The star/ribbon footer is retained for the fallback only. -->
     <LinearLayout
         android:id="@+id/bottomDecoration"
         android:layout_width="wrap_content"
@@ -130,22 +164,16 @@
         android:layout_marginBottom="34dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-        <View
-            android:layout_width="108dp"
-            android:layout_height="2dp"
-            android:background="@drawable/downloads_bottom_line_left" />
+        <View android:layout_width="108dp" android:layout_height="2dp" android:background="@drawable/downloads_bottom_line_left" />
         <View android:layout_width="8dp" android:layout_height="1dp" />
         <ImageView
             android:id="@+id/ivDownloadsSparkle"
             android:layout_width="18dp"
             android:layout_height="18dp"
-            android:src="@drawable/ic_sparkle"
             android:alpha="0.96"
-            android:contentDescription="" />
+            android:contentDescription=""
+            android:src="@drawable/ic_sparkle" />
         <View android:layout_width="8dp" android:layout_height="1dp" />
-        <View
-            android:layout_width="108dp"
-            android:layout_height="2dp"
-            android:background="@drawable/downloads_bottom_line_right" />
+        <View android:layout_width="108dp" android:layout_height="2dp" android:background="@drawable/downloads_bottom_line_right" />
     </LinearLayout>
 </FrameLayout>

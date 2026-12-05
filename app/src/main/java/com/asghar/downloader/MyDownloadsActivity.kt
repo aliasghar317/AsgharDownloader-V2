@@ -1,19 +1,30 @@
 package com.asghar.downloader
 
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.AnimationUtils
 import android.widget.FrameLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import android.widget.TextView
-import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.TextViewCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.asghar.downloader.adapters.DownloadsAdapter
 import com.asghar.downloader.databinding.ActivityMyDownloadsBinding
@@ -22,11 +33,14 @@ import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.CrashReporter
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.RemoteConfig
+import com.asghar.downloader.views.DownloadsBgSpec
 import com.asghar.downloader.views.DownloadsCardGlowPulse
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 class MyDownloadsActivity : AppCompatActivity() {
 
@@ -36,6 +50,13 @@ class MyDownloadsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMyDownloadsBinding
     private lateinit var mainAdapter: DownloadsAdapter
     private val handler = Handler(Looper.getMainLooper())
+    private var backgroundArtMode = false
+    private var statusBarInsetPx = 0
+    private var navigationBarInsetPx = 0
+    private var lastBackgroundWidth = -1
+    private var lastBackgroundHeight = -1
+    private var lastBackgroundStatusInset = -1
+    private var lastBackgroundNavigationInset = -1
 
     private val refreshRunnable = object : Runnable {
         override fun run() {
@@ -50,7 +71,8 @@ class MyDownloadsActivity : AppCompatActivity() {
         setContentView(binding.root)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.parseColor("#0A0F2A")
+        window.navigationBarColor = DownloadsBgSpec.NAVIGATION_COLOR
+        binding.navScrim.setBackgroundColor(DownloadsBgSpec.NAVIGATION_COLOR)
         WindowInsetsControllerCompat(window, binding.root).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
@@ -59,26 +81,40 @@ class MyDownloadsActivity : AppCompatActivity() {
             window.isStatusBarContrastEnforced = false
             window.isNavigationBarContrastEnforced = false
         }
+        backgroundArtMode = binding.downloadsBackground.loadBackground()
+        if (backgroundArtMode) {
+            configureBackgroundArt()
+        } else {
+            binding.tvTitle.setShadowLayer(
+                10f * resources.displayMetrics.density, 0f, 0f,
+                android.graphics.Color.parseColor("#9D795BFF")
+            )
+        }
+        binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyBackgroundBounds() }
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            statusBarInsetPx = insets.getInsets(
+                WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
+            ).top
+            navigationBarInsetPx = bars.bottom
+            binding.downloadsBackground.setSystemInsets(statusBarInsetPx, navigationBarInsetPx)
             binding.downloadsContent.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             binding.downloadsRibbons.setNavigationBarInset(bars.bottom)
             val navParams = binding.navScrim.layoutParams
             navParams.height = bars.bottom
             binding.navScrim.layoutParams = navParams
             binding.navScrim.visibility = if (bars.bottom > 0) View.VISIBLE else View.GONE
-            (binding.bottomDecoration.layoutParams as FrameLayout.LayoutParams).apply {
-                bottomMargin = bars.bottom + (10 * resources.displayMetrics.density).toInt()
-            }.also { binding.bottomDecoration.layoutParams = it }
+            if (!backgroundArtMode) {
+                (binding.bottomDecoration.layoutParams as FrameLayout.LayoutParams).apply {
+                    bottomMargin = bars.bottom + (10 * resources.displayMetrics.density).toInt()
+                }.also { binding.bottomDecoration.layoutParams = it }
+            }
+            applyBackgroundBounds()
             insets
         }
         ViewCompat.requestApplyInsets(binding.root)
-        binding.tvTitle.setShadowLayer(
-            10f * resources.displayMetrics.density, 0f, 0f,
-            android.graphics.Color.parseColor("#9D795BFF")
-        )
         val action: (DownloadStore.Task, String) -> Unit = { task, command ->
             val intent = Intent(this, DownloadService::class.java).apply {
                 putExtra("ACTION", command)
@@ -87,7 +123,8 @@ class MyDownloadsActivity : AppCompatActivity() {
             startService(intent)
         }
 
-        mainAdapter = DownloadsAdapter(this, action)
+        mainAdapter = DownloadsAdapter(this, action, ::updateStorageSummary)
+        mainAdapter.backgroundArtMode = backgroundArtMode
         binding.rvMain.layoutManager = LinearLayoutManager(this)
         binding.rvMain.adapter = mainAdapter
         binding.rvMain.itemAnimator = null
@@ -122,6 +159,216 @@ class MyDownloadsActivity : AppCompatActivity() {
         RemoteConfig.refresh(this)
     }
 
+    private fun configureBackgroundArt() {
+        binding.downloadsRibbons.visibility = View.GONE
+        binding.bottomDecoration.visibility = View.GONE
+        binding.ivDownloadsSparkle.clearAnimation()
+
+        moveToRoot(binding.rvMain)
+        moveToRoot(binding.tvEmpty)
+        moveToRoot(binding.tvTitle)
+        moveToRoot(binding.btnBack)
+        binding.downloadsContent.visibility = View.GONE
+
+        binding.btnBack.apply {
+            setImageDrawable(null)
+            imageTintList = null
+            background = androidx.appcompat.content.res.AppCompatResources.getDrawable(
+                this@MyDownloadsActivity, R.drawable.downloads_back_ripple
+            )
+            contentDescription = "Back"
+            isClickable = true
+            isFocusable = true
+            setPadding(0, 0, 0, 0)
+        }
+        binding.tvTitle.apply {
+            dualGlowEnabled = true
+            paint.clearShadowLayer()
+            visibility = View.VISIBLE
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, DownloadsBgSpec.TITLE_TEXT_SP)
+        }
+        binding.tvStorageTitle.visibility = View.VISIBLE
+        binding.tvStorageAvailable.visibility = View.VISIBLE
+        binding.tvStorageTitle.setShadowLayer(
+            DownloadsBgSpec.STORAGE_TITLE_GLOW_RADIUS_DP * resources.displayMetrics.density,
+            0f, 0f, DownloadsBgSpec.STORAGE_TITLE_GLOW_COLOR
+        )
+        binding.tvEmpty.apply {
+            setTextColor(DownloadsBgSpec.EMPTY_LAVENDER)
+            gravity = Gravity.CENTER
+            maxLines = 2
+            setPadding(
+                dp(DownloadsBgSpec.EMPTY_HORIZONTAL_PADDING_DP), 0,
+                dp(DownloadsBgSpec.EMPTY_HORIZONTAL_PADDING_DP), 0
+            )
+        }
+        binding.rvMain.apply {
+            background = null
+            clipChildren = false
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setPadding(0, dp(DownloadsBgSpec.LIST_TOP_PADDING_DP), 0, dp(DownloadsBgSpec.LIST_BOTTOM_PADDING_DP))
+            setVerticalFadingEdgeEnabled(true)
+            setFadingEdgeLength(dp(DownloadsBgSpec.LIST_FADE_DP))
+        }
+    }
+
+    private fun moveToRoot(view: View) {
+        (view.parent as? ViewGroup)?.removeView(view)
+        binding.root.addView(view)
+    }
+
+    private fun dp(value: Float): Int = (value * resources.displayMetrics.density).roundToInt()
+
+    private fun updateBackgroundBounds() {
+        if (!backgroundArtMode) return
+        val width = binding.root.width
+        val height = binding.root.height
+        if (width <= 0 || height <= 0) return
+
+        val scale = width / DownloadsBgSpec.IMAGE_WIDTH
+        val textScale = (width / resources.displayMetrics.density / DownloadsBgSpec.REFERENCE_TEXT_WIDTH_DP)
+            .coerceIn(DownloadsBgSpec.TEXT_SCALE_MIN, DownloadsBgSpec.TEXT_SCALE_MAX)
+        val shift = max(0f, statusBarInsetPx - DownloadsBgSpec.STATUS_ANCHOR_Y * scale)
+        val listTop = shift + DownloadsBgSpec.TOP_SLICE_HEIGHT * scale
+        val bottomSliceTop = height - navigationBarInsetPx - DownloadsBgSpec.BOTTOM_SLICE_HEIGHT * scale
+        val listBottom = bottomSliceTop - dp(DownloadsBgSpec.LIST_BOTTOM_GAP_DP)
+        val listHeight = (listBottom - listTop).roundToInt().coerceAtLeast(0)
+        if (width == lastBackgroundWidth && height == lastBackgroundHeight &&
+            statusBarInsetPx == lastBackgroundStatusInset && navigationBarInsetPx == lastBackgroundNavigationInset
+        ) {
+            positionEmptyState(width, listTop, listHeight)
+            return
+        }
+        lastBackgroundWidth = width
+        lastBackgroundHeight = height
+        lastBackgroundStatusInset = statusBarInsetPx
+        lastBackgroundNavigationInset = navigationBarInsetPx
+
+        val titleWidth = ((DownloadsBgSpec.TITLE_RIGHT - DownloadsBgSpec.TITLE_LEFT) * scale)
+            .roundToInt().coerceAtMost(width - (DownloadsBgSpec.TITLE_LEFT * scale).roundToInt()).coerceAtLeast(1)
+        binding.tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, DownloadsBgSpec.TITLE_TEXT_SP * textScale)
+        val titleFont = binding.tvTitle.paint.fontMetricsInt
+        val titleHeight = (titleFont.bottom - titleFont.top + binding.tvTitle.paddingTop + binding.tvTitle.paddingBottom).coerceAtLeast(dp(1f))
+        binding.tvTitle.layoutParams = FrameLayout.LayoutParams(titleWidth, titleHeight).apply {
+            gravity = Gravity.TOP or Gravity.START
+            leftMargin = (DownloadsBgSpec.TITLE_LEFT * scale).roundToInt()
+            topMargin = (shift + DownloadsBgSpec.TITLE_CENTER_Y * scale - titleHeight / 2f).roundToInt()
+        }
+
+        val storageWidth = ((DownloadsBgSpec.STORAGE_RIGHT - DownloadsBgSpec.STORAGE_LEFT) * scale)
+            .roundToInt().coerceAtLeast(1)
+        binding.tvStorageTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, DownloadsBgSpec.STORAGE_TITLE_TEXT_SP * textScale)
+        val storageTitleFont = binding.tvStorageTitle.paint.fontMetricsInt
+        val storageTitleHeight = (storageTitleFont.bottom - storageTitleFont.top + binding.tvStorageTitle.paddingTop + binding.tvStorageTitle.paddingBottom).coerceAtLeast(dp(1f))
+        binding.tvStorageTitle.layoutParams = FrameLayout.LayoutParams(storageWidth, storageTitleHeight).apply {
+            gravity = Gravity.TOP or Gravity.START
+            leftMargin = (DownloadsBgSpec.STORAGE_LEFT * scale).roundToInt()
+            topMargin = (shift + DownloadsBgSpec.STORAGE_TITLE_CENTER_Y * scale - storageTitleHeight / 2f).roundToInt()
+        }
+
+        binding.tvStorageAvailable.setTextSize(TypedValue.COMPLEX_UNIT_SP, DownloadsBgSpec.STORAGE_VALUE_TEXT_SP * textScale)
+        val scaledDensity = resources.displayMetrics.scaledDensity
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+            binding.tvStorageAvailable,
+            (DownloadsBgSpec.STORAGE_VALUE_MIN_SP * textScale * scaledDensity).roundToInt().coerceAtLeast(1),
+            (DownloadsBgSpec.STORAGE_VALUE_TEXT_SP * textScale * scaledDensity).roundToInt().coerceAtLeast(1),
+            scaledDensity.roundToInt().coerceAtLeast(1),
+            TypedValue.COMPLEX_UNIT_PX
+        )
+        val storageValueFont = binding.tvStorageAvailable.paint.fontMetricsInt
+        val storageValueHeight = (storageValueFont.bottom - storageValueFont.top + binding.tvStorageAvailable.paddingTop + binding.tvStorageAvailable.paddingBottom).coerceAtLeast(dp(1f))
+        binding.tvStorageAvailable.layoutParams = FrameLayout.LayoutParams(storageWidth, storageValueHeight).apply {
+            gravity = Gravity.TOP or Gravity.START
+            leftMargin = (DownloadsBgSpec.STORAGE_LEFT * scale).roundToInt()
+            topMargin = (shift + DownloadsBgSpec.STORAGE_VALUE_CENTER_Y * scale - storageValueHeight / 2f).roundToInt()
+        }
+
+        val backSize = max(
+            DownloadsBgSpec.BACK_SIZE * scale,
+            dp(DownloadsBgSpec.BACK_MIN_TOUCH_DP).toFloat()
+        ).roundToInt()
+        binding.btnBack.layoutParams = FrameLayout.LayoutParams(backSize, backSize).apply {
+            gravity = Gravity.TOP or Gravity.START
+            leftMargin = (DownloadsBgSpec.BACK_CENTER_X * scale - backSize / 2f).roundToInt()
+            topMargin = (shift + DownloadsBgSpec.BACK_CENTER_Y * scale - backSize / 2f).roundToInt()
+        }
+
+        binding.rvMain.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            listHeight
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            topMargin = listTop.roundToInt()
+        }
+        binding.tvEmpty.setTextSize(TypedValue.COMPLEX_UNIT_SP, DownloadsBgSpec.EMPTY_TEXT_SP * textScale)
+        positionEmptyState(width, listTop, listHeight)
+        binding.downloadsBackground.setDebugListBounds(listTop, listBottom)
+    }
+
+    private fun positionEmptyState(width: Int, listTop: Float, listHeight: Int) {
+        if (!backgroundArtMode || width <= 0) return
+        binding.tvEmpty.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(listHeight, View.MeasureSpec.AT_MOST)
+        )
+        val topMargin = (listTop + (listHeight - binding.tvEmpty.measuredHeight) / 2f).roundToInt()
+        val current = binding.tvEmpty.layoutParams as? FrameLayout.LayoutParams
+        if (current != null && current.topMargin == topMargin &&
+            current.width == ViewGroup.LayoutParams.MATCH_PARENT &&
+            current.height == ViewGroup.LayoutParams.WRAP_CONTENT
+        ) return
+        binding.tvEmpty.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            this.topMargin = topMargin
+        }
+    }
+
+    private fun updateStorageSummary(title: String, available: String) {
+        if (!backgroundArtMode) return
+        var changed = false
+        if (binding.tvStorageTitle.text.toString() != title) {
+            binding.tvStorageTitle.text = title
+            changed = true
+        }
+        if (binding.tvStorageAvailable.text.toString() != available) {
+            val label = RemoteConfig.folderLabel(this, "available")
+                ?: RemoteConfig.downloadsLabel(this, "available")
+                ?: "available"
+            val labelAt = available.lastIndexOf(label, ignoreCase = true)
+            val labelStart = if (labelAt > 0 && available[labelAt - 1].isWhitespace()) labelAt - 1 else labelAt
+            val styled = SpannableString(available)
+            if (labelStart > 0) {
+                styled.setSpan(
+                    ForegroundColorSpan(DownloadsBgSpec.STORAGE_GREEN), 0, labelStart,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                styled.setSpan(StyleSpan(Typeface.BOLD), 0, labelStart, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                styled.setSpan(
+                    ForegroundColorSpan(DownloadsBgSpec.STORAGE_MINT), labelStart, available.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                styled.setSpan(
+                    TypefaceSpan("sans-serif-medium"), labelStart, available.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                styled.setSpan(
+                    RelativeSizeSpan(DownloadsBgSpec.STORAGE_SUFFIX_TEXT_SP / DownloadsBgSpec.STORAGE_VALUE_TEXT_SP),
+                    labelStart, available.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            binding.tvStorageAvailable.text = styled
+            changed = true
+        }
+        if (changed) applyBackgroundBounds()
+    }
+
     /**
      * Uses the parts and the words of this screen that come from the
      * settings file.
@@ -143,6 +390,7 @@ class MyDownloadsActivity : AppCompatActivity() {
         if (RemoteConfig.downloadsPart(this, "crash") == false) {
             binding.tvCrashReport.visibility = View.GONE
         }
+        applyBackgroundBounds()
     }
 
     /**
@@ -293,9 +541,11 @@ class MyDownloadsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         DownloadsCardGlowPulse.start()
-        binding.ivDownloadsSparkle.startAnimation(
-            AnimationUtils.loadAnimation(this, R.anim.downloads_sparkle_pulse)
-        )
+        if (!backgroundArtMode) {
+            binding.ivDownloadsSparkle.startAnimation(
+                AnimationUtils.loadAnimation(this, R.anim.downloads_sparkle_pulse)
+            )
+        }
         // The parts that can be hidden are put right every time the screen
         // comes back, so that a change in the settings file is seen at once.
         applyRemoteDownloadsSettings()
@@ -330,5 +580,6 @@ class MyDownloadsActivity : AppCompatActivity() {
         if (RemoteConfig.downloadsPart(this, "empty") == false) {
             binding.tvEmpty.visibility = android.view.View.GONE
         }
+        applyBackgroundBounds()
     }
 }

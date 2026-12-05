@@ -32,8 +32,16 @@ import java.util.concurrent.Executors
 
 class DownloadsAdapter(
     private val context: Context,
-    private val action: (DownloadStore.Task, String) -> Unit
+    private val action: (DownloadStore.Task, String) -> Unit,
+    private val onStorageSummary: (String, String) -> Unit = { _, _ -> }
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    var backgroundArtMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                notifyDataSetChanged()
+            }
+        }
 
     /**
      * A word for the list, from the settings file.
@@ -95,10 +103,14 @@ class DownloadsAdapter(
         }
 
         val free = runCatching { android.os.Environment.getExternalStorageDirectory().freeSpace }.getOrDefault(0L)
-        result += ListItem.SectionHeader(
-            word("downloaded", "Downloaded"),
-            if (free > 0) "${DownloadStore.formatBytes(free)} ${word("available", "available")}" else ""
-        )
+        val downloadedTitle = word("downloaded", "Downloaded")
+        val availableText = if (free > 0) {
+            "${DownloadStore.formatBytes(free)} ${word("available", "available")}"
+        } else {
+            ""
+        }
+        onStorageSummary(downloadedTitle, availableText)
+        result += ListItem.SectionHeader(downloadedTitle, availableText)
 
         // Platform folders. MP3/audio downloads get their own "<Platform> Audios" folder next to the videos one.
         val order = listOf(
@@ -182,7 +194,21 @@ class DownloadsAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val item = items[position]) {
             is ListItem.SectionHeader -> bindHeader(holder as HeaderHolder, item)
-            is ListItem.DownloadItem -> bindDownload(holder as ItemHolder, item.task)
+            is ListItem.DownloadItem -> {
+                val view = holder.itemView
+                val params = view.layoutParams
+                if (backgroundArtMode) {
+                    view.visibility = View.GONE
+                    if (params != null) { params.height = 0; view.layoutParams = params }
+                } else {
+                    view.visibility = View.VISIBLE
+                    if (params != null && params.height == 0) {
+                        params.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                        view.layoutParams = params
+                    }
+                    bindDownload(holder as ItemHolder, item.task)
+                }
+            }
             is ListItem.FolderItem -> bindFolder(holder as FolderHolder, item)
         }
     }
@@ -206,7 +232,7 @@ class DownloadsAdapter(
     private fun bindHeader(holder: HeaderHolder, item: ListItem.SectionHeader) {
         val isDownloadingTitle = item.title.equals(word("downloading", "Downloading"), ignoreCase = true)
         val params = holder.itemView.layoutParams
-        if (isDownloadingTitle) {
+        if (backgroundArtMode || isDownloadingTitle) {
             holder.itemView.visibility = View.GONE
             if (params != null) { params.height = 0; holder.itemView.layoutParams = params }
             return

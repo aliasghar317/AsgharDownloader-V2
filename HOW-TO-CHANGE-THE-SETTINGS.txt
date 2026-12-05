@@ -8,7 +8,7 @@ The settings of the app are in one file:
 
 It is on the branch "config-live" of the repository, at:
 
-    https://github.com/aliasghar317/AsgharDownloader-V2/blob/config-live/remote-config.json
+    https://github.com/aliasghar317/AsgharDownloader-V3/blob/config-live/remote-config.json
 
 That branch holds only two things: this file and the fresh cookies.
 The code of the app is not on it, so the settings can be changed
@@ -56,7 +56,7 @@ THE OTHER WAY - ON THE GITHUB WEBSITE
 
   1. Open this address:
 
-       https://github.com/aliasghar317/AsgharDownloader-V2/blob/config-live/remote-config.json
+       https://github.com/aliasghar317/AsgharDownloader-V3/blob/config-live/remote-config.json
 
   2. Press the pencil at the top right.
 

@@ -54,10 +54,10 @@ object RemoteConfig {
      * other. The main branch is tried after it, so that the settings keep
      * coming even if that branch is closed:
      *
-     *   https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/remote-config.json
+     *   https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V3/config-live/remote-config.json
      */
     private const val CONFIG_URL =
-        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/remote-config.json"
+        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V3/config-live/remote-config.json"
 
     /**
      * The same file on the main branch. It is tried after the branch that
@@ -65,7 +65,7 @@ object RemoteConfig {
      * that branch is closed.
      */
     private const val CONFIG_URL_BRANCH =
-        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/remote-config.json"
+        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V3/main/remote-config.json"
 
     /** The places the file is looked for, in order. */
     private val CONFIG_URLS = listOf(CONFIG_URL, CONFIG_URL_BRANCH)
@@ -762,8 +762,8 @@ object RemoteConfig {
 
     /** The same cookies file on the main branch, used when the first address fails. */
     private val COOKIE_URLS_FALLBACK = listOf(
-        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/app/src/main/assets/cookies/default_youtube_cookies.txt",
-        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/app/src/main/assets/cookies/default_youtube_cookies.txt"
+        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V3/config-live/app/src/main/assets/cookies/default_youtube_cookies.txt",
+        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V3/main/app/src/main/assets/cookies/default_youtube_cookies.txt"
     )
 
     /** The time of the last check, for the screen that shows it. */

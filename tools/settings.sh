@@ -14,7 +14,7 @@
 #
 set -euo pipefail
 
-REPO="https://github.com/aliasghar317/AsgharDownloader-V2.git"
+REPO="https://github.com/aliasghar317/AsgharDownloader-V3.git"
 BRANCH="config-live"
 FILE="remote-config.json"
 # The place where the file is worked on. It is kept between the commands,

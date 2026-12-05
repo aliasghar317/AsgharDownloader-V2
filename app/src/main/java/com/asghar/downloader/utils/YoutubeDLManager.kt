@@ -77,9 +77,9 @@ object YoutubeDLManager {
     // How long it is waited before the engine is looked at again in the
     // background. A new build comes out once a day, so there is no sense in
     // asking GitHub every time the app is opened.
-    // Two hours. A new build of yt-dlp comes out at night, and this way it
-    // is picked up during the same day.
-    private const val AUTO_UPDATE_INTERVAL_MS = 2L * 60L * 60L * 1000L
+    // Check every 30 minutes by default. This bounds how long a newly
+    // published nightly can remain unseen after the previous successful check.
+    private const val AUTO_UPDATE_INTERVAL_MS = 30L * 60L * 1000L
 
     private const val KEY_LAST_AUTO_UPDATE = "ytdlp_last_auto_update"
 
@@ -1020,9 +1020,9 @@ object YoutubeDLManager {
                     Log.i(TAG, "No internet: the engine is left as it is")
                     return@Thread
                 }
-                // Only once a day. A new build of yt-dlp comes out at night,
-                // and there is no sense in asking GitHub every time the app is
-                // opened.
+                // Check at the configured interval rather than on every
+                // foreground event; the default is short enough to pick up a
+                // new nightly promptly without polling GitHub constantly.
                 val last = prefs(app).getLong(KEY_LAST_AUTO_UPDATE, 0L)
                 val now = System.currentTimeMillis()
                 // How long is waited is taken from the settings file, so
@@ -1329,27 +1329,35 @@ object YoutubeDLManager {
      * the number of the build is only shown when there is something to
      * say about it.
      */
-    fun installedEngineDateOnly(context: Context): String {
-        return installedEngineVersion(context).let { full ->
-            if (full.isBlank()) return ""
-            val version = VERSION_FULL_RE.find(full)?.groupValues?.get(1) ?: full.trim()
-            val p = version.split(".")
-            if (p.size < 3) return version
-            val month = MONTH_NAMES.getOrNull(p[1].toIntOrNull()?.minus(1) ?: 0) ?: p[1]
-            "${p[2]}/$month/${p[0]}"
-        }
-    }
+    data class InstalledEngineInfo(
+        val version: String,
+        val date: String,
+        val build: String
+    )
 
     /**
-     * The number of the build of the engine that is on the phone, or an
-     * empty text when it is not known.
+     * Read date and build from one snapshot of the installed runtime. The update
+     * lock prevents a file replacement between the read and formatting, which
+     * could otherwise leave the Home date stale or pair it with another build.
      */
-    fun installedEngineBuild(context: Context): String {
+    fun installedEngineInfo(context: Context): InstalledEngineInfo = synchronized(updateLock) {
         val full = installedEngineVersion(context)
-        if (full.isBlank()) return ""
         val version = VERSION_FULL_RE.find(full)?.groupValues?.get(1) ?: full.trim()
-        return version.split(".").getOrNull(3).orEmpty()
+        val parts = version.split(".")
+        val year = parts.getOrNull(0)?.toIntOrNull()
+        val monthNumber = parts.getOrNull(1)?.toIntOrNull()
+        val day = parts.getOrNull(2)
+        val month = monthNumber?.let { MONTH_NAMES.getOrNull(it - 1) }
+        val date = if (year != null && month != null && day?.toIntOrNull() != null) {
+            "$day/$month/$year"
+        } else ""
+        InstalledEngineInfo(version, date, parts.getOrNull(3).orEmpty())
     }
+
+    fun installedEngineDateOnly(context: Context): String = installedEngineInfo(context).date
+
+    /** The nightly build number of the runtime actually installed on this phone. */
+    fun installedEngineBuild(context: Context): String = installedEngineInfo(context).build
 
     /**
      * The full version of the engine that is on the phone, with the number

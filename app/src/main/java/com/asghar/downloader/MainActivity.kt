@@ -535,7 +535,10 @@ class MainActivity : AppCompatActivity() {
                 runCatching {
                     YoutubeDLManager.updateInBackground(this@MainActivity) {
                         runOnUiThread {
-                            if (!isFinishing && !isDestroyed) refreshEngineDate()
+                            if (!isFinishing && !isDestroyed) {
+                                refreshEngineDate()
+                                refreshEngineState()
+                            }
                         }
                     }
                 }
@@ -564,11 +567,12 @@ class MainActivity : AppCompatActivity() {
         engineDate = "Checking…"
         showEngineLine()
         dateExecutor.execute {
-            val date = YoutubeDLManager.installedEngineDateOnly(this)
-            val build = YoutubeDLManager.installedEngineBuild(this)
+            val installed = YoutubeDLManager.installedEngineInfo(this)
+            val date = installed.date
+            val build = installed.build
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
-                    engineDate = if (date.isNullOrBlank()) "Date unknown" else date
+                    engineDate = if (date.isBlank()) "Date unknown" else date
                     engineBuild = build
                     showEngineLine()
                 }
@@ -667,25 +671,27 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, "Update in progress…", Toast.LENGTH_SHORT).show()
         engineExecutor.execute {
             val result = YoutubeDLManager.updateToLatest(this)
-            val date = YoutubeDLManager.installedEngineDateOnly(this)
-            val build = YoutubeDLManager.installedEngineBuild(this)
+            val installed = YoutubeDLManager.installedEngineInfo(this)
+            val date = installed.date
+            val build = installed.build
             mainHandler.post {
                 updateRunning = false
                 if (!isFinishing && !isDestroyed) {
                     binding.btnUpdateYtDlpMain.isEnabled = true
                     binding.btnUpdateYtDlpMain.alpha = 1f
-                    engineDate = if (date.isNullOrBlank()) "Date unknown" else date
+                    engineDate = if (date.isBlank()) "Date unknown" else date
                     engineBuild = build
                     showEngineLine()
                     // The mark next to the date is put right again, so
                     // that it shows the state of the engine that is on the
                     // phone after the update.
                     refreshEngineState()
+                    val displayedDate = date.ifBlank { "Date unknown" }
                     val msg = when (result) {
                         YoutubeDLManager.UpdateResult.UPDATED ->
-                            "yt-dlp updated to $date"
+                            "yt-dlp updated to $displayedDate"
                         YoutubeDLManager.UpdateResult.ALREADY_LATEST ->
-                            "yt-dlp is already up to date ($date)."
+                            "yt-dlp is already up to date ($displayedDate)."
                         YoutubeDLManager.UpdateResult.NO_INTERNET ->
                             "No internet connection. Connect and try again."
                         YoutubeDLManager.UpdateResult.GITHUB_UNREACHABLE ->
@@ -770,7 +776,10 @@ class MainActivity : AppCompatActivity() {
                 runCatching {
                     YoutubeDLManager.updateInBackground(this@MainActivity) {
                         runOnUiThread {
-                            if (!isFinishing && !isDestroyed) refreshEngineDate()
+                            if (!isFinishing && !isDestroyed) {
+                                refreshEngineDate()
+                                refreshEngineState()
+                            }
                         }
                     }
                 }

@@ -65,7 +65,7 @@
         android:id="@+id/folderTextColumn"
         android:layout_width="1dp"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
+        android:gravity="center"
         android:orientation="vertical">
         <TextView
             android:id="@+id/tvFolderName"
@@ -76,6 +76,7 @@
             android:autoSizeStepGranularity="1sp"
             android:autoSizeTextType="uniform"
             android:ellipsize="end"
+            android:gravity="center"
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:shadowColor="#CC9B6EFF"
@@ -89,7 +90,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:gravity="center_vertical"
+            android:gravity="center"
             android:orientation="horizontal">
             <ImageView
                 android:id="@+id/ivFolderKind"
@@ -100,9 +101,9 @@
                 android:contentDescription="" />
             <TextView
                 android:id="@+id/tvFolderMeta"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:gravity="center"
                 android:autoSizeMaxTextSize="11.5sp"
                 android:autoSizeMinTextSize="10.5sp"
                 android:autoSizeStepGranularity="1sp"
@@ -117,7 +118,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="1dp"
-            android:gravity="center_vertical"
+            android:gravity="center"
             android:orientation="horizontal">
             <ImageView
                 android:id="@+id/ivFolderStatus"
@@ -128,9 +129,9 @@
                 android:contentDescription="" />
             <TextView
                 android:id="@+id/tvFolderStatus"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:gravity="center"
                 android:autoSizeMaxTextSize="11.5sp"
                 android:autoSizeMinTextSize="10.5sp"
                 android:autoSizeStepGranularity="1sp"

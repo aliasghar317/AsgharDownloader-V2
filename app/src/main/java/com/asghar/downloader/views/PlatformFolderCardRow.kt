@@ -265,8 +265,8 @@ class PlatformFolderCardRow @JvmOverloads constructor(
             val icon = content.findViewById<View>(R.id.ivOpenExternal)
             icon?.let { child ->
                 child.layoutParams = child.layoutParams.apply {
-                    width = dp(16f * k)
-                    height = dp(16f * k)
+                    width = dp(18f * k)
+                    height = dp(18f * k)
                 }
             }
         }

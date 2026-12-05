@@ -12,7 +12,8 @@ object DownloadsBgSpec {
     const val STATUS_ANCHOR_Y = 60f
     const val TOP_FADE_DP = 16f
     const val LIST_BOTTOM_GAP_DP = 6f
-    const val LIST_TOP_PADDING_DP = 14f
+    const val LIST_TOP_PADDING_DP = 8f
+    const val LIST_TOP_OVERLAP_DP = 18f
     const val LIST_BOTTOM_PADDING_DP = 12f
     const val LIST_FADE_DP = 12f
     const val BACK_CENTER_X = 66f

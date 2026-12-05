@@ -232,7 +232,10 @@ class MyDownloadsActivity : AppCompatActivity() {
         val textScale = (width / resources.displayMetrics.density / DownloadsBgSpec.REFERENCE_TEXT_WIDTH_DP)
             .coerceIn(DownloadsBgSpec.TEXT_SCALE_MIN, DownloadsBgSpec.TEXT_SCALE_MAX)
         val shift = max(0f, statusBarInsetPx - DownloadsBgSpec.STATUS_ANCHOR_Y * scale)
-        val listTop = shift + DownloadsBgSpec.TOP_SLICE_HEIGHT * scale
+        // The background's top slice includes the downloaded banner. Let the
+        // scrolling list begin a little before the slice ends so its first row
+        // doesn't look stranded far below that banner.
+        val listTop = shift + DownloadsBgSpec.TOP_SLICE_HEIGHT * scale - dp(DownloadsBgSpec.LIST_TOP_OVERLAP_DP)
         val bottomSliceTop = height - navigationBarInsetPx - DownloadsBgSpec.BOTTOM_SLICE_HEIGHT * scale
         val listBottom = bottomSliceTop - dp(DownloadsBgSpec.LIST_BOTTOM_GAP_DP)
         val listHeight = (listBottom - listTop).roundToInt().coerceAtLeast(0)

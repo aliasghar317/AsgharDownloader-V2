@@ -24,11 +24,11 @@ object CardFrameSpec {
     const val PILL_T = 0.2997238f
     const val PILL_B = 0.6988950f
 
-    const val TEXT_L = 0.36f
+    const val TEXT_L = 0.38f
     const val TEXT_R = 0.755f
     const val THUMB_CORNER_DP = 7f
     const val THUMB_INSET_DP = 2f
-    const val ROW_SIDE_MARGIN_DP = 10f
+    const val ROW_SIDE_MARGIN_DP = 16f
     const val ROW_GAP_DP = 10f
     const val MAX_ROW_WIDTH_DP = 560f
     const val BASE_ROW_WIDTH_DP = 391f

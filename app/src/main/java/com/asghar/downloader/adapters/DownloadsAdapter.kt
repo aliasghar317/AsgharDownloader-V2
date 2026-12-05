@@ -303,7 +303,9 @@ class DownloadsAdapter(
             TypedValue.COMPLEX_UNIT_SP
         )
         holder.name.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        holder.name.setShadowLayer(3f * k * density, 0f, 0f, Color.parseColor("#CC9B6EFF"))
         holder.openText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * k)
+        holder.openText.setShadowLayer(2f * k * density, 0f, 0f, Color.parseColor("#99FFFFFF"))
         // Prefer stored totalBytes; if missing (older tasks), fall back to on-disk / published size.
         val total = item.tasks.sumOf { task ->
             when {

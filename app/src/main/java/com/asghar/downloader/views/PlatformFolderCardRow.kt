@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.asghar.downloader.R
@@ -50,7 +51,7 @@ class PlatformFolderCardRow @JvmOverloads constructor(
             thumbRim.visibility = View.VISIBLE
             divider.visibility = View.VISIBLE
             openVisual.background = resources.getDrawable(R.drawable.downloads_open_pill, context.theme)
-            elevation = dp(7f)
+            elevation = dp(7f).toFloat()
             return
         }
 
@@ -66,7 +67,7 @@ class PlatformFolderCardRow @JvmOverloads constructor(
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(Color.rgb(5, 3, 15))
-            cornerRadius = dp(25f)
+            cornerRadius = dp(25f).toFloat()
         }
         elevation = 0f
         glow.visibility = View.GONE
@@ -144,13 +145,13 @@ class PlatformFolderCardRow @JvmOverloads constructor(
             view.layoutParams = params
         }
 
-        findViewById<View>(R.id.folderThumbLayer)?.let {
+        findViewById<ViewGroup>(R.id.folderThumbLayer)?.let {
             val thumb = zone(CardFrameSpec.THUMB_L, CardFrameSpec.THUMB_T, CardFrameSpec.THUMB_R, CardFrameSpec.THUMB_B)
             place(it, thumb)
             val clip = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 setColor(Color.TRANSPARENT)
-                cornerRadius = dp(CardFrameSpec.THUMB_CORNER_DP * k)
+                cornerRadius = dp(CardFrameSpec.THUMB_CORNER_DP * k).toFloat()
             }
             it.background = clip
             it.clipToOutline = true
@@ -227,7 +228,7 @@ class PlatformFolderCardRow @JvmOverloads constructor(
 
         val pill = zone(CardFrameSpec.PILL_L, CardFrameSpec.PILL_T, CardFrameSpec.PILL_R, CardFrameSpec.PILL_B)
         val hitPad = dp(6f)
-        val pillHitHeight = maxOf(pill.height().roundToInt() + hitPad * 2, dp(44f).roundToInt())
+        val pillHitHeight = maxOf(pill.height().roundToInt() + hitPad * 2, dp(44f))
         val hitTop = (pill.centerY() - pillHitHeight / 2f).roundToInt().coerceAtLeast(0)
         val hitLeft = (pill.left - hitPad).roundToInt().coerceAtLeast(0)
         val hitRight = (pill.right + hitPad).roundToInt().coerceAtMost(w)
@@ -258,8 +259,8 @@ class PlatformFolderCardRow @JvmOverloads constructor(
             val icon = content.findViewById<View>(R.id.ivOpenExternal)
             icon?.let { child ->
                 child.layoutParams = child.layoutParams.apply {
-                    width = dp(16f * k).roundToInt()
-                    height = dp(16f * k).roundToInt()
+                    width = dp(16f * k)
+                    height = dp(16f * k)
                 }
             }
         }
@@ -275,7 +276,7 @@ class PlatformFolderCardRow @JvmOverloads constructor(
     }
 
     private fun applyThumbnailClip() {
-        val thumbLayer = findViewById<View>(R.id.folderThumbLayer) ?: return
+        val thumbLayer = findViewById<ViewGroup>(R.id.folderThumbLayer) ?: return
         thumbLayer.clipToOutline = true
         thumbLayer.clipChildren = true
         thumbLayer.clipToPadding = true

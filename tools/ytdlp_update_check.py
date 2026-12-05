@@ -74,6 +74,12 @@ def main():
     print("3) the shown version is not stale")
     check("the version of the file is shown first", "installedFileVersion(app)" in src)
     check("the cached version is dropped after an update", 'cachedRuntimeVersion = ""' in src)
+    info_block = src[src.find("fun installedEngineInfo"):src.find("fun installedEngineDateOnly")]
+    check("reading the installed date does not wait for the network updater",
+          "synchronized(updateLock)" not in info_block and
+          "runtimeFileLock" in src)
+    check("runtime file swaps are protected while the date is read",
+          "private fun installedFileVersion(context: Context): String? = synchronized(runtimeFileLock)" in src)
 
     print("4) the new file is checked before it replaces the old one")
     # The check must not depend on the version being readable: a build whose
@@ -213,6 +219,11 @@ def main():
           "binding.tvYtDlpDate.text = engineDate.ifBlank" in main_kt_src)
     check("the visible date is not crowded out by a status/build suffix",
           "binding.tvYtDlpDate.text = engineDate.ifBlank" in main_kt_src)
+    refresh_date = main_kt_src[main_kt_src.find("private fun refreshEngineDate"):]
+    refresh_date = refresh_date[:refresh_date.find("\n    }")]
+    check("periodic refresh keeps the last real date visible",
+          "if (engineDate.isBlank())" in refresh_date and
+          'engineDate = "Checking…"' not in refresh_date)
     check("there is a small Update button there",
           "@+id/btnUpdateYtDlpMain" in main_src)
     check("the button says Update", 'android:text="Update"' in main_src)

@@ -26,7 +26,9 @@ import java.util.concurrent.ConcurrentHashMap
 object CookieSessionCheck {
 
     private const val TAG = "CookieSessionCheck"
-    private const val PREFS = "asghar_cookie_session"
+    // A new namespace discards old cached DEAD/ALIVE classifications, which
+    // could have been produced by the previous network-sensitive probe logic.
+    private const val PREFS = "asghar_cookie_session_v2"
 
     /** How long a result is trusted before it is checked again. */
     private const val CACHE_MS = 6 * 60 * 60 * 1000L // 6 hours

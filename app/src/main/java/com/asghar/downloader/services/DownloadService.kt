@@ -198,9 +198,10 @@ class DownloadService : Service() {
                 error = ""
             )
 
-            // Thumbnail/title preview for social sites only; YouTube gets both from yt-dlp itself,
-            // so no extra page is downloaded in the background before the real download begins.
-            if (platform != "YouTube" && !isResume) {
+            // Optional preview for smaller social extractors. Facebook skips this
+            // extra page request so it can use the connection for the actual download;
+            // yt-dlp supplies the title and thumbnail in its own result.
+            if (platform != "YouTube" && platform != "Facebook" && !isResume) {
                 thread(name = "meta-$id", isDaemon = true) {
                     val meta = LinkMetadataFetcher.fetch(url)
                     val cleaned = DownloadStore.cleanTitle(meta.title)
@@ -430,13 +431,22 @@ class DownloadService : Service() {
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
 
-        // Start watchdog: a download must never sit on "Starting…" forever.
-        //  - fast route: 30 s, then the full route takes over. This leaves room for a slow
-        //    mobile/VPN response without letting a refused quick client hold up the fallback.
-        //  - full route: after 25 s a helpful note appears, after 75 s it stops with a clear reason.
-        //    The full route was previously allowed 240 s, which made a stuck download look like
-        //    it was "Starting" for four or five minutes with nothing to show for it.
-        val limitMs = if (mode == "fast") 30_000L else 75_000L
+        // Never leave a task on "Starting…" for minutes. The authenticated
+        // Samsung-TV fast client should answer quickly; if it cannot, hand off
+        // to the full route. Facebook gets a short startup bound as well, so a
+        // silent webpage request cannot keep its card spinning for 95 seconds.
+        val platform = LinkParser.detectPlatform(url)
+        val limitMs = when {
+            platform == "Facebook" -> 20_000L
+            mode == "fast" -> 15_000L
+            mode == "full" -> 45_000L
+            else -> 60_000L
+        }
+        val noteAtMs = when {
+            platform == "Facebook" -> 5_000L
+            mode == "fast" -> 8_000L
+            else -> 15_000L
+        }
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -447,7 +457,7 @@ class DownloadService : Service() {
                     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
                     break
                 }
-                if (!noted && waited > 25_000L) {
+                if (!noted && waited > noteAtMs) {
                     noted = true
                     if (DownloadStore.get(this@DownloadService, id)?.error.isNullOrBlank()) {
                         updateTask(id, error = startNote(url))

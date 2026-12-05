@@ -94,6 +94,11 @@ object YoutubeDLManager {
     // check-download-verify-install transaction without changing its callers.
     private val updateLock = Any()
 
+    // The updater can spend minutes downloading from GitHub. Reads of the
+    // installed date must not wait for that network transaction; this lock
+    // only guards the brief on-disk replace/copy of the runtime itself.
+    private val runtimeFileLock = Any()
+
     /**
      * Cached runtime version. Reading it costs one extra yt-dlp process launch, so it is
      * remembered for the lifetime of the app and cleared whenever the engine is updated.
@@ -917,7 +922,7 @@ object YoutubeDLManager {
      * is there, so that a failure in the middle leaves a working runtime
      * behind.
      */
-    private fun installRuntime(source: File, target: File): Boolean {
+    private fun installRuntime(source: File, target: File): Boolean = synchronized(runtimeFileLock) {
         val backup = File(target.parentFile, "${target.name}.backup")
         runCatching { backup.delete() }
         if (target.exists()) {
@@ -926,8 +931,7 @@ object YoutubeDLManager {
         try {
             source.copyTo(target, overwrite = true)
         } catch (e: Throwable) {
-            // The copy did not work: the old file is put back, so that the
-            // phone keeps a working engine.
+            // The copy did not work: the old file is put back, so the phone keeps a working engine.
             Log.e(TAG, "The new yt-dlp could not be copied in place", e)
             if (backup.exists()) {
                 runCatching {
@@ -935,7 +939,7 @@ object YoutubeDLManager {
                     backup.renameTo(target)
                 }
             }
-            return false
+            return@synchronized false
         }
         if (!target.exists() || target.length() < MIN_RUNTIME_SIZE) {
             Log.e(TAG, "The new yt-dlp is not complete after the copy")
@@ -945,12 +949,12 @@ object YoutubeDLManager {
                     backup.renameTo(target)
                 }
             }
-            return false
+            return@synchronized false
         }
         runCatching { backup.delete() }
         // The version of the runtime changed, so the cached one is dropped.
         cachedRuntimeVersion = ""
-        return true
+        true
     }
 
     /**
@@ -1336,11 +1340,11 @@ object YoutubeDLManager {
     )
 
     /**
-     * Read date and build from one snapshot of the installed runtime. The update
-     * lock prevents a file replacement between the read and formatting, which
-     * could otherwise leave the Home date stale or pair it with another build.
+     * Reads the actual runtime version without waiting for the updater's network
+     * lock. Only the short file read is serialized with the runtime replacement,
+     * so a slow nightly check cannot leave the UI stuck on "Checking…".
      */
-    fun installedEngineInfo(context: Context): InstalledEngineInfo = synchronized(updateLock) {
+    fun installedEngineInfo(context: Context): InstalledEngineInfo {
         val full = installedEngineVersion(context)
         val version = VERSION_FULL_RE.find(full)?.groupValues?.get(1) ?: full.trim()
         val parts = version.split(".")
@@ -1351,7 +1355,7 @@ object YoutubeDLManager {
         val date = if (year != null && month != null && day?.toIntOrNull() != null) {
             "$day/$month/$year"
         } else ""
-        InstalledEngineInfo(version, date, parts.getOrNull(3).orEmpty())
+        return InstalledEngineInfo(version, date, parts.getOrNull(3).orEmpty())
     }
 
     fun installedEngineDateOnly(context: Context): String = installedEngineInfo(context).date
@@ -1426,11 +1430,11 @@ object YoutubeDLManager {
         return tagVersion?.takeIf { it.isNotBlank() } ?: BUNDLED_VERSION
     }
 
-    private fun installedFileVersion(context: Context): String? {
+    private fun installedFileVersion(context: Context): String? = synchronized(runtimeFileLock) {
         val app = context.applicationContext
         val runtimeFile = File(File(File(app.noBackupFilesDir, RUNTIME_BASE_DIR), RUNTIME_YTDLP_DIR), RUNTIME_YTDLP_FILE)
-        if (!runtimeFile.exists() || runtimeFile.length() <= MIN_RUNTIME_SIZE) return null
-        return readVersionFromZipApp(runtimeFile)
+        if (!runtimeFile.exists() || runtimeFile.length() <= MIN_RUNTIME_SIZE) return@synchronized null
+        readVersionFromZipApp(runtimeFile)
     }
 
     /**

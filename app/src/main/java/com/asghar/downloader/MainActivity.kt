@@ -564,16 +564,25 @@ class MainActivity : AppCompatActivity() {
      * shown in the log of the app and on the Downloads screen.
      */
     private fun refreshEngineDate() {
-        engineDate = "Checking…"
-        showEngineLine()
+        // Keep the last known installed date on screen while a fresh disk read
+        // runs. Replacing it with "Checking…" every 15 seconds caused a blank/
+        // flickering date whenever the engine updater was busy.
+        if (engineDate.isBlank()) {
+            engineDate = "Reading date…"
+            showEngineLine()
+        }
         dateExecutor.execute {
             val installed = YoutubeDLManager.installedEngineInfo(this)
             val date = installed.date
             val build = installed.build
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
-                    engineDate = if (date.isBlank()) "Date unknown" else date
-                    engineBuild = build
+                    if (date.isNotBlank()) {
+                        engineDate = date
+                        engineBuild = build
+                    } else if (engineDate.isBlank() || engineDate == "Reading date…") {
+                        engineDate = "Date unavailable"
+                    }
                     showEngineLine()
                 }
             }

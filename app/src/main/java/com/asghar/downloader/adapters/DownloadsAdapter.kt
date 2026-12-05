@@ -13,22 +13,26 @@ import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
+import android.util.TypedValue
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
+import androidx.core.widget.TextViewCompat
 import com.asghar.downloader.PlatformVideosActivity
 import com.asghar.downloader.R
 import com.asghar.downloader.VideoPlayerActivity
 import com.asghar.downloader.views.AnimatedProgressBar
+import com.asghar.downloader.views.CardFrameSpec
+import com.asghar.downloader.views.PlatformFolderCardRow
 import com.asghar.downloader.databinding.ItemDownloadBinding
 import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.ThumbnailCache
 import com.asghar.downloader.utils.DownloadStorage
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 class DownloadsAdapter(
     private val context: Context,
@@ -264,7 +268,42 @@ class DownloadsAdapter(
     }
 
     private fun bindFolder(holder: FolderHolder, item: ListItem.FolderItem) {
+        val frame = CardFrameSpec.load(context)
+        holder.row.setCardFrame(frame)
+        val recycler = holder.itemView.parent as? RecyclerView
+        val parentWidth = recycler?.width ?: 0
+        if (parentWidth > 0) {
+            holder.row.layoutForWidth(parentWidth)
+        } else {
+            holder.row.post {
+                val width = (holder.itemView.parent as? RecyclerView)?.width ?: 0
+                if (width > 0) holder.row.layoutForWidth(width)
+            }
+        }
+        val density = context.resources.displayMetrics.density
+        val rowWidthDp = if (parentWidth > 0) {
+            minOf(parentWidth - (2f * CardFrameSpec.ROW_SIDE_MARGIN_DP * density),
+                CardFrameSpec.MAX_ROW_WIDTH_DP * density) / density
+        } else CardFrameSpec.BASE_ROW_WIDTH_DP
+        val k = (rowWidthDp / CardFrameSpec.BASE_ROW_WIDTH_DP).coerceIn(0.85f, 1.25f)
         holder.name.text = item.platform
+        holder.name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f * k)
+        TextViewCompat.setAutoSizeTextTypeUniformWithPresetSizes(
+            holder.name, intArrayOf((12f * k).roundToInt(), (13f * k).roundToInt(), (14f * k).roundToInt()).distinct().sorted().toIntArray(),
+            TypedValue.COMPLEX_UNIT_SP
+        )
+        holder.meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f * k)
+        TextViewCompat.setAutoSizeTextTypeUniformWithPresetSizes(
+            holder.meta, intArrayOf((10.5f * k).roundToInt(), (11f * k).roundToInt(), (11.5f * k).roundToInt()).distinct().sorted().toIntArray(),
+            TypedValue.COMPLEX_UNIT_SP
+        )
+        holder.status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f * k)
+        TextViewCompat.setAutoSizeTextTypeUniformWithPresetSizes(
+            holder.status, intArrayOf((10.5f * k).roundToInt(), (11f * k).roundToInt(), (11.5f * k).roundToInt()).distinct().sorted().toIntArray(),
+            TypedValue.COMPLEX_UNIT_SP
+        )
+        holder.name.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        holder.openText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * k)
         // Prefer stored totalBytes; if missing (older tasks), fall back to on-disk / published size.
         val total = item.tasks.sumOf { task ->
             when {
@@ -300,14 +339,16 @@ class DownloadsAdapter(
         else stateWord("not_open", "Not open")
         val statusColor = when {
             watched == 100 -> Color.parseColor("#39E635")
+            watched in 61..99 -> Color.parseColor("#86EFAC")
+            watched in 26..60 -> Color.parseColor("#E5E7F5")
             watched in 1..25 -> Color.parseColor("#FFD600")
-            watched in 26..99 -> Color.parseColor("#E5E7F5")
             else -> Color.parseColor("#9CA3C7")
         }
         val eyeColor = when {
             watched == 100 -> Color.parseColor("#22D3EE")
+            watched in 61..99 -> Color.parseColor("#4ADE80")
+            watched in 26..60 -> Color.parseColor("#A5B4FC")
             watched in 1..25 -> Color.parseColor("#FFD600")
-            watched in 26..99 -> Color.parseColor("#A5B4FC")
             else -> Color.parseColor("#9CA3C7")
         }
         holder.status.setTextColor(statusColor)
@@ -323,16 +364,21 @@ class DownloadsAdapter(
         }
         holder.itemView.setOnClickListener(open)
         holder.open.setOnClickListener(open)
-        holder.open.setOnTouchListener { view, event ->
+        holder.open.setOnTouchListener { _, event ->
             when (event.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90L).start()
-                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
-                    view.animate().scaleX(1f).scaleY(1f).setDuration(130L).start()
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    holder.openHighlight.visibility = View.VISIBLE
+                    holder.openContent.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90L).start()
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    holder.openHighlight.visibility = View.GONE
+                    holder.openContent.animate().scaleX(1f).scaleY(1f).setDuration(130L).start()
+                }
             }
             false
         }
-        holder.open.setOnFocusChangeListener { view, hasFocus ->
-            view.animate().scaleX(if (hasFocus) 1.03f else 1f)
+        holder.open.setOnFocusChangeListener { _, hasFocus ->
+            holder.openContent.animate().scaleX(if (hasFocus) 1.03f else 1f)
                 .scaleY(if (hasFocus) 1.03f else 1f).setDuration(140L).start()
         }
     }
@@ -517,6 +563,7 @@ class DownloadsAdapter(
         val action: TextView = v.findViewById(R.id.tvHeaderAction)
     }
     class FolderHolder(v: View) : RecyclerView.ViewHolder(v) {
+        val row: PlatformFolderCardRow = v as PlatformFolderCardRow
         val thumb: ImageView = v.findViewById(R.id.ivFolderThumb)
         val name: TextView = v.findViewById(R.id.tvFolderName)
         val meta: TextView = v.findViewById(R.id.tvFolderMeta)
@@ -524,6 +571,9 @@ class DownloadsAdapter(
         val kindIcon: ImageView = v.findViewById(R.id.ivFolderKind)
         val statusIcon: ImageView = v.findViewById(R.id.ivFolderStatus)
         val status: TextView = v.findViewById(R.id.tvFolderStatus)
-        val open: Button = v.findViewById(R.id.btnFolderOpen)
+        val open: View = v.findViewById(R.id.btnFolderOpen)
+        val openContent: View = v.findViewById(R.id.folderOpenContent)
+        val openText: TextView = v.findViewById(R.id.tvFolderOpenText)
+        val openHighlight: View = v.findViewById(R.id.folderOpenHighlight)
     }
 }

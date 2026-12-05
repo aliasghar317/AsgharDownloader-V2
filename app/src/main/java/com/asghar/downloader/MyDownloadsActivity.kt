@@ -34,7 +34,6 @@ import com.asghar.downloader.utils.CrashReporter
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.views.DownloadsBgSpec
-import com.asghar.downloader.views.DownloadsCardGlowPulse
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -540,7 +539,6 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        DownloadsCardGlowPulse.start()
         if (!backgroundArtMode) {
             binding.ivDownloadsSparkle.startAnimation(
                 AnimationUtils.loadAnimation(this, R.anim.downloads_sparkle_pulse)
@@ -557,7 +555,6 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     override fun onPause() {
         handler.removeCallbacks(refreshRunnable)
-        DownloadsCardGlowPulse.stop()
         super.onPause()
     }
 

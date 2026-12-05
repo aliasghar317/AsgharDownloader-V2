@@ -581,30 +581,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Puts the date of the engine on the screen, with the word that says
-     * whether it is the newest one after it.
+     * Shows only the installed runtime's date in the compact date field.
      *
-     * The number of the build is a part of the date, so that the two can
-     * be put back together. It is only shown when there is something to
-     * say about it: when the engine on the phone is not the newest one.
-     * When it is the newest one, the date and the word are enough.
+     * Remote status text and nightly build numbers used to be appended here;
+     * on narrow screens they competed with the date and could make it shrink
+     * until it was effectively unreadable. The adjacent caption already says
+     * "Last Updated", so this field now remains a stable, legible date.
      */
     private fun showEngineLine() {
-        val date = engineDate
-        val word = engineMarkWord
-        val build = engineBuild
-        val text = when {
-            // The engine on the phone is the newest one: the date and the
-            // word are enough.
-            word.isBlank() -> date
-            word == LATEST_WORD -> "$date · $word"
-            // The engine on the phone is older: the number of the build
-            // is shown as well, so that the person can see which one it
-            // is.
-            build.isBlank() -> "$date · $word"
-            else -> "$date · $build · $word"
-        }
-        binding.tvYtDlpDate.text = text
+        binding.tvYtDlpDate.text = engineDate.ifBlank { "Date unavailable" }
     }
 
     /**

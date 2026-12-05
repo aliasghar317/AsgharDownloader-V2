@@ -208,6 +208,11 @@ def main():
 
     check("the date of the engine is on the home screen",
           "@+id/tvYtDlpDate" in main_src)
+    check("the visible date comes from the installed runtime",
+          "installedEngineInfo(this)" in main_kt_src and
+          "binding.tvYtDlpDate.text = engineDate.ifBlank" in main_kt_src)
+    check("the visible date is not crowded out by a status/build suffix",
+          "binding.tvYtDlpDate.text = engineDate.ifBlank" in main_kt_src)
     check("there is a small Update button there",
           "@+id/btnUpdateYtDlpMain" in main_src)
     check("the button says Update", 'android:text="Update"' in main_src)

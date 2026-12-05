@@ -108,6 +108,35 @@ def main():
             full_s,
         )
 
+    print("3b) network/VPN errors do not invalidate a signed-in session")
+    check(
+        "HTTP 401/403 is treated as inconclusive rather than a dead cookie",
+        "if (code == 401 || code == 403) return State.DEAD" not in check_file and
+        "do not prove that the cookie" in check_file,
+    )
+    check(
+        "explicit sign-in refusals accumulate before a set is marked dead",
+        "previousFailures + 1" in check_file and
+        "putInt(\"$k.fail\", failures)" in check_file and
+        "entry.failures == 0" in check_file,
+    )
+    check(
+        "Facebook uses short startup retries",
+        'if (platform == "Facebook")' in service and
+        'request.addOption("--retries", "2")' in service and
+        'request.addOption("--socket-timeout", "12")' in service,
+    )
+    check(
+        "VPN fast-start skips the redundant anonymous attempt",
+        "val vpnConnected = isVpnActive()" in service and
+        "if (vpnConnected) {\n                listOf(activeSet, \"\")" in service and
+        "listOf(activeSet, \"\", NO_COOKIES)" in service,
+    )
+    check(
+        "YouTube hands off from quick to full route sooner",
+        'val limitMs = if (mode == "fast") 30_000L else 75_000L' in service,
+    )
+
     print("4) the failure always has a reason")
     check(
         "a dead built-in set has its own message",
@@ -129,6 +158,15 @@ def main():
         "the downloads screen shows the cookie state",
         "defaultSessionDead" in downloads and "customSessionDead" in downloads,
     )
+
+    print("4b) download cards keep fixed geometry while task state changes")
+    item_download = read(os.path.join(REPO_ROOT, "app", "src", "main", "res", "layout", "item_download.xml"))
+    folder_row = read(os.path.join(UTILS_DIR, "..", "views", "PlatformFolderCardRow.kt"))
+    check("progress cards have a fixed height", 'android:layout_height="116dp"' in item_download)
+    check("progress-card status is bounded", 'android:maxLines="2"' in item_download)
+    check("folder rows use the same aspect-ratio height in every mode",
+          "val rowHeight = (rowWidth / CardFrameSpec.IMAGE_ASPECT)" in folder_row and
+          "dp(82f)" not in folder_row)
 
     print("5) the app can be told apart from the old build")
     check("the app shows its own build", "tvAppBuild" in downloads)

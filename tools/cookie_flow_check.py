@@ -407,57 +407,48 @@ def main():
         with_cookies = fast_file is not None
         check("fast route uses the cookie clients", with_cookies is True)
 
-        print("5b) the client list of DownloadService.kt")
-        # The clients that are used WITH cookies have to be the ones that work
-        # with a signed-in session. yt-dlp's own authenticated list is
-        #   web_embedded, tv_downgraded, web
-        # but "tv_downgraded" is the client that is broken: the yt-dlp
-        # maintainers report that it "has been dead for some time" and answers
-        # with "The page needs to be reloaded". "web_creator" is the client
-        # yt-dlp uses for an authenticated account instead, and it needs neither
-        # the JavaScript player nor a PO token.
-        # The clients that yt-dlp keeps are changed with every release, so the
-        # app must not pin them. It uses the clients that work and leaves out
-        # the ones that are broken:
-        #  - "tv_downgraded" answers with "The page needs to be reloaded",
-        #  - "tv" answers with the same,
-        #  - "tv_samsung" answers with 403 straight away.
+        print("5b) the client list matches the installed yt-dlp runtime")
         src = read_source("DownloadService.kt")
-        # The names of the broken clients are still in the comments, so only
-        # the code is looked at.
         code = re.sub(r"//[^\n]*", "", src)
         code = re.sub(r"/\*(?:.|\n)*?\*/", "", code)
-        for broken in ("tv_downgraded", "tv_samsung"):
-            check(
-                "the broken client %s is not used" % broken,
-                '"%s"' % broken not in code,
-                broken,
-            )
         check(
-            "the broken tv client is not used",
-            'add("tv")' not in code,
-            'add("tv")',
+            "cookie downloads use the no-PO-token tv_samsung client",
+            'withCookies -> "tv_samsung"' in code,
         )
         check(
-            "the anonymous clients contain visionos",
-            'add("visionos")' in src,
+            "anonymous downloads use visionos when supported",
+            'hasVisionOs -> "visionos"' in code,
         )
         check(
-            "the cookie clients contain web_embedded",
-            'add("web_embedded")' in src,
+            "the no-cookie fallback client also has a supported fallback",
+            'else -> "tv_samsung"' in code,
         )
         check(
-            "the cookie clients contain web_creator",
-            'add("web_creator")' in src,
+            "the full route tries tv_samsung before the JS web fallback",
+            '"web,tv_samsung"' in code,
         )
         check(
-            "the full route adds the web client as the last resort",
-            '"web_embedded,web_creator,web"' in src,
+            "the anonymous full route tries visionos before web",
+            '"web,visionos"' in code,
         )
-        check(
-            "the full route without cookies uses visionos",
-            '"visionos,web_embedded,web"' in src,
-        )
+        # Inspect the actual bundled yt-dlp source: both previously selected
+        # web clients require GVS tokens for regular HTTPS/DASH formats, while
+        # tv_samsung supports cookies and declares no GVS token policy.
+        import zipfile
+        runtime = os.path.join(REPO_ROOT, "app", "src", "main", "res", "raw", "ytdlp")
+        with zipfile.ZipFile(runtime) as archive:
+            base = archive.read("yt_dlp/extractor/youtube/_base.py").decode()
+        samsung = re.search(r"(?ms)^    'tv_samsung': \{(.*?)(?=^    '[a-z_]+': \{|^\})", base)
+        creator = re.search(r"(?ms)^    'web_creator': \{(.*?)(?=^    '[a-z_]+': \{|^\})", base)
+        embedded = re.search(r"(?ms)^    'web_embedded': \{(.*?)(?=^    '[a-z_]+': \{|^\})", base)
+        check("runtime tv_samsung supports cookies without a GVS policy",
+              samsung is not None and "SUPPORTS_COOKIES" in samsung.group(1) and
+              "GVS_PO_TOKEN_POLICY" not in samsung.group(1))
+        check("runtime web_creator explicitly requires a GVS token",
+              creator is not None and "GVS_PO_TOKEN_POLICY" in creator.group(1) and
+              "required=True" in creator.group(1))
+        check("runtime web_embedded inherits the token-required web policy",
+              embedded is not None and "WEB_PO_TOKEN_POLICIES" in embedded.group(1))
 
         print("5c) the big JSON requests are skipped")
         # "initial_data" is a 1-2 MB JSON that is only used to find out whether

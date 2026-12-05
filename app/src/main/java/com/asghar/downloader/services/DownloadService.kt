@@ -212,9 +212,10 @@ class DownloadService : Service() {
                 }
             }
 
-            // YouTube: try the FAST route first (no cookies, no JavaScript challenge: starts in seconds and
-            // uses very little data). If YouTube refuses it before any data is received, fall back to the
-            // full cookie route automatically. A resumed task keeps using the route it started with.
+            // YouTube: try the FAST route first with the active signed-in cookies. If YouTube
+            // refuses it before any data is received, fall back to the full route automatically.
+            // On VPN, do not spend another full extraction attempt without cookies: that is the
+            // exact case where the signed-in session is most useful. A resumed task keeps its route.
             val modeFile = File(workDir, MODE_FILE)
             val savedMode = if (isResume) runCatching { modeFile.readText().trim() }.getOrDefault("") else ""
             val plan = when {
@@ -234,20 +235,24 @@ class DownloadService : Service() {
             // sets and the built-in cookies are tried as well.
             //
             // The order was changed on purpose:
-            //  - FAST route: active set -> built-in cookies -> NO cookies.
-            //    The other custom sets are NOT tried here. Every attempt costs a
-            //    watch page and a player request, so walking through four sets
-            //    is exactly what made the download sit on "Starting" for
-            //    minutes. The fast route tries the set in use, the built-in set
-            //    and finally the token-free clients without any cookies - and
-            //    then the full route takes over.
+            //  - FAST route: active set -> built-in cookies. Without a VPN, a
+            //    final no-cookie attempt is allowed; with a VPN it is skipped
+            //    when a cookie file exists, because anonymous clients are much
+            //    less likely to pass YouTube's VPN verification. The other
+            //    custom sets are not tried here: each attempt costs a watch
+            //    page and player request, so the full route handles alternatives.
             //  - FULL route: active set -> the other custom sets -> built-in.
             //    Here every attempt is worth its time, because this route is
             //    the reliable one.
             val activeSet = CookieStore.activeCustomNamePublic(this@DownloadService)
             val otherSets = CookieStore.listCustomNames(this@DownloadService).filter { it != activeSet }
             // "" means "the built-in cookies", NO_COOKIES means "no cookies".
-            val fastAttempts = (listOf(activeSet) + "" + NO_COOKIES).distinct()
+            val vpnConnected = isVpnActive()
+            val fastAttempts = if (vpnConnected) {
+                listOf(activeSet, "")
+            } else {
+                listOf(activeSet, "", NO_COOKIES)
+            }.distinct()
             val fullAttempts = (listOf(activeSet) + otherSets + "").distinct()
             // A set whose session YouTube no longer accepts is skipped, but only
             // when that is already known. An unknown set is still used, so the
@@ -426,15 +431,12 @@ class DownloadService : Service() {
         val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
 
         // Start watchdog: a download must never sit on "Starting…" forever.
-        //  - fast route: 45 s, then the full route takes over. The fast route now uses real,
-        //    JS-free YouTube clients and normally answers within a few seconds; 45 s leaves room
-        //    for a slow mobile network without giving up on the quick route too early. When
-        //    YouTube refuses the quick route, it says so at once, and the full route is entered
-        //    right away - waiting the whole time out only made the start slower.
-        //  - full route: after 25 s a helpful note appears, after 95 s it stops with a clear reason.
-        //    The full route was previously allowed 240 s, which meant a stuck download looked like
+        //  - fast route: 30 s, then the full route takes over. This leaves room for a slow
+        //    mobile/VPN response without letting a refused quick client hold up the fallback.
+        //  - full route: after 25 s a helpful note appears, after 75 s it stops with a clear reason.
+        //    The full route was previously allowed 240 s, which made a stuck download look like
         //    it was "Starting" for four or five minutes with nothing to show for it.
-        val limitMs = if (mode == "fast") 45_000L else 95_000L
+        val limitMs = if (mode == "fast") 30_000L else 75_000L
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -590,8 +592,8 @@ class DownloadService : Service() {
     /** Note shown under "Starting…" when the start is slower than normal. VPN is mentioned ONLY if one is connected. */
     private fun startNote(url: String): String =
         if (LinkParser.detectPlatform(url) == "YouTube") {
-            if (isVpnActive()) "A VPN is connected and can slow YouTube down. Turn it off for a faster start."
-            else "Getting your YouTube video ready. This can take 1-2 minutes, please wait."
+            if (isVpnActive()) "YouTube is still checking the signed-in session over this VPN. Please wait."
+            else "YouTube is responding slowly. Still trying the quick route."
         } else "The site is responding slowly. Please check your internet connection."
 
     /** Shown while the full route is running after the quick route was not accepted. */
@@ -611,28 +613,17 @@ class DownloadService : Service() {
      * The YouTube player clients used by the fast route, chosen for the yt-dlp runtime that is
      * actually installed on this phone AND for whether cookies are in use.
      *
-     * Rules applied to every client in the list:
-     *  - it must exist in that runtime (otherwise yt-dlp prints 'Skipping unsupported client' and
-     *    falls back to the slow "web" client, which is what caused the 2-3 minute start delay), and
-     *  - it must need neither a JavaScript player nor a GVS PO token, so the download starts
-     *    within a few seconds, and
-     *  - it must support cookies whenever cookies are being sent.
+     * The exact client capabilities are read from the yt-dlp runtime bundled
+     * with this app, rather than guessed from old release notes. In the installed
+     * 2026.12.04 runtime, both web_embedded and web_creator require GVS PO tokens
+     * for normal HTTPS/DASH formats; cookies by themselves do not supply those
+     * tokens. tv_samsung supports cookies and has no GVS PO-token policy, so it
+     * is the cookie-compatible quick client. visionos needs no PO token but does
+     * not support cookies, so it is used only for anonymous attempts.
      *
-     * The last rule matters a lot. In yt-dlp's INNERTUBE_CLIENTS table the client "visionos" has
-     * NO 'SUPPORTS_COOKIES' flag, so when the request is authenticated yt-dlp drops it with
-     *   "Skipping client \"visionos\" since it does not support cookies"
-     * and the fast route quietly degrades. "web_embedded", "tv" and "web_creator" all have
-     * 'SUPPORTS_COOKIES: True' and no PO-token requirement, so they are the right clients
-     * whenever a signed-in session is being used (which is exactly the VPN case, where the
-     * signed-in cookies are what makes YouTube answer at all).
-     *
-     * "tv_downgraded" is deliberately NOT used. It used to be yt-dlp's own default
-     * for a signed-in account, but the maintainers report that it "has been dead
-     * for some time": it answers with "The page needs to be reloaded" or
-     * "Sign in to confirm you're not a bot", and that refusal is what made a
-     * signed-in download sit on "Starting" and then fail. "web_creator" is the
-     * client yt-dlp uses for an authenticated account instead, and it needs
-     * neither the JavaScript player nor a PO token.
+     * Avoiding web_embedded/web_creator here is important: yt-dlp can reject
+     * their formats before the selected height is considered, leaving the app
+     * with a misleading "quality unavailable" failure and causing slow retries.
      *
      * The order matters: yt-dlp tries the clients from the END of the list to the start
      * (`clients = clients[::-1]` in `_extract_player_responses`), so the client written LAST is
@@ -645,42 +636,19 @@ class DownloadService : Service() {
         // to keep "yt-dlp's current, maintained client list" and to remove only
         // the one client that misbehaves.
         //
-        // The clients that are removed here:
-        //
-        //  - "tv_downgraded" - the client that yt-dlp used for a signed-in
-        //    account. The maintainers report that it "has been dead for some
-        //    time": it answers with "The page needs to be reloaded". That is
-        //    the refusal that made a signed-in download sit on "Starting" and
-        //    then fail.
-        //  - "tv" - a check of the clients on the current release shows it
-        //    answers with "The page needs to be reloaded" as well.
-        //  - "tv_samsung" - on the releases from October 2026 on it answers
-        //    with 403 straight away (the URLs only start working after a few
-        //    seconds), so it makes a download look broken.
-        //
-        // What is left is the maintained default set, which on the runtime of
-        // this app is "visionos" and "web_embedded" - both work without a PO
-        // token, and "web_embedded" is the one that carries a signed-in
-        // session.
-        //
-        // "visionos" is not used when cookies are sent: it has no
-        // SUPPORTS_COOKIES flag, so yt-dlp drops it with
-        //   "Skipping client \"visionos\" since it does not support cookies"
-        // and the route quietly degrades.
         val version = YoutubeDLManager.runtimeVersion(this)
         val hasVisionOs = versionSupportsVisionOs(version)
-        val clients = ArrayList<String>()
-        if (withCookies) {
-            // The signed-in session needs a client that supports cookies.
-            clients.add("web_embedded")
-            clients.add("web_creator")
-        } else {
-            if (hasVisionOs) {
-                clients.add("visionos")
-            }
-            clients.add("web_embedded")
+        return when {
+            // In this runtime, this client accepts the signed-in cookies and
+            // does not require a GVS PO token. It is the fastest supported
+            // authenticated path for downloads behind VPN as well.
+            withCookies -> "tv_samsung"
+            // visionos is token-free but does not accept cookies. When the
+            // installed runtime predates it, use Samsung TV as the compatible
+            // fallback rather than asking for an unsupported client.
+            hasVisionOs -> "visionos"
+            else -> "tv_samsung"
         }
-        return clients.joinToString(",")
     }
 
     /** True when the given yt-dlp release (e.g. "2026.12.02") is new enough to know "visionos". */
@@ -836,12 +804,23 @@ class DownloadService : Service() {
         request.addOption("--continue")
         request.addOption("--no-overwrites")
         request.addOption("--no-mtime")
-        if (platform != "YouTube") {
+        if (platform == "Facebook") {
             request.addOption("--no-warnings")
-            // Social extractors benefit from a few extra retries on transient blocks.
-            request.addOption("--retries", "25")
-            request.addOption("--fragment-retries", "25")
-            request.addOption("--socket-timeout", "30")
+            // Keep the first page request responsive. The old 25-retry / 30s
+            // timeout policy could leave a public Facebook link on "Starting"
+            // for minutes before yt-dlp reported a transient network refusal.
+            // A couple of short retries cover brief mobile-network hiccups
+            // without making the common case wait.
+            request.addOption("--retries", "2")
+            request.addOption("--fragment-retries", "5")
+            request.addOption("--extractor-retries", "2")
+            request.addOption("--socket-timeout", "12")
+        } else if (platform != "YouTube") {
+            request.addOption("--no-warnings")
+            request.addOption("--retries", "5")
+            request.addOption("--fragment-retries", "8")
+            request.addOption("--extractor-retries", "2")
+            request.addOption("--socket-timeout", "15")
         } else if (fast) {
             // The fast route must answer quickly, so it does not retry inside
             // yt-dlp. When it is refused the app itself moves on to the next
@@ -938,10 +917,16 @@ class DownloadService : Service() {
             // that solves the JavaScript challenge, and the library always adds
             // "--js-runtimes quickjs", so the player is available. It is the
             // last resort when the token-free clients are refused.
+            // In the bundled yt-dlp 2026.12.04 runtime, web_embedded and
+            // web_creator both require a GVS PO token for normal HTTPS/DASH
+            // formats. Cookies alone do not provide that token. tv_samsung is
+            // the maintained authenticated client in this runtime that accepts
+            // cookies without a PO token; web remains the JS-capable fallback.
+            // yt-dlp reverses this list, so put tv_samsung last to try it first.
             val fullClients = if (cookieFile != null) {
-                "web_embedded,web_creator,web"
+                "web,tv_samsung"
             } else {
-                "visionos,web_embedded,web"
+                "web,visionos"
             }
             request.addOption(
                 "--extractor-args",

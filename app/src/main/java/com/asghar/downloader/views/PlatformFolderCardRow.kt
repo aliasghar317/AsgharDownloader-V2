@@ -99,11 +99,10 @@ class PlatformFolderCardRow @JvmOverloads constructor(
         val side = dp(CardFrameSpec.ROW_SIDE_MARGIN_DP)
         val max = dp(CardFrameSpec.MAX_ROW_WIDTH_DP)
         val rowWidth = (parentWidthPx - 2 * side).coerceAtLeast(1).coerceAtMost(max)
-        val rowHeight = if (imageMode) {
-            (rowWidth / CardFrameSpec.IMAGE_ASPECT).roundToInt().coerceAtLeast(1)
-        } else {
-            dp(82f)
-        }
+        // Keep one geometry in both image-art and fallback modes. Previously
+        // a late frame load changed rows from 82dp to the artwork aspect ratio,
+        // visibly resizing and moving every folder card while the list refreshed.
+        val rowHeight = (rowWidth / CardFrameSpec.IMAGE_ASPECT).roundToInt().coerceAtLeast(1)
         val lp = layoutParams ?: return
         val centeredMargin = ((parentWidthPx - rowWidth) / 2).coerceAtLeast(0)
         if (lp.width != rowWidth || lp.height != rowHeight || lp is android.view.ViewGroup.MarginLayoutParams &&

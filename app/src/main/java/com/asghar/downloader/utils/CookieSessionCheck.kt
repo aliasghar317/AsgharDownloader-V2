@@ -66,7 +66,7 @@ object CookieSessionCheck {
         val now = System.currentTimeMillis()
         val entry = cache[key(file)]
         if (entry != null) {
-            val life = if (entry.state == State.ALIVE) CACHE_MS_ALIVE else CACHE_MS
+            val life = if (entry.state == State.ALIVE && entry.failures == 0) CACHE_MS_ALIVE else CACHE_MS
             if (now - entry.checkedAt < life) return entry.state
         }
         // The cache is also kept on disk, so the answer survives an app restart.
@@ -77,7 +77,7 @@ object CookieSessionCheck {
         val fails = stored.getInt(k + ".fail", 0)
         if (st != null && at > 0L) {
             val state = runCatching { State.valueOf(st) }.getOrDefault(State.UNKNOWN)
-            val life = if (state == State.ALIVE) CACHE_MS_ALIVE else CACHE_MS
+            val life = if (state == State.ALIVE && fails == 0) CACHE_MS_ALIVE else CACHE_MS
             if (now - at < life) {
                 cache[k] = Entry(state, at, fails)
                 return state
@@ -104,13 +104,13 @@ object CookieSessionCheck {
             // A set is only called dead after it has failed twice in a row. One
             // odd answer from YouTube (a hiccup, a rate limit, a wrong page) is
             // not enough to throw a working set away.
-            val finalState = if (result == State.DEAD && previousFailures + 1 < FAILURES_BEFORE_DEAD) {
+            val failures = if (result == State.DEAD) previousFailures + 1 else 0
+            val finalState = if (result == State.DEAD && failures < FAILURES_BEFORE_DEAD) {
                 Log.d(TAG, "one refusal for $k - not calling it dead yet")
                 State.ALIVE
             } else {
                 result
             }
-            val failures = if (finalState == State.DEAD) previousFailures + 1 else 0
             val entry = Entry(finalState, now, failures)
             cache[k] = entry
             stored.edit()
@@ -155,7 +155,12 @@ object CookieSessionCheck {
                 if (code in 300..399 && location.contains("accounts.google.com", ignoreCase = true)) {
                     return State.DEAD
                 }
-                if (code == 401 || code == 403) return State.DEAD
+                // 401/403 can be caused by the VPN exit IP, rate limits, or an
+                // intermediate network filter; they do not prove that the cookie
+                // session itself is signed out. Treat them as inconclusive so a
+                // working default session is not discarded merely because the
+                // network route changed. Only an explicit sign-in redirect/page
+                // below is strong enough evidence to mark a set dead.
                 if (code == 200) {
                     // The account page of a signed-out visitor asks for a
                     // sign-in. A signed-in one shows the account menu instead.

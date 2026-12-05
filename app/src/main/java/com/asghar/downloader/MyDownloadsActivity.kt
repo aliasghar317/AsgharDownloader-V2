@@ -223,7 +223,7 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     private fun dp(value: Float): Int = (value * resources.displayMetrics.density).roundToInt()
 
-    private fun updateBackgroundBounds() {
+    private fun applyBackgroundBounds() {
         if (!backgroundArtMode) return
         val width = binding.root.width
         val height = binding.root.height

@@ -124,11 +124,16 @@ class HomeBackgroundView @JvmOverloads constructor(
         }
         val side = ((w - imageWidth) / 2f).coerceAtLeast(0f)
 
+        // The picture is made a little smaller than the screen, so that
+        // a thin rim of the plain colour of the background is seen at
+        // the edges of the screen and the picture does not bleed over
+        // them.
+        val rim = HomeBgSpec.PICTURE_RIM * w
         dstRectF.set(
-            side,
-            0f,
-            side + imageWidth,
-            drawHeight
+            side + rim,
+            rim,
+            side + imageWidth - rim,
+            drawHeight - rim
         )
         dstRect.set(
             dstRectF.left.toInt(),
@@ -142,7 +147,6 @@ class HomeBackgroundView @JvmOverloads constructor(
         rightColumn = if (tooTall && side > 0f) bmp.width - 1 else -1
         bottomRow = if (!tooTall && h > drawHeight) bmp.height - 1 else -1
     }
-
     /**
      * Paints over a part of the picture, so that the app can draw
      * something of its own there.

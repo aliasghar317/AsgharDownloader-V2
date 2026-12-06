@@ -38,6 +38,16 @@ object HomeBgSpec {
     const val REF_IMAGE_WIDTH = 841f
     const val REF_IMAGE_HEIGHT = 1870f
 
+    /**
+     * The thin rim of plain colour that is left at the edges of the
+     * screen, so that the picture does not bleed over them.
+     *
+     * It is a fraction of the width of the screen. Two dp on a screen of
+     * three hundred and sixty dp is a little under one percent, and the
+     * rim is a little wider than that, so that it can be seen.
+     */
+    const val PICTURE_RIM = 0.012f
+
     // ------------------------------------------------------------------
     // The places of the picture. Each one is a pair of ranges.
     // ------------------------------------------------------------------
@@ -54,20 +64,33 @@ object HomeBgSpec {
     const val CROWN_T = 0.052f
     const val CROWN_B = 0.092f
 
-    /** The name of the app, under the crown. */
-    const val TITLE_L = 0.380f
-    const val TITLE_R = 0.875f
-    const val TITLE_CENTER_Y = 0.113f
-    const val TITLE_HEIGHT = 0.050f
+    /**
+     * The name of the app, under the crown.
+     *
+     * The name was measured from the picture that was on the screen
+     * before: it began a little to the right of where it begins now, and
+     * it sat a little higher. The left end now stands clear of the tile
+     * of the app, the right end still stops short of the crown, and the
+     * whole name sits a little lower than it did.
+     */
+    const val TITLE_L = 0.233f
+    const val TITLE_R = 0.840f
+    const val TITLE_CENTER_Y = 0.098f
+    const val TITLE_HEIGHT = 0.062f
 
-    /** The line under the name: the words and the two short lines. */
-    const val TAGLINE_Y = 0.143f
-    const val TAGLINE_LINE_L_L = 0.380f
-    const val TAGLINE_LINE_L_R = 0.435f
-    const val TAGLINE_TEXT_L = 0.452f
-    const val TAGLINE_TEXT_R = 0.803f
-    const val TAGLINE_LINE_R_L = 0.820f
-    const val TAGLINE_LINE_R_R = 0.875f
+    /**
+     * The line under the name: the words and the two short lines.
+     *
+     * The three words sit in the middle of the picture now, and the line
+     * is a little lower, so that the name above it has room to grow.
+     */
+    const val TAGLINE_Y = 0.152f
+    const val TAGLINE_LINE_L_L = 0.372f
+    const val TAGLINE_LINE_L_R = 0.425f
+    const val TAGLINE_TEXT_L = 0.430f
+    const val TAGLINE_TEXT_R = 0.820f
+    const val TAGLINE_LINE_R_L = 0.838f
+    const val TAGLINE_LINE_R_R = 0.890f
 
     /** The field of the link and the place of the text in it. */
     const val LINK_L = 0.054f
@@ -90,9 +113,20 @@ object HomeBgSpec {
     const val DOWNLOAD_R = 0.954f
     const val DOWNLOAD_T = 0.310f
     const val DOWNLOAD_B = 0.373f
-    const val DOWNLOAD_CENTER_Y = 0.341f
-    const val DOWNLOAD_TEXT_L = 0.395f
-    const val DOWNLOAD_TEXT_R = 0.730f
+    const val DOWNLOAD_CENTER_Y = 0.3468f
+    /**
+     * The word on the pill and the arrow that stands in front of it.
+     *
+     * The arrow is drawn in the picture itself. The word used to stand
+     * a little higher than the arrow and a little too close to it, so
+     * that the top of the letter D touched the arrow. The word now
+     * stands on the same line as the arrow, and it begins a little to
+     * the right of it.
+     */
+    const val DOWNLOAD_ARROW_L = 0.268f
+    const val DOWNLOAD_ARROW_R = 0.331f
+    const val DOWNLOAD_TEXT_L = 0.344f
+    const val DOWNLOAD_TEXT_R = 0.700f
 
     /** The card of the qualities and the tab on its corner. */
     const val QUALITY_L = 0.043f
@@ -103,12 +137,19 @@ object HomeBgSpec {
     const val QUALITY_TAB_R = 0.434f
     const val QUALITY_TAB_T = 0.393f
     const val QUALITY_TAB_B = 0.434f
-    const val QUALITY_TAB_TEXT_L = 0.170f
-    const val QUALITY_TAB_TEXT_R = 0.415f
+    const val QUALITY_TAB_TEXT_L = 0.145f
+    const val QUALITY_TAB_TEXT_R = 0.380f
     const val QUALITY_TAB_TEXT_CENTER_Y = 0.414f
 
-    /** The rings of the choices. */
-    const val RING_RADIUS = 0.025f
+    /**
+     * The rings of the choices.
+     *
+     * The radius was a little smaller than the rings of the picture, so
+     * that the bright ring of the chosen one sat inside the ring of the
+     * picture instead of on top of it. It is the size of the rings of the
+     * picture now.
+     */
+    const val RING_RADIUS = 0.030f
 
     /** The left column of the rings: the video qualities. */
     const val RING_LEFT_X = 0.109f
@@ -136,21 +177,21 @@ object HomeBgSpec {
     const val COOKIES_T = 0.636f
     const val COOKIES_B = 0.702f
     const val COOKIES_CENTER_Y = 0.669f
-    const val COOKIES_TEXT_L = 0.185f
-    const val COOKIES_TEXT_R = 0.405f
+    const val COOKIES_TEXT_L = 0.184f
+    const val COOKIES_TEXT_R = 0.470f
     const val COOKIES_LINE1_CENTER_Y = 0.659f
     const val COOKIES_LINE2_CENTER_Y = 0.678f
     const val COOKIES_CHECK_X = 0.434f
     const val COOKIES_DIVIDER_X = 0.495f
-    const val DATE_TEXT_L = 0.608f
-    const val DATE_TEXT_R = 0.762f
+    const val DATE_TEXT_L = 0.552f
+    const val DATE_TEXT_R = 0.820f
     const val UPDATE_L = 0.770f
     const val UPDATE_R = 0.933f
     const val UPDATE_T = 0.653f
     const val UPDATE_B = 0.688f
-    const val UPDATE_TEXT_L = 0.840f
-    const val UPDATE_TEXT_R = 0.926f
-    const val UPDATE_TEXT_CENTER_Y = 0.6705f
+    const val UPDATE_TEXT_L = 0.848f
+    const val UPDATE_TEXT_R = 0.918f
+    const val UPDATE_TEXT_CENTER_Y = 0.6545f
 
     /** The three round buttons and the pills under them. */
     const val ORB_Y = 0.759f
@@ -177,11 +218,6 @@ object HomeBgSpec {
     const val FOOTER_TEXT_L = 0.265f
     const val FOOTER_TEXT_R = 0.735f
     const val FOOTER_TEXT_CENTER_Y = 0.854f
-    /** The dark patch that is painted over the lines of the picture. */
-    const val FOOTER_PATCH_L = 0.230f
-    const val FOOTER_PATCH_R = 0.770f
-    const val FOOTER_PATCH_T = 0.838f
-    const val FOOTER_PATCH_B = 0.906f
     /** The star and the two short lines under the words. */
     const val STAR_CENTER_X = 0.500f
     const val STAR_CENTER_Y = 0.898f

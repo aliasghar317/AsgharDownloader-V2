@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The round button of a choice of the quality.
+
+    The card and the names of the choices are in the picture of the
+    background, and the bright ring of the chosen one is drawn by the
+    app. The button of the choice is therefore hidden.
+
+    It is not removed, though. A RadioButton that has no button of its
+    own takes the tap only where its words are, and the words are
+    hidden as well, so that the choice could not be made by tapping it.
+    This drawable is a round button of the size of the ring of the
+    picture, but it cannot be seen, so that the whole of the ring can
+    be tapped and the choice is made.
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@android:color/transparent" />
+</selector>

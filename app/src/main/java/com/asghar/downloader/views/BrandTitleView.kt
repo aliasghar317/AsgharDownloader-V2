@@ -41,11 +41,13 @@ class BrandTitleView @JvmOverloads constructor(
     /**
      * The size of the name in the reference design.
      *
-     * The name was a little small on the screen: it did not fill the
-     * space between the tile of the app and the crown. It is a little
-     * larger now, and it is still shrunk when it does not fit.
+     * The name was made larger twice and both times it was too large: it
+     * stood over the tile of the app and over the crown of the picture.
+     * It is a little larger than it was at the start and a little smaller
+     * than it was the last time, and it is still shrunk when it does not
+     * fit the place it is given.
      */
-    private val designSizeSp = 23f
+    private val designSizeSp = 21f
 
     /** The smallest the name is allowed to shrink to, so it stays legible. */
     private val minSizeSp = 12f

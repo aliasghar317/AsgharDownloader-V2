@@ -19,6 +19,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import com.asghar.downloader.databinding.ActivityMainBinding
+import com.asghar.downloader.views.BrandTypefaces
 import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.services.DownloadService
 import com.asghar.downloader.utils.CookieStore
@@ -402,12 +403,16 @@ class MainActivity : AppCompatActivity() {
             HomeBgSpec.FOOTER_TEXT_R, HomeBgSpec.FOOTER_TEXT_CENTER_Y + 0.010f,
             alignEnd = false
         )
-        // The lines of the picture are painted over, so that the words
-        // stand clear of them.
-        binding.homeBg.setPatch(
-            HomeBgSpec.FOOTER_PATCH_L, HomeBgSpec.FOOTER_PATCH_T,
-            HomeBgSpec.FOOTER_PATCH_R, HomeBgSpec.FOOTER_PATCH_B,
-            10f * resources.displayMetrics.density
+        // The lines of the picture used to be painted over with a dark
+        // patch, so that the words would stand clear of them. The patch
+        // was much wider than the words and it showed as a black box at
+        // the bottom of the screen. The words now stand on the lines
+        // with a shadow around them instead, so nothing is painted over.
+        binding.tvFooterTagline.setShadowLayer(
+            5f * resources.displayMetrics.density,
+            0f,
+            0f,
+            0xFF000000.toInt()
         )
 
         // The part that turns over when the download is started.
@@ -515,9 +520,21 @@ class MainActivity : AppCompatActivity() {
             button.setTextColor(android.graphics.Color.TRANSPARENT)
             button.textSize = 1f
             button.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            button.setButtonDrawable(null)
+            // The button of the choice is not taken away. A RadioButton
+            // without a button of its own takes the tap only where its
+            // words are, and its words are hidden as well, so that the
+            // choice could not be made by tapping it. The button is
+            // therefore kept, but it cannot be seen.
+            button.setButtonDrawable(R.drawable.invisible_radio_button)
             button.gravity = android.view.Gravity.CENTER_VERTICAL
             button.setPadding(0, 0, 0, 0)
+            // The choice is made by the tap itself and not by the
+            // button of the choice, so that the whole of the row of the
+            // ring can be tapped, and not only the little button.
+            button.setOnClickListener {
+                if (!button.isChecked) group.check(button.id)
+                syncQualitySelection()
+            }
 
             stackedTop += rowHeight
         }
@@ -620,6 +637,11 @@ class MainActivity : AppCompatActivity() {
         params.leftMargin = (rect[0] + left * width).toInt()
         params.topMargin = (rect[1] + top * height).toInt()
         view.layoutParams = params
+        // Every word of the home screen is written in the face that
+        // travels with the app, so that the screen looks the same on
+        // every phone and the words never fall back to the serif face
+        // of the system.
+        view.typeface = BrandTypefaces.bold(this)
         // The text keeps its own size, but it is made smaller when the
         // place is too narrow for it. The size of a TextView is kept in
         // pixels, so it is turned back into points before it is used.
@@ -627,7 +649,7 @@ class MainActivity : AppCompatActivity() {
         val sizeSp = if (scaled > 0f) view.textSize / scaled else view.textSize
         androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
             view,
-            (sizeSp * 0.8f).toInt().coerceAtLeast(6),
+            (sizeSp * 0.62f).toInt().coerceAtLeast(6),
             sizeSp.toInt().coerceAtLeast(7),
             1,
             android.util.TypedValue.COMPLEX_UNIT_SP
@@ -677,12 +699,19 @@ class MainActivity : AppCompatActivity() {
      */
     private fun syncQualitySelection() {
         val group = binding.rgQuality
-        val checked = group.checkedRadioButtonId
-        if (checked == -1) return
         val order = listOf(
             binding.rb4k, binding.rb1080p, binding.rb720p,
             binding.rb480p, binding.rb360p, binding.rb240p, binding.rbMp3
         )
+        var checked = group.checkedRadioButtonId
+        if (checked == -1) {
+            // The group can be empty for a moment, while the list of the
+            // choices is built again. The first choice is then the one
+            // that is on, so that the dot is never missing.
+            val first = order.firstOrNull { group.indexOfChild(it) >= 0 } ?: return
+            group.check(first.id)
+            checked = first.id
+        }
         val index = order.indexOfFirst { it.id == checked }
         if (index < 0) return
         binding.homeOverlay.setSelected(index)
@@ -793,6 +822,11 @@ class MainActivity : AppCompatActivity() {
 
         // 2) The texts.
         RemoteConfig.label(this, "download")?.let { binding.btnDownload.text = it }
+        // The words of the line under the name are put back after the
+        // settings have been read, because the settings can bring a new
+        // line with it, and then the dots of that line have to be
+        // painted as well.
+        paintTheBullets(binding.tvTagline)
         RemoteConfig.label(this, "quality")?.let { binding.tvQualityLabel.text = it }
         RemoteConfig.label(this, "url_hint")?.let { binding.etUrl.hint = it }
         RemoteConfig.label(this, "whatsapp")?.let { binding.tvWhatsappLabel.text = it }
@@ -933,6 +967,11 @@ class MainActivity : AppCompatActivity() {
         // one is used.
         val toCheck = if (checkedId >= 0) checkedId else firstId
         if (toCheck >= 0) group.check(toCheck)
+        // The group only tells the app when the choice really changes.
+        // When the same choice is put back, it says nothing at all, and
+        // then the dot of the chosen quality would stay missing. So the
+        // dot is set here as well, every time the list is built.
+        syncQualitySelection()
     }
 
     /** The look of the app: "dark", "purple" or "light". */

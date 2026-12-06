@@ -177,7 +177,7 @@
                 android:maxLines="1"
                 android:text="Cookies"
                 android:textColor="#FFFFFF"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <!--
@@ -192,7 +192,7 @@
                 android:maxLines="1"
                 android:text="Enjoy fast downloads"
                 android:textColor="#D6D8F0"
-                android:textSize="12sp" />
+                android:textSize="11sp" />
 
             <!--
                 The engine of the app: the date of the release and the
@@ -221,7 +221,7 @@
                     android:maxLines="1"
                     android:text="Checking…"
                     android:textColor="#FFFFFF"
-                    android:textSize="14sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <!--
@@ -236,7 +236,7 @@
                     android:maxLines="1"
                     android:text="Last Updated"
                     android:textColor="#D6D8F0"
-                    android:textSize="12sp" />
+                    android:textSize="11sp" />
 
                 <!--
                     The Update button. The pill and the refresh picture
@@ -255,7 +255,7 @@
                     android:maxLines="1"
                     android:text="Update"
                     android:textColor="#FFFFFF"
-                    android:textSize="13sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
             </FrameLayout>
         </FrameLayout>

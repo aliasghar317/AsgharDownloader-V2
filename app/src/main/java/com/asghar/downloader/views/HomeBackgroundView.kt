@@ -152,14 +152,15 @@ class HomeBackgroundView @JvmOverloads constructor(
      */
     fun setPatch(left: Float, top: Float, right: Float, bottom: Float, feather: Float) {
         val bmp = bitmap ?: return
-        val scale = width.toFloat() / bmp.width
-        patch = RectF(
-            left * bmp.width * scale,
-            top * bmp.height * scale,
-            right * bmp.width * scale,
-            bottom * bmp.height * scale
-        )
-        patchFeather = feather
+        // The place is given in fractions of the picture, and it is turned
+        // into the place on the screen with the same way the picture
+        // itself is drawn.
+        val x0 = dstRectF.left + left * dstRectF.width()
+        val x1 = dstRectF.left + right * dstRectF.width()
+        val y0 = dstRectF.top + top * dstRectF.height()
+        val y1 = dstRectF.top + bottom * dstRectF.height()
+        patch = RectF(x0, y0, x1, y1)
+        patchFeather = feather * dstRectF.width() / bmp.width
         invalidate()
     }
 
@@ -172,6 +173,18 @@ class HomeBackgroundView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         val bmp = bitmap ?: return
         if (bmp.width == 0 || bmp.height == 0) return
+
+        // The picture itself. It is drawn first, and the rectangles of
+        // the picture and of the screen are set again here, because the
+        // columns on the sides use them as well.
+        srcRect.set(0, 0, bmp.width, bmp.height)
+        dstRect.set(
+            dstRectF.left.toInt(),
+            dstRectF.top.toInt(),
+            dstRectF.right.toInt(),
+            dstRectF.bottom.toInt()
+        )
+        canvas.drawBitmap(bmp, srcRect, dstRect, paint)
 
         // The first and the last column, stretched into the space on the
         // sides, when the picture was made shorter than the screen.
@@ -186,8 +199,6 @@ class HomeBackgroundView @JvmOverloads constructor(
                 canvas.drawBitmap(bmp, srcRect, dstRect, paint)
             }
         }
-        // The picture itself.
-        canvas.drawBitmap(bmp, srcRect, dstRect, paint)
 
         // The last row, stretched into the space below, when the picture
         // was not as tall as the screen.
@@ -228,8 +239,19 @@ class HomeBackgroundView @JvmOverloads constructor(
      *  find the same places in it. */
     fun imageScale(): Float {
         val bmp = bitmap ?: return 1f
-        return width.toFloat() / bmp.width
+        return dstRectF.width() / bmp.width
     }
+
+    /**
+     * Where the picture stands on the screen: the left edge, the top
+     * edge, the width and the height.
+     *
+     * The parts that are drawn on top of the picture need this, because
+     * the picture does not always fill the screen.
+     */
+    fun pictureRect(): FloatArray = floatArrayOf(
+        dstRectF.left, dstRectF.top, dstRectF.width(), dstRectF.height()
+    )
 
     /** The picture, so that a part of it can be shown by another view. */
     fun image(): Bitmap? = bitmap

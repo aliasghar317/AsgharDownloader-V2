@@ -122,9 +122,10 @@
                 android:id="@+id/tvQualityLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Select Quality"
+                android:letterSpacing="0.06"
+                android:text="SELECT QUALITY"
                 android:textColor="#FFFFFF"
-                android:textSize="17sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <RadioGroup
@@ -175,7 +176,7 @@
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="Cookies"
+                android:text="Cookies Active"
                 android:textColor="#FFFFFF"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -192,7 +193,7 @@
                 android:maxLines="1"
                 android:text="Enjoy fast downloads"
                 android:textColor="#D6D8F0"
-                android:textSize="8.5sp" />
+                android:textSize="8sp" />
 
             <!--
                 The engine of the app: the date of the release and the
@@ -221,7 +222,7 @@
                     android:maxLines="1"
                     android:text="Checking…"
                     android:textColor="#FFFFFF"
-                    android:textSize="11sp"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <!--
@@ -236,7 +237,8 @@
                     android:maxLines="1"
                     android:text="Last Updated"
                     android:textColor="#D6D8F0"
-                    android:textSize="10sp" />
+                    android:textSize="8.5sp"
+                    android:textStyle="italic" />
 
                 <!--
                     The Update button. The pill and the refresh picture

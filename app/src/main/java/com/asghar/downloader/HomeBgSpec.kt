@@ -91,8 +91,8 @@ object HomeBgSpec {
      * away from them, or they would stand behind the first and the last
      * word.
      */
-    const val TAGLINE_LINE_L_L = 0.270f
-    const val TAGLINE_LINE_L_R = 0.320f
+    const val TAGLINE_LINE_L_L = 0.150f
+    const val TAGLINE_LINE_L_R = 0.240f
     /**
      * The three words.
      *
@@ -100,10 +100,10 @@ object HomeBgSpec {
      * cut off at the end of it. It is wider now, so that "Premium" is
      * whole, and it still stands in the middle of the picture.
      */
-    const val TAGLINE_TEXT_L = 0.330f
-    const val TAGLINE_TEXT_R = 0.670f
-    const val TAGLINE_LINE_R_L = 0.680f
-    const val TAGLINE_LINE_R_R = 0.730f
+    const val TAGLINE_TEXT_L = 0.250f
+    const val TAGLINE_TEXT_R = 0.750f
+    const val TAGLINE_LINE_R_L = 0.760f
+    const val TAGLINE_LINE_R_R = 0.850f
 
     /** The field of the link and the place of the text in it. */
     const val LINK_L = 0.054f
@@ -163,32 +163,31 @@ object HomeBgSpec {
     /**
      * The rings of the choices.
      *
-     * The radius is the size of the rings of the picture, so that the
-     * bright ring of the chosen one stands exactly on the ring of the
-     * picture and not inside it.
+     * The baked rings of the background picture are used directly.
+     * Only the glowing center dot of the selected quality is drawn
+     * inside the selected baked ring.
      */
-    const val RING_RADIUS = 0.0437f
+    const val RING_RADIUS = 0.030f
+    const val RING_DOT_RADIUS = 0.0135f
 
     /**
-     * The left column of the rings: the video qualities.
-     *
-     * The rings of the picture were measured in the picture itself: the
-     * middle of the circle of the picture is at nine parts of a hundred
-     * of its width. The place was a little to the right of that before,
-     * and the bright ring of the chosen one stood away from the ring of
-     * the picture.
+     * The left column of the rings: the video qualities (4K, 1080p, 720p).
+     * Measured directly in the background picture at center x = 91.8px / 841px.
      */
-    const val RING_LEFT_X = 0.0892f
-    const val RING_LEFT_Y_1 = 0.465f
-    const val RING_LEFT_Y_2 = 0.505f
-    const val RING_LEFT_Y_3 = 0.543f
+    const val RING_LEFT_X = 0.1091f
+    const val RING_LEFT_Y_1 = 0.4650f
+    const val RING_LEFT_Y_2 = 0.5050f
+    const val RING_LEFT_Y_3 = 0.5430f
 
-    /** The middle column of the rings: the smaller qualities and the audio. */
-    const val RING_MIDDLE_X = 0.480f
-    const val RING_MIDDLE_Y_1 = 0.465f
-    const val RING_MIDDLE_Y_2 = 0.503f
-    const val RING_MIDDLE_Y_3 = 0.540f
-    const val RING_MIDDLE_Y_4 = 0.578f
+    /**
+     * The middle column of the rings: 480p, 360p, 240p, MP3.
+     * Measured directly in the background picture at center x = 403.8px / 841px.
+     */
+    const val RING_MIDDLE_X = 0.4801f
+    const val RING_MIDDLE_Y_1 = 0.4650f
+    const val RING_MIDDLE_Y_2 = 0.5030f
+    const val RING_MIDDLE_Y_3 = 0.5400f
+    const val RING_MIDDLE_Y_4 = 0.5780f
 
     /** The places that can be tapped to choose a quality. */
     const val QUALITY_ROW_LEFT_L = 0.060f
@@ -206,49 +205,42 @@ object HomeBgSpec {
     /**
      * The words of the bar of the cookies.
      *
-     * The place is a little wider now, because the words of the line
-     * were running into the green circle of the picture, and the last
-     * letter of the second line was hidden behind it.
+     * The place leaves ample breathing room before the green check circle
+     * at 0.434, so words never collide or get hidden behind it.
      */
     const val COOKIES_TEXT_L = 0.170f
-    const val COOKIES_TEXT_R = 0.420f
+    const val COOKIES_TEXT_R = 0.410f
     const val COOKIES_LINE1_CENTER_Y = 0.659f
     const val COOKIES_LINE2_CENTER_Y = 0.678f
     const val COOKIES_CHECK_X = 0.434f
     const val COOKIES_DIVIDER_X = 0.495f
     /**
      * The date of the engine and the words under it.
-     *
-     * The place ends before the pill of the Update button of the
-     * picture, so that the date is never cut off by it.
+     * Starts right after the calendar icon (0.585) and ends before the
+     * Update pill (0.765), giving enough room so the date is never cut off.
      */
-    const val DATE_TEXT_L = 0.602f
-    const val DATE_TEXT_R = 0.762f
+    const val DATE_TEXT_L = 0.585f
+    const val DATE_TEXT_R = 0.765f
     /** The pink pill of the Update button, which is in the picture. */
-    const val UPDATE_L = 0.770f
+    const val UPDATE_L = 0.767f
     const val UPDATE_R = 0.933f
-    const val UPDATE_T = 0.653f
-    const val UPDATE_B = 0.688f
+    const val UPDATE_T = 0.648f
+    const val UPDATE_B = 0.690f
     /**
      * The word of the Update button.
      *
-     * The picture of the refresh stands at the left of the pill, and
-     * the word stands on its right, inside the pill. The word is
-     * smaller than it was, so that it stays inside the pill, and it
-     * stands a little higher, because it was sitting on the lower edge
-     * of the pill.
+     * The refresh icon in the background ends at 0.818, so the text
+     * space begins at 0.822 and ends at 0.930. The word is centered
+     * inside this space so it never clips or overlaps the icon.
      */
-    const val UPDATE_TEXT_L = 0.842f
-    const val UPDATE_TEXT_R = 0.928f
+    const val UPDATE_TEXT_L = 0.822f
+    const val UPDATE_TEXT_R = 0.930f
     /** The middle of the pill of the Update button. */
-    const val UPDATE_CENTER_Y = 0.6705f
+    const val UPDATE_CENTER_Y = 0.669f
     /**
      * The middle of the word of the Update button.
-     *
-     * It is a little above the middle of the pill, because the word was
-     * sitting on the lower edge of the pill.
      */
-    const val UPDATE_TEXT_CENTER_Y = 0.6620f
+    const val UPDATE_TEXT_CENTER_Y = 0.669f
 
     /** The three round buttons and the pills under them. */
     const val ORB_Y = 0.759f

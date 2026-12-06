@@ -2,84 +2,36 @@
 <!--
     The home screen of the app.
 
-    The screen stands on the neon backdrop of the reference design: a deep
-    black ground with glowing ribbons in the corners and soft waves along
-    the bottom edge. The backdrop is painted by a view, because shape
-    drawables cannot blur, and it never takes a touch - it is only paint
-    behind the content.
+    The ground of the screen is one picture, and it already holds the
+    frames of everything that is on the screen: the app icon, the crown,
+    the field of the link, the DOWNLOAD pill, the card of the qualities,
+    the bar of the cookies and the three round buttons. What is written
+    on top of it is put on the screen by the app, and it has to land on
+    those frames. The places are written down in HomeBgSpec, and the
+    parts are put on their places when the screen is measured.
+
+    The old views are all here still - they keep their names, their
+    listeners and their logic - but their looks are hidden, because the
+    picture shows them already. Only the words are drawn by the app.
+
+    The boxes are all boxes of the same kind, so that every part can be
+    put on its own place of the picture.
 -->
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/homeRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background"
-    android:clipChildren="false"
-    android:clipToPadding="false"
-    android:padding="18dp">
+    android:background="@color/background">
 
     <!--
-        The neon backdrop. It never takes touches: it is only paint.
-
-        The margins are negative on purpose: the screen has a margin of
-        18dp for the content, but the backdrop has to reach every edge
-        of the screen, so it is pulled back under the margin and under
-        the bars of the system.
+        The picture of the background. It is fixed: it never scrolls.
     -->
-    <com.asghar.downloader.views.NeonBackgroundView
-        android:id="@+id/neonBg"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:layout_marginStart="-90dp"
-        android:layout_marginTop="-90dp"
-        android:layout_marginEnd="-90dp"
-        android:layout_marginBottom="-90dp"
-        android:importantForAccessibility="no"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <!--
-        The name of the app at the top of the home screen.
-
-        The name is painted by the view itself, because it carries two
-        colour ramps and a moving shine that a plain TextView cannot.
-        The view shrinks the type until the whole name fits the width it
-        is given, so the first and the last letter never leave the
-        screen, whatever the phone is.
-    -->
-    <FrameLayout
-        android:id="@+id/titleHolder"
-        android:layout_width="0dp"
-        android:layout_height="58dp"
-        android:layout_marginTop="8dp"
-        android:clipChildren="false"
-        android:clipToPadding="false"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
-
-        <com.asghar.downloader.views.BrandTitleView
-            android:id="@+id/tvTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal|bottom"
-            android:layout_marginBottom="4dp" />
-
-        <!--
-            The golden crown that sits above the name. It is drawn as a
-            sticker on the corner of the name, in the same gold as the
-            brand.
-        -->
-        <ImageView
-            android:id="@+id/ivTitleCrown"
-            android:layout_width="30dp"
-            android:layout_height="24dp"
-            android:layout_gravity="center_horizontal|top"
-            android:layout_marginTop="2dp"
-            android:contentDescription="@string/app_name"
-            android:src="@drawable/ic_crown" />
-    </FrameLayout>
+    <com.asghar.downloader.views.HomeBackgroundView
+        android:id="@+id/homeBg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no" />
 
     <!--
         The parts of the home screen.
@@ -89,98 +41,94 @@
         new APK. Every part has an id of its own; the settings file names
         them and puts them in the order it wants.
     -->
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/homeSections"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:layout_marginTop="10dp"
-        android:orientation="vertical"
-        app:layout_constraintBottom_toTopOf="@id/tvEngineStatus"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/titleHolder">
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
 
         <!--
             The link and the download button.
         -->
-        <LinearLayout
+        <FrameLayout
             android:id="@+id/sectionUrl"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:layout_height="match_parent">
 
+            <!--
+                The field of the link. Its frame is in the picture, so
+                the field itself has no background and no border; it only
+                writes the words on the frame.
+            -->
             <EditText
                 android:id="@+id/etUrl"
                 android:layout_width="match_parent"
-                android:layout_height="88dp"
-                android:background="@drawable/edittext_bg"
-                android:gravity="top|start"
+                android:layout_height="wrap_content"
+                android:background="@null"
+                android:gravity="center_vertical"
                 android:hint="Paste video link here..."
+                android:importantForAutofill="no"
                 android:inputType="textUri|textMultiLine"
-                android:padding="16dp"
+                android:maxLines="1"
+                android:paddingStart="0dp"
+                android:paddingEnd="0dp"
                 android:textColor="#FFFFFF"
-                android:textColorHint="#777F95" />
+                android:textColorHint="#9CA3C7"
+                android:textColorHighlight="#40A855F7"
+                android:textCursorDrawable="@drawable/cursor_accent"
+                android:textSize="15sp" />
 
+            <!--
+                The button that starts the download. Its pill is in the
+                picture, so the button has no background of its own; it
+                only holds the word and the tap.
+            -->
             <Button
                 android:id="@+id/btnDownload"
                 android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/premium_button_bg"
+                android:layout_height="wrap_content"
+                android:background="@null"
                 android:text="DOWNLOAD"
                 android:textColor="#FFFFFF"
-                android:textSize="17sp"
+                android:textSize="24sp"
                 android:textStyle="bold" />
-        </LinearLayout>
+        </FrameLayout>
 
         <!--
             The quality of the file that is downloaded.
+
+            The card and the names of the choices are in the picture, so
+            the words here are hidden and only the ring of the chosen one
+            is drawn by the app.
         -->
-        <LinearLayout
+        <FrameLayout
             android:id="@+id/sectionQuality"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:layout_height="match_parent">
 
             <TextView
                 android:id="@+id/tvQualityLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
                 android:text="Select quality"
                 android:textColor="#FFFFFF"
-                android:textSize="17sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
             <RadioGroup
                 android:id="@+id/rgQuality"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_height="match_parent"
                 android:orientation="vertical">
-                <RadioButton android:id="@+id/rb4k" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:tag="4k" android:text="4K Video" android:textColor="#FFFFFF" />
-                <RadioButton android:id="@+id/rb1080p" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:tag="1080p" android:text="1080p HD" android:textColor="#FFFFFF" />
-                <RadioButton android:id="@+id/rb720p" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:checked="true" android:tag="720p" android:text="720p HD" android:textColor="#FFFFFF" />
-                <RadioButton android:id="@+id/rb480p" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:tag="480p" android:text="480p" android:textColor="#FFFFFF" />
-                <RadioButton android:id="@+id/rb360p" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:tag="360p" android:text="360p" android:textColor="#FFFFFF" />
-                <RadioButton android:id="@+id/rb240p" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:tag="240p" android:text="240p" android:textColor="#FFFFFF" />
-                <RadioButton android:id="@+id/rbMp3" android:layout_width="match_parent" android:layout_height="30dp" android:buttonTint="#8B5CF6" android:tag="mp3" android:text="MP3 Audio" android:textColor="#FFFFFF" />
+                <RadioButton android:id="@+id/rb4k" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="4K Video" android:textColor="@android:color/transparent" android:textSize="1sp" />
+                <RadioButton android:id="@+id/rb1080p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="1080p HD" android:textColor="@android:color/transparent" android:textSize="1sp" />
+                <RadioButton android:id="@+id/rb720p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:checked="true" android:text="720p HD" android:textColor="@android:color/transparent" android:textSize="1sp" />
+                <RadioButton android:id="@+id/rb480p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="480p" android:textColor="@android:color/transparent" android:textSize="1sp" />
+                <RadioButton android:id="@+id/rb360p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="360p" android:textColor="@android:color/transparent" android:textSize="1sp" />
+                <RadioButton android:id="@+id/rb240p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="240p" android:textColor="@android:color/transparent" android:textSize="1sp" />
+                <RadioButton android:id="@+id/rbMp3" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="MP3 Audio" android:textColor="@android:color/transparent" android:textSize="1sp" />
             </RadioGroup>
-        </LinearLayout>
+        </FrameLayout>
 
-        <!--
-            The cookies and the date of the YouTube engine.
-
-            The date and the small Update button sit in the middle of the
-            box, and the line about the cookies is under them.
-        -->
-        <!--
-            The engine of the app: the date it was made and the Update
-            button.
-
-            It is a part of its own, so that the settings file can put it
-            somewhere else on the screen, or hide it.
-        -->
         <!--
             One box for the engine of the app and for the cookies.
 
@@ -193,18 +141,10 @@
             The two parts keep their own names, so that the settings file
             can still put them somewhere else or hide them.
         -->
-        <LinearLayout
+        <FrameLayout
             android:id="@+id/sectionCookies"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/edittext_bg"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:paddingStart="10dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="10dp">
+            android:layout_height="match_parent">
 
             <!--
                 The button that opens the cookies screen.
@@ -216,23 +156,30 @@
             <TextView
                 android:id="@+id/btnOpenCookies"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="2dp"
-                android:background="@drawable/premium_button_bg"
+                android:layout_height="wrap_content"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:includeFontPadding="false"
-                android:maxWidth="260dp"
                 android:maxLines="1"
-                android:minWidth="110dp"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
                 android:text="Cookies"
                 android:textColor="#FFFFFF"
-                android:textSize="12sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
+
+            <!--
+                The line under it: "Enjoy fast downloads".
+            -->
+            <TextView
+                android:id="@+id/tvCookiesHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="Enjoy fast downloads"
+                android:textColor="#D6D8F0"
+                android:textSize="12sp" />
 
             <!--
                 The engine of the app: the date of the release and the
@@ -244,90 +191,195 @@
                 padding is set by hand, so that the word "Update" is
                 always whole.
             -->
-            <LinearLayout
+            <FrameLayout
                 android:id="@+id/sectionYtDlp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center"
-                android:orientation="horizontal">
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
 
                 <!--
-                    The date of the release. It has the same background as
-                    the buttons, so that the whole line looks like one row.
+                    The date of the release.
                 -->
                 <TextView
                     android:id="@+id/tvYtDlpDate"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:background="@drawable/premium_button_bg"
+                    android:layout_height="wrap_content"
                     android:gravity="center"
                     android:includeFontPadding="false"
-                    android:minWidth="104dp"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
+                    android:maxLines="1"
                     android:text="Checking…"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
 
+                <!--
+                    The word under the date.
+                -->
+                <TextView
+                    android:id="@+id/tvYtDlpSub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="Last Updated"
+                    android:textColor="#D6D8F0"
+                    android:textSize="12sp" />
+
+                <!--
+                    The Update button. The pill and the refresh picture
+                    are in the background, so the button has no background
+                    of its own; it only holds the word and the tap.
+                -->
                 <TextView
                     android:id="@+id/btnUpdateYtDlpMain"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:layout_marginStart="10dp"
-                    android:background="@drawable/premium_button_bg"
+                    android:layout_height="wrap_content"
+                    android:background="@null"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
                     android:includeFontPadding="false"
-                    android:minWidth="70dp"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
+                    android:maxLines="1"
                     android:text="Update"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
-            </LinearLayout>
-        </LinearLayout>
-    </LinearLayout>
+            </FrameLayout>
+        </FrameLayout>
+    </FrameLayout>
+
+    <!--
+        The name of the app at the top of the home screen.
+
+        The name is painted by the view itself, because it carries two
+        colour ramps and a moving shine that a plain TextView cannot.
+        The view shrinks the type until the whole name fits the width it
+        is given, so the first and the last letter never leave the
+        screen, whatever the phone is.
+    -->
+    <com.asghar.downloader.views.BrandTitleView
+        android:id="@+id/tvTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+
+    <!--
+        The line under the name: "Fast . Secure . Premium".
+    -->
+    <TextView
+        android:id="@+id/tvTagline"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="Fast • Secure • Premium"
+        android:textColor="#E5E7F5"
+        android:textSize="12.5sp"
+        android:textStyle="italic" />
+
+    <!--
+        The words of the bottom of the screen.
+    -->
+    <TextView
+        android:id="@+id/tvFooterTagline"
+        android:layout_width="wrap_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="Download Anything, Anytime..."
+        android:textColor="#E8E6FF"
+        android:textSize="15sp"
+        android:textStyle="italic" />
+
+    <!--
+        The three round buttons and the words under them.
+    -->
+    <ImageButton
+        android:id="@+id/btnWhatsapp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@null"
+        android:contentDescription="WhatsApp"
+        android:scaleType="center"
+        android:src="@null" />
+
+    <ImageButton
+        android:id="@+id/btnDownloads"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@null"
+        android:contentDescription="Download list"
+        android:scaleType="center"
+        android:src="@null" />
+
+    <ImageButton
+        android:id="@+id/btnTelegram"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@null"
+        android:contentDescription="Telegram channel"
+        android:scaleType="center"
+        android:src="@null" />
+
+    <TextView
+        android:id="@+id/tvWhatsappLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="WhatsApp"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvDownloadsLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="Downloads"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvTelegramLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="Telegram"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <!--
+        The dot of the chosen quality, and the star at the bottom.
+    -->
+    <com.asghar.downloader.views.HomeOverlayView
+        android:id="@+id/homeOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no" />
+
+    <!--
+        The piece of the picture that turns over when DOWNLOAD is tapped.
+    -->
+    <com.asghar.downloader.views.DownloadFlipView
+        android:id="@+id/downloadFlip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
 
     <TextView
         android:id="@+id/tvEngineStatus"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="92dp"
         android:text="Preparing downloader…"
         android:textColor="#7C8AA5"
-        android:textSize="12sp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
-
-
-    <LinearLayout
-        android:id="@+id/bottomBar"
-        android:layout_width="0dp"
-        android:layout_height="86dp"
-        android:layout_marginBottom="4dp"
-        android:gravity="center"
-        android:orientation="horizontal"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
-
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-            <ImageButton android:id="@+id/btnWhatsapp" android:layout_width="58dp" android:layout_height="58dp" android:background="@drawable/whatsapp_button_bg" android:contentDescription="WhatsApp" android:padding="13dp" android:src="@drawable/ic_whatsapp" />
-            <TextView android:id="@+id/tvWhatsappLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="WhatsApp" android:textColor="#FFFFFF" android:textSize="11sp" />
-        </LinearLayout>
-
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-            <ImageButton android:id="@+id/btnDownloads" android:layout_width="62dp" android:layout_height="62dp" android:background="@drawable/downloads_button_bg" android:contentDescription="Download list" android:padding="15dp" android:src="@drawable/ic_downloads" />
-            <TextView android:id="@+id/tvDownloadsLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Downloads" android:textColor="#FFFFFF" android:textSize="11sp" />
-        </LinearLayout>
-
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-            <ImageButton android:id="@+id/btnTelegram" android:layout_width="58dp" android:layout_height="58dp" android:background="@drawable/telegram_button_bg" android:contentDescription="Telegram channel" android:padding="13dp" android:src="@drawable/ic_telegram" />
-            <TextView android:id="@+id/tvTelegramLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Telegram" android:textColor="#FFFFFF" android:textSize="11sp" />
-        </LinearLayout>
-    </LinearLayout>
-</androidx.constraintlayout.widget.ConstraintLayout>
+        android:textSize="12sp" />
+</FrameLayout>

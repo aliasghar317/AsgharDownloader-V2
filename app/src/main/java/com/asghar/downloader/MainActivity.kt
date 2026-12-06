@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import com.asghar.downloader.databinding.ActivityMainBinding
 import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.services.DownloadService
@@ -89,8 +90,17 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         EdgeToEdge.apply(binding.root)
+        makeTheBarsTransparent()
 
-        binding.btnDownload.setOnClickListener { startSelectedDownload() }
+        // The picture of the background is the ground of the screen, and
+        // the words are put on the frames of that picture. Everything is
+        // put in its place as soon as the screen has been measured.
+        binding.homeRoot.post { applyHomeLayout() }
+        binding.homeRoot.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            applyHomeLayout()
+        }
+
+        binding.btnDownload.setOnClickListener { onDownloadTapped() }
         // The date of the engine opens the cookies screen. The Update button
         // next to it does the update on its own - there is no menu in
         // between, one tap is enough.
@@ -106,6 +116,11 @@ class MainActivity : AppCompatActivity() {
             openUrl(RemoteConfig.linkUrl(this, "telegram") ?: "https://t.me/FsOfFullMargin")
         }
         binding.btnDownloads.setOnClickListener { startActivity(Intent(this, MyDownloadsActivity::class.java)) }
+        // The three round buttons give a small answer when they are
+        // pressed, so that the finger sees that the tap was taken.
+        installPressFeedback(binding.btnWhatsapp)
+        installPressFeedback(binding.btnDownloads)
+        installPressFeedback(binding.btnTelegram)
         // The settings are read again by hand when something must be there
         // right now. The app does it by itself every few hours as well.
         // The small "Updates" button that used to be at the bottom is gone.
@@ -115,10 +130,10 @@ class MainActivity : AppCompatActivity() {
             forceRemoteRefresh()
             true
         }
-        // The crown sticker sits above the last letters of the name. The
-        // name is measured before it is placed, because the type shrinks
-        // on a narrow phone and the crown has to follow it.
-        positionTitleCrown()
+        // The dot of the chosen quality follows the choice that is made.
+        binding.rgQuality.setOnCheckedChangeListener { _, checkedId ->
+            syncQualitySelection()
+        }
 
         showOpeningMessage()
         prepareEngine()
@@ -174,23 +189,455 @@ class MainActivity : AppCompatActivity() {
         }, 3000L)
     }
 
+    // ------------------------------------------------------------------
+    // The look of the home screen.
+    // ------------------------------------------------------------------
+
     /**
-     * Places the crown sticker above the last letters of the name.
-     *
-     * The name is measured first, because the type of the name shrinks on
-     * a narrow phone to stay inside the screen; the crown follows the
-     * measured width instead of sitting at a fixed place, so it never
-     * hangs over the edge.
+     * The bar of the system at the top is see-through, so that the
+     * picture of the background is seen behind it. The bar at the bottom
+     * takes the colour of the bottom of the picture, so that the two do
+     * not meet in a hard line.
      */
-    private fun positionTitleCrown() {
-        val title = binding.tvTitle
-        val crown = binding.ivTitleCrown
-        title.post {
-            if (title.width > 0 && crown.width > 0) {
-                crown.x = title.x + title.width - crown.width +
-                    2f * resources.displayMetrics.density
-                crown.translationY = -8f * resources.displayMetrics.density
+    private fun makeTheBarsTransparent() {
+        val window = window ?: return
+        val controller = ViewCompat.getWindowInsetsController(window.decorView)
+        controller?.isAppearanceLightStatusBars = false
+        controller?.isAppearanceLightNavigationBars = false
+        @Suppress("DEPRECATION")
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        val bottom = bottomColourOfThePicture()
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = bottom
+    }
+
+    /** The colour of the picture at the bottom of the screen. */
+    private fun bottomColourOfThePicture(): Int {
+        val image = binding.homeBg.image()
+        if (image != null && image.width > 0 && image.height > 0) {
+            return image.getPixel(image.width / 2, image.height - 1)
+        }
+        return HomeBgSpec.BASE_COLOR
+    }
+
+    /**
+     * Puts every part of the screen on the frame of the picture that
+     * belongs to it.
+     *
+     * The places are fractions of the picture, so the same code puts the
+     * screen in the same place on a small phone and on a big one.
+     */
+    private fun applyHomeLayout() {
+        val root = binding.homeRoot
+        val width = root.width
+        val height = root.height
+        if (width <= 0 || height <= 0) return
+
+        // The picture behind everything, and the parts that are drawn on
+        // top of it.
+        binding.homeBg.layoutParams = binding.homeBg.layoutParams.apply {
+            width = width
+            height = height
+        }
+        binding.homeOverlay.layoutParams = binding.homeOverlay.layoutParams.apply {
+            width = width
+            height = height
+        }
+        binding.homeOverlay.setImageSize(
+            binding.homeBg.image()?.width ?: HomeBgSpec.REF_IMAGE_WIDTH.toInt(),
+            binding.homeBg.image()?.height ?: HomeBgSpec.REF_IMAGE_HEIGHT.toInt()
+        )
+
+        // The names of the app, under the crown of the picture. The name
+        // is painted by the view itself, so it is only given its place;
+        // its right end is at the right end of the place, so that the
+        // crown of the picture sits above the last letters.
+        placeView(
+            binding.tvTitle,
+            HomeBgSpec.TITLE_L, HomeBgSpec.TITLE_CENTER_Y - HomeBgSpec.TITLE_HEIGHT / 2f,
+            HomeBgSpec.TITLE_R, HomeBgSpec.TITLE_CENTER_Y + HomeBgSpec.TITLE_HEIGHT / 2f
+        )
+        binding.tvTitle.setPadding(0, 0, 0, 0)
+        // The right end of the name is at the right end of its place, so
+        // that the crown of the picture stands above the last letters.
+        binding.tvTitle.alignToEnd = true
+        // The line under the name.
+        placeText(
+            binding.tvTagline,
+            HomeBgSpec.TAGLINE_TEXT_L, HomeBgSpec.TAGLINE_Y - 0.010f,
+            HomeBgSpec.TAGLINE_TEXT_R, HomeBgSpec.TAGLINE_Y + 0.010f,
+            alignEnd = false
+        )
+        paintTheBullets(binding.tvTagline)
+
+        // The field of the link.
+        placeText(
+            binding.etUrl,
+            HomeBgSpec.LINK_TEXT_L, HomeBgSpec.LINK_TEXT_CENTER_Y - 0.014f,
+            HomeBgSpec.LINK_TEXT_R, HomeBgSpec.LINK_TEXT_CENTER_Y + 0.014f,
+            alignEnd = false
+        )
+
+        // The word on the DOWNLOAD pill.
+        placeText(
+            binding.btnDownload,
+            HomeBgSpec.DOWNLOAD_TEXT_L, HomeBgSpec.DOWNLOAD_CENTER_Y - 0.018f,
+            HomeBgSpec.DOWNLOAD_TEXT_R, HomeBgSpec.DOWNLOAD_CENTER_Y + 0.018f,
+            alignEnd = false
+        )
+        // The whole pill can be tapped, not only the word on it.
+        placeView(
+            binding.btnDownload,
+            HomeBgSpec.DOWNLOAD_L, HomeBgSpec.DOWNLOAD_T,
+            HomeBgSpec.DOWNLOAD_R, HomeBgSpec.DOWNLOAD_B
+        )
+        binding.btnDownload.setPadding(0, 0, 0, 0)
+
+        // The words of the tab of the quality card.
+        placeText(
+            binding.tvQualityLabel,
+            HomeBgSpec.QUALITY_TAB_TEXT_L, HomeBgSpec.QUALITY_TAB_TEXT_CENTER_Y - 0.010f,
+            HomeBgSpec.QUALITY_TAB_TEXT_R, HomeBgSpec.QUALITY_TAB_TEXT_CENTER_Y + 0.010f,
+            alignEnd = false
+        )
+
+        // The seven choices. They are put on the rings of the picture,
+        // and the words of them are hidden, because the picture has them
+        // already.
+        val buttons = listOf(
+            binding.rb4k, binding.rb1080p, binding.rb720p,
+            binding.rb480p, binding.rb360p, binding.rb240p, binding.rbMp3
+        )
+        placeQualityButtons(buttons)
+
+        // The bar of the cookies.
+        placeText(
+            binding.btnOpenCookies,
+            HomeBgSpec.COOKIES_TEXT_L, HomeBgSpec.COOKIES_LINE1_CENTER_Y - 0.010f,
+            HomeBgSpec.COOKIES_TEXT_R, HomeBgSpec.COOKIES_LINE1_CENTER_Y + 0.010f,
+            alignEnd = false
+        )
+        placeText(
+            binding.tvCookiesHint,
+            HomeBgSpec.COOKIES_TEXT_L, HomeBgSpec.COOKIES_LINE2_CENTER_Y - 0.009f,
+            HomeBgSpec.COOKIES_TEXT_R, HomeBgSpec.COOKIES_LINE2_CENTER_Y + 0.009f,
+            alignEnd = false
+        )
+        placeText(
+            binding.tvYtDlpDate,
+            HomeBgSpec.DATE_TEXT_L, HomeBgSpec.COOKIES_LINE1_CENTER_Y - 0.010f,
+            HomeBgSpec.DATE_TEXT_R, HomeBgSpec.COOKIES_LINE1_CENTER_Y + 0.010f,
+            alignEnd = false
+        )
+        placeText(
+            binding.tvYtDlpSub,
+            HomeBgSpec.DATE_TEXT_L, HomeBgSpec.COOKIES_LINE2_CENTER_Y - 0.009f,
+            HomeBgSpec.DATE_TEXT_R, HomeBgSpec.COOKIES_LINE2_CENTER_Y + 0.009f,
+            alignEnd = false
+        )
+        placeText(
+            binding.btnUpdateYtDlpMain,
+            HomeBgSpec.UPDATE_TEXT_L, HomeBgSpec.UPDATE_TEXT_CENTER_Y - 0.008f,
+            HomeBgSpec.UPDATE_TEXT_R, HomeBgSpec.UPDATE_TEXT_CENTER_Y + 0.008f,
+            alignEnd = false
+        )
+        // The Update button can be tapped over the whole pill of the
+        // picture, and it is never smaller than a finger.
+        placeView(
+            binding.btnUpdateYtDlpMain,
+            HomeBgSpec.UPDATE_L, HomeBgSpec.UPDATE_T,
+            HomeBgSpec.UPDATE_R, HomeBgSpec.UPDATE_B
+        )
+        binding.btnUpdateYtDlpMain.layoutParams = binding.btnUpdateYtDlpMain.layoutParams.apply {
+            height = maxOf(
+                ((HomeBgSpec.UPDATE_B - HomeBgSpec.UPDATE_T) * height).toInt(),
+                (44 * resources.displayMetrics.density).toInt()
+            )
+        }
+        // The word of the button is written in the middle of the pill.
+        binding.btnUpdateYtDlpMain.setPadding(0, 0, 0, 0)
+
+        // The three round buttons and the words under them.
+        val orbs = listOf(
+            Triple(binding.btnWhatsapp, binding.tvWhatsappLabel, HomeBgSpec.ORB_1_X),
+            Triple(binding.btnDownloads, binding.tvDownloadsLabel, HomeBgSpec.ORB_2_X),
+            Triple(binding.btnTelegram, binding.tvTelegramLabel, HomeBgSpec.ORB_3_X)
+        )
+        val pillLefts = listOf(
+            HomeBgSpec.PILL_1_L to HomeBgSpec.PILL_1_R,
+            HomeBgSpec.PILL_2_L to HomeBgSpec.PILL_2_R,
+            HomeBgSpec.PILL_3_L to HomeBgSpec.PILL_3_R
+        )
+        for (i in orbs.indices) {
+            val (button, label, centerX) = orbs[i]
+            val radius = HomeBgSpec.ORB_RADIUS * width
+            placeView(
+                button,
+                (centerX - radius) / width, HomeBgSpec.ORB_CLICK_T,
+                (centerX + radius) / width, HomeBgSpec.ORB_CLICK_B
+            )
+            val (pl, pr) = pillLefts[i]
+            placeText(
+                label,
+                pl, HomeBgSpec.PILL_CENTER_Y - 0.008f,
+                pr, HomeBgSpec.PILL_CENTER_Y + 0.008f,
+                alignEnd = false
+            )
+        }
+
+        // The words at the bottom of the screen.
+        placeText(
+            binding.tvFooterTagline,
+            HomeBgSpec.FOOTER_TEXT_L, HomeBgSpec.FOOTER_TEXT_CENTER_Y - 0.010f,
+            HomeBgSpec.FOOTER_TEXT_R, HomeBgSpec.FOOTER_TEXT_CENTER_Y + 0.010f,
+            alignEnd = false
+        )
+        // The lines of the picture are painted over, so that the words
+        // stand clear of them.
+        binding.homeBg.setPatch(
+            HomeBgSpec.FOOTER_PATCH_L, HomeBgSpec.FOOTER_PATCH_T,
+            HomeBgSpec.FOOTER_PATCH_R, HomeBgSpec.FOOTER_PATCH_B,
+            10f * resources.displayMetrics.density
+        )
+
+        // The part that turns over when the download is started.
+        binding.downloadFlip.setImage(binding.homeBg.image())
+        binding.downloadFlip.setPill(
+            HomeBgSpec.DOWNLOAD_L, HomeBgSpec.DOWNLOAD_T,
+            HomeBgSpec.DOWNLOAD_R, HomeBgSpec.DOWNLOAD_B
+        )
+        binding.downloadFlip.label = binding.btnDownload.text.toString()
+        binding.downloadFlip.labelSize = 24f * textScale()
+        placeView(
+            binding.downloadFlip,
+            HomeBgSpec.DOWNLOAD_L, HomeBgSpec.DOWNLOAD_T,
+            HomeBgSpec.DOWNLOAD_R, HomeBgSpec.DOWNLOAD_B
+        )
+
+        // The line that says whether the engine is ready. It is put out
+        // of the way, because the picture does not have a place for it.
+        binding.tvEngineStatus.visibility = View.GONE
+
+        syncQualitySelection()
+    }
+
+    /** How much bigger the words are on a big phone. */
+    private fun textScale(): Float {
+        val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
+        return (widthDp / 411f).coerceIn(0.85f, 1.2f)
+    }
+
+    /**
+     * Puts the seven choices on the rings of the picture.
+     *
+     * The choices live inside a RadioGroup, and a RadioGroup lays its
+     * children out one under the other. The group is therefore given the
+     * whole screen, and each choice is moved to its ring with a margin,
+     * so that the group still knows which one is chosen and the choice
+     * that is chosen is still the one that is read when the download
+     * starts.
+     *
+     * The words of the choices are in the picture already, so they are
+     * hidden here.
+     */
+    private fun placeQualityButtons(
+        buttons: List<android.widget.RadioButton>
+    ) {
+        val group = binding.rgQuality
+        val box = group.parent as? View ?: return
+        val width = box.width
+        val height = box.height
+        if (width <= 0 || height <= 0) return
+        // The group covers the whole screen and shows nothing.
+        val groupParams = group.layoutParams as? android.widget.FrameLayout.LayoutParams
+            ?: return
+        groupParams.width = width
+        groupParams.height = height
+        groupParams.leftMargin = 0
+        groupParams.topMargin = 0
+        group.layoutParams = groupParams
+
+        // Where the group would put each choice if it left it alone.
+        var stackedTop = 0
+        for (i in buttons.indices) {
+            val button = buttons[i]
+            val isLeft = i < 3
+            val rowLeft = if (isLeft) HomeBgSpec.QUALITY_ROW_LEFT_L else HomeBgSpec.QUALITY_ROW_MIDDLE_L
+            val rowRight = if (isLeft) HomeBgSpec.QUALITY_ROW_LEFT_R else HomeBgSpec.QUALITY_ROW_MIDDLE_R
+            val cy = HomeBgSpec.ringY(i)
+            val top = cy - HomeBgSpec.QUALITY_ROW_HEIGHT / 2f
+            val rowHeight = (HomeBgSpec.QUALITY_ROW_HEIGHT * height).toInt()
+
+            val params = button.layoutParams as? android.widget.RadioGroup.LayoutParams
+                ?: continue
+            params.width = ((rowRight - rowLeft) * width).toInt().coerceAtLeast(1)
+            params.height = rowHeight.coerceAtLeast(1)
+            // The margin moves the choice from where the group would put
+            // it to where the ring of the picture is.
+            params.leftMargin = (rowLeft * width).toInt()
+            params.topMargin = (top * height).toInt() - stackedTop
+            button.layoutParams = params
+
+            button.setTextColor(android.graphics.Color.TRANSPARENT)
+            button.textSize = 1f
+            button.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            button.setButtonDrawable(null)
+            button.gravity = android.view.Gravity.CENTER_VERTICAL
+            button.setPadding(0, 0, 0, 0)
+
+            stackedTop += rowHeight
+        }
+    }
+
+    /**
+     * Puts a view on a place of the picture.
+     *
+     * The place is given in fractions of the picture, so it is the same
+     * on every phone.
+     */
+    private fun placeView(
+        view: View,
+        left: Float, top: Float, right: Float, bottom: Float
+    ) {
+        val box = view.parent as? View ?: return
+        val width = box.width
+        val height = box.height
+        if (width <= 0 || height <= 0) return
+        val params = view.layoutParams as? android.widget.FrameLayout.LayoutParams
+            ?: return
+        params.width = ((right - left) * width).toInt().coerceAtLeast(1)
+        params.height = ((bottom - top) * height).toInt().coerceAtLeast(1)
+        params.leftMargin = (left * width).toInt()
+        params.topMargin = (top * height).toInt()
+        view.layoutParams = params
+    }
+
+    /**
+     * Puts a piece of text on a place of the picture.
+     *
+     * The text is always on one line and it is never cut off: it grows
+     * smaller when the place is too small for it.
+     */
+    private fun placeText(
+        view: android.widget.TextView,
+        left: Float, top: Float, right: Float, bottom: Float,
+        alignEnd: Boolean
+    ) {
+        val box = view.parent as? View ?: return
+        val width = box.width
+        val height = box.height
+        if (width <= 0 || height <= 0) return
+        val params = view.layoutParams as? android.widget.FrameLayout.LayoutParams
+            ?: return
+        params.width = ((right - left) * width).toInt().coerceAtLeast(1)
+        params.height = ((bottom - top) * height).toInt().coerceAtLeast(1)
+        params.leftMargin = (left * width).toInt()
+        params.topMargin = (top * height).toInt()
+        view.layoutParams = params
+        // The text keeps its own size, but it is made smaller when the
+        // place is too narrow for it. The size of a TextView is kept in
+        // pixels, so it is turned back into points before it is used.
+        val scaled = resources.displayMetrics.scaledDensity
+        val sizeSp = if (scaled > 0f) view.textSize / scaled else view.textSize
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+            view,
+            (sizeSp * 0.8f).toInt().coerceAtLeast(6),
+            sizeSp.toInt().coerceAtLeast(7),
+            1,
+            android.util.TypedValue.COMPLEX_UNIT_SP
+        )
+        view.setSingleLine()
+        if (alignEnd) {
+            view.gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+        } else {
+            view.gravity = android.view.Gravity.CENTER
+        }
+        view.setPadding(0, 0, 0, 0)
+    }
+
+    /**
+     * Paints the two dots of the line under the name.
+     *
+     * They are the magenta of the design, and they have a soft violet
+     * light around them, so that the line reads as one piece.
+     */
+    private fun paintTheBullets(view: android.widget.TextView) {
+        val text = view.text?.toString() ?: return
+        if (!text.contains("•")) return
+        val styled = android.text.SpannableString(text)
+        val colour = android.text.style.ForegroundColorSpan(0xFFC026D3.toInt())
+        val glow = android.text.style.ShadowSpan(
+            4f * resources.displayMetrics.density,
+            0xFFA855F7.toInt(),
+            0f,
+            0f
+        )
+        var i = text.indexOf("•")
+        while (i >= 0) {
+            styled.setSpan(colour, i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            styled.setSpan(glow, i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            i = text.indexOf("•", i + 1)
+        }
+        view.text = styled
+    }
+
+    /**
+     * Puts the dot of the chosen quality on the ring of that row.
+     *
+     * The order of the rows in the picture is the order of the choices:
+     * the three video qualities in the left column, and the rest in the
+     * middle one.
+     */
+    private fun syncQualitySelection() {
+        val group = binding.rgQuality
+        val checked = group.checkedRadioButtonId
+        if (checked == -1) return
+        val order = listOf(
+            binding.rb4k, binding.rb1080p, binding.rb720p,
+            binding.rb480p, binding.rb360p, binding.rb240p, binding.rbMp3
+        )
+        val index = order.indexOfFirst { it.id == checked }
+        if (index < 0) return
+        binding.homeOverlay.setSelected(index)
+    }
+
+    /**
+     * A small answer when a round button is pressed, so that the finger
+     * sees that the tap was taken.
+     */
+    private fun installPressFeedback(view: View) {
+        view.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN ->
+                    v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(80L).start()
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(80L).start()
             }
+            false
+        }
+    }
+
+    /**
+     * Starts the download and turns the pill over.
+     *
+     * The work of the button is done at once; the turning is only a
+     * picture that plays over it. A tap that comes while the pill is
+     * turning does nothing, so that two downloads are not started by
+     * one nervous finger.
+     */
+    private fun onDownloadTapped() {
+        if (binding.downloadFlip.isTurning()) return
+        startSelectedDownload()
+        // The pill of the picture is painted over, so that the piece that
+        // turns over can be seen against the plain ground.
+        binding.homeBg.setPatch(
+            HomeBgSpec.DOWNLOAD_L, HomeBgSpec.DOWNLOAD_T,
+            HomeBgSpec.DOWNLOAD_R, HomeBgSpec.DOWNLOAD_B,
+            10f * resources.displayMetrics.density
+        )
+        binding.downloadFlip.flip {
+            binding.homeBg.clearPatch()
         }
     }
 
@@ -278,6 +725,11 @@ class MainActivity : AppCompatActivity() {
 
         // 4) The theme.
         applyRemoteTheme()
+
+        // 5) The list of the qualities may have been built again, so the
+        // choices are put on their rings once more, and the dot of the
+        // chosen one is put back.
+        applyHomeLayout()
     }
 
     /**
@@ -387,6 +839,8 @@ class MainActivity : AppCompatActivity() {
                 val child = group.getChildAt(i) as? android.widget.RadioButton ?: continue
                 child.isChecked = child.id == checkedId
             }
+            // The dot of the chosen quality follows the choice.
+            syncQualitySelection()
         }
         // The button that was on stays on. When there is none, the first
         // one is used.

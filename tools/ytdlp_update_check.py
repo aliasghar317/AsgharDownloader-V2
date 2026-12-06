@@ -211,22 +211,32 @@ def main():
     check("there is a small Update button there",
           "@+id/btnUpdateYtDlpMain" in main_src)
     check("the button says Update", 'android:text="Update"' in main_src)
-    check("the button has the background of the DOWNLOAD button",
-          "premium_button_bg" in main_src)
+    # The pill of the Update button is in the picture of the background
+    # of the home screen, so the button has no background of its own;
+    # it only holds the word and the tap. The place of the word and the
+    # size of the tap are given by HomeBgSpec.
+    check("the button has no background of its own, the picture has it",
+          'android:background="@null"' in main_src[
+              main_src.find("@+id/btnUpdateYtDlpMain"):
+              main_src.find("@+id/btnUpdateYtDlpMain") + 1200])
     # The word "Update" was cut off, because a Button brings its own
     # padding and its own style with it.
     check("the button is a TextView, so that the word is whole",
           "<Button" not in main_src[
               main_src.find("@+id/btnUpdateYtDlpMain"):
               main_src.find("@+id/btnUpdateYtDlpMain") + 1200])
-    check("the button has room for the word",
-          'android:minWidth="70dp"' in main_src)
-    # The padding of the Update button itself, not of some other button.
-    update_block = main_src[
-        main_src.find("@+id/btnUpdateYtDlpMain"):
-        main_src.find("@+id/btnUpdateYtDlpMain") + 1200]
-    check("the button has its own padding",
-          'android:paddingStart="16dp"' in update_block)
+    check("the word of the button is written on one line",
+          'android:maxLines="1"' in main_src[
+              main_src.find("@+id/btnUpdateYtDlpMain"):
+              main_src.find("@+id/btnUpdateYtDlpMain") + 1200])
+    # The place of the button is given in HomeBgSpec, so that the word
+    # lands on the pill of the picture.
+    check("the place of the button is written down in HomeBgSpec",
+          "UPDATE_L" in main_kt_src and "UPDATE_TEXT_L" in main_kt_src)
+    # The button can be tapped over the whole pill, and it is never
+    # smaller than a finger.
+    check("the button has room for a finger",
+          "44 * resources.displayMetrics.density" in main_kt_src)
     # The date and the button sit in the middle of the cookie box.
     check("the date and the button are in the cookie box",
           main_src.find("@+id/btnYoutubeSignIn") < main_src.find("@+id/tvYtDlpDate"))

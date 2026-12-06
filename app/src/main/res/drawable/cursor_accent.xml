@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The little bar that shows where the writing is.
+
+    It is the violet of the design, so that the place in the field of the
+    link can be found at once.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <size android:width="2dp" />
+    <solid android:color="#A855F7" />
+</shape>

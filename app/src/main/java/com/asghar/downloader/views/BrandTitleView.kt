@@ -74,13 +74,42 @@ class BrandTitleView @JvmOverloads constructor(
     private var firstWidth = 0f
     private var secondWidth = 0f
 
+    /**
+     * When this is true, the name is drawn at the right end of the view
+     * instead of in the middle of it.
+     *
+     * The home screen gives the name a place whose right end is where
+     * the crown of the picture stands, so that the crown sits above the
+     * last letters of the name.
+     */
+    var alignToEnd: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     /** X position of the join between Asghar and Downloader, in this view. */
     val wordBoundaryX: Float
         get() {
             val total = firstWidth + 2f * density + secondWidth
-            val startX = ((width - total) / 2f).coerceAtLeast(paddingLeft.toFloat())
+            val startX = startX()
             return startX + firstWidth
         }
+
+    /**
+     * Where the name begins in this view.
+     *
+     * In the middle of the view by default, and at the right end when
+     * the name is told to stand there.
+     */
+    private fun startX(): Float {
+        val total = firstWidth + 2f * density + secondWidth
+        return if (alignToEnd) {
+            (width - total - paddingRight.toFloat()).coerceAtLeast(paddingLeft.toFloat())
+        } else {
+            ((width - total) / 2f).coerceAtLeast(paddingLeft.toFloat())
+        }
+    }
 
     init {
         // The accessibility label of the line, so a screen reader reads the name.
@@ -131,9 +160,10 @@ class BrandTitleView @JvmOverloads constructor(
         super.onDraw(canvas)
         val gap = 2f * density
         val total = firstWidth + gap + secondWidth
-        // The line is centred in the view, and because onMeasure shrank the
-        // type to fit, it cannot run past either edge any more.
-        val startX = ((width - total) / 2f).coerceAtLeast(paddingLeft.toFloat())
+        // The line is centred in the view, or stands at its right end,
+        // and because onMeasure shrank the type to fit, it cannot run
+        // past either edge any more.
+        val startX = startX()
         val fm = textPaint.fontMetrics
         val baseline = paddingTop + (-fm.top)
 

@@ -171,6 +171,43 @@ class MainActivity : AppCompatActivity() {
             syncQualitySelection()
         }
 
+        binding.rb4k.tag = "4k"
+        binding.rb1080p.tag = "1080p"
+        binding.rb720p.tag = "720p"
+        binding.rb480p.tag = "480p"
+        binding.rb360p.tag = "360p"
+        binding.rb240p.tag = "240p"
+        binding.rbMp3.tag = "mp3"
+
+        binding.etUrl.addTextChangedListener(object : android.text.TextWatcher {
+            private var prevLen = 0
+
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                prevLen = s?.length ?: 0
+            }
+
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val len = s?.length ?: 0
+                if (len > 0 && (len - prevLen > 1 || prevLen == 0)) {
+                    binding.etUrl.post {
+                        if (binding.etUrl.text?.isNotEmpty() == true) {
+                            binding.etUrl.setSelection(0)
+                            binding.etUrl.scrollTo(0, 0)
+                        }
+                    }
+                }
+            }
+        })
+
+        binding.etUrl.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus && binding.etUrl.text?.isNotEmpty() == true) {
+                binding.etUrl.setSelection(0)
+                binding.etUrl.scrollTo(0, 0)
+            }
+        }
+
         if (savedInstanceState != null) {
             welcomeShownThisSession = savedInstanceState.getBoolean("welcome_shown", false)
         }
@@ -592,6 +629,16 @@ class MainActivity : AppCompatActivity() {
 
             currentChildTop = targetTop + rowHeight
 
+            button.tag = when (button.id) {
+                binding.rb4k.id -> "4k"
+                binding.rb1080p.id -> "1080p"
+                binding.rb720p.id -> "720p"
+                binding.rb480p.id -> "480p"
+                binding.rb360p.id -> "360p"
+                binding.rb240p.id -> "240p"
+                binding.rbMp3.id -> "mp3"
+                else -> button.tag?.toString() ?: "720p"
+            }
             button.setTextColor(android.graphics.Color.TRANSPARENT)
             button.textSize = 1f
             button.setBackgroundColor(android.graphics.Color.TRANSPARENT)
@@ -799,23 +846,30 @@ class MainActivity : AppCompatActivity() {
             view.typeface = BrandTypefaces.bold(this)
         }
 
-        val scaled = resources.displayMetrics.scaledDensity
-        val sizeSp = if (scaled > 0f) view.textSize / scaled else view.textSize
-        val minSp = if (view.id == R.id.tvCookiesHint) 6 else (sizeSp * 0.70f).toInt().coerceAtLeast(7)
-        val maxSp = if (view.id == R.id.tvCookiesHint) 7 else sizeSp.toInt().coerceAtLeast(8)
-        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-            view,
-            minSp,
-            maxSp,
-            1,
-            android.util.TypedValue.COMPLEX_UNIT_SP
-        )
-        view.maxLines = 1
-        view.ellipsize = null
-        if (alignEnd) {
-            view.gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+        if (view.id == R.id.etUrl) {
+            view.maxLines = 1
+            view.ellipsize = null
+            view.gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
+            view.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         } else {
-            view.gravity = android.view.Gravity.CENTER
+            val scaled = resources.displayMetrics.scaledDensity
+            val sizeSp = if (scaled > 0f) view.textSize / scaled else view.textSize
+            val minSp = if (view.id == R.id.tvCookiesHint) 6 else (sizeSp * 0.70f).toInt().coerceAtLeast(7)
+            val maxSp = if (view.id == R.id.tvCookiesHint) 7 else sizeSp.toInt().coerceAtLeast(8)
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                view,
+                minSp,
+                maxSp,
+                1,
+                android.util.TypedValue.COMPLEX_UNIT_SP
+            )
+            view.maxLines = 1
+            view.ellipsize = null
+            if (alignEnd) {
+                view.gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+            } else {
+                view.gravity = android.view.Gravity.CENTER
+            }
         }
         view.setPadding(0, 0, 0, 0)
     }
@@ -1185,6 +1239,7 @@ class MainActivity : AppCompatActivity() {
             val button = buttons.firstOrNull { it.second == key }?.first ?: continue
             val label = RemoteConfig.label(this, "quality_$key")
             if (label != null) button.text = label
+            button.tag = key
             group.addView(button)
             if (firstId < 0) firstId = button.id
             if (button.id == wasChecked) checkedId = button.id
@@ -1630,7 +1685,16 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Select a quality first", Toast.LENGTH_SHORT).show()
             return
         }
-        val quality = findViewById<RadioButton>(selectedId).tag?.toString() ?: "1080p"
+        val quality = when (selectedId) {
+            binding.rb4k.id -> "4k"
+            binding.rb1080p.id -> "1080p"
+            binding.rb720p.id -> "720p"
+            binding.rb480p.id -> "480p"
+            binding.rb360p.id -> "360p"
+            binding.rb240p.id -> "240p"
+            binding.rbMp3.id -> "mp3"
+            else -> findViewById<RadioButton>(selectedId)?.tag?.toString()?.lowercase() ?: "720p"
+        }
         val intent = Intent(this, DownloadService::class.java).apply {
             putExtra("ACTION", "START")
             putExtra("URL", url)

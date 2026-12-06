@@ -87,6 +87,21 @@ object CookieSessionCheck {
     }
 
     /**
+     * Immediately records a cookie set as dead after YouTube has refused it in a real download attempt.
+     */
+    fun recordDead(ctx: Context, file: File?) {
+        if (file == null) return
+        val k = key(file)
+        val now = System.currentTimeMillis()
+        cache[k] = Entry(State.DEAD, now, FAILURES_BEFORE_DEAD)
+        prefs(ctx).edit()
+            .putLong("$k.at", now)
+            .putString("$k.st", State.DEAD.name)
+            .putInt("$k.fail", FAILURES_BEFORE_DEAD)
+            .apply()
+    }
+
+    /**
      * Runs the check in the background and stores the answer for the next time.
      * Safe to call often - it does nothing while a fresh answer is cached.
      */

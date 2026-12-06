@@ -37,6 +37,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var engineReady = false
 
+    /**
+     * True while the tap on the button of the download is still being
+     * answered, so that one tap starts one download.
+     */
+    private var downloadBusy = false
+
     // The engine is checked and updated on its own thread, so that the home
     // screen never waits for a download of 3 MB.
     private val engineExecutor = Executors.newSingleThreadExecutor()
@@ -275,10 +281,12 @@ class MainActivity : AppCompatActivity() {
             HomeBgSpec.TITLE_R, HomeBgSpec.TITLE_CENTER_Y + HomeBgSpec.TITLE_HEIGHT / 2f
         )
         binding.tvTitle.setPadding(0, 0, 0, 0)
-        // The right end of the name is at the right end of its place, so
-        // that the crown of the picture stands above the last letters.
-        binding.tvTitle.alignToEnd = true
+        // The name stands in the middle of its own place. The place was
+        // moved a little to the right, so that the name stands clear of
+        // the tile of the app and still ends before the crown.
+        binding.tvTitle.alignToEnd = false
         // The line under the name.
+        binding.tvTagline.tag = SECOND_FACE
         placeText(
             binding.tvTagline,
             HomeBgSpec.TAGLINE_TEXT_L, HomeBgSpec.TAGLINE_Y - 0.010f,
@@ -311,10 +319,11 @@ class MainActivity : AppCompatActivity() {
         binding.btnDownload.setPadding(0, 0, 0, 0)
 
         // The words of the tab of the quality card.
+        binding.tvQualityLabel.tag = SECOND_FACE
         placeText(
             binding.tvQualityLabel,
-            HomeBgSpec.QUALITY_TAB_TEXT_L, HomeBgSpec.QUALITY_TAB_TEXT_CENTER_Y - 0.010f,
-            HomeBgSpec.QUALITY_TAB_TEXT_R, HomeBgSpec.QUALITY_TAB_TEXT_CENTER_Y + 0.010f,
+            HomeBgSpec.QUALITY_TAB_TEXT_L, HomeBgSpec.QUALITY_TAB_TEXT_CENTER_Y - 0.012f,
+            HomeBgSpec.QUALITY_TAB_TEXT_R, HomeBgSpec.QUALITY_TAB_TEXT_CENTER_Y + 0.012f,
             alignEnd = false
         )
 
@@ -415,20 +424,6 @@ class MainActivity : AppCompatActivity() {
             0xFF000000.toInt()
         )
 
-        // The part that turns over when the download is started.
-        binding.downloadFlip.setImage(binding.homeBg.image())
-        binding.downloadFlip.setPill(
-            HomeBgSpec.DOWNLOAD_L, HomeBgSpec.DOWNLOAD_T,
-            HomeBgSpec.DOWNLOAD_R, HomeBgSpec.DOWNLOAD_B
-        )
-        binding.downloadFlip.label = binding.btnDownload.text.toString()
-        binding.downloadFlip.setLabelSize(24f * textScale())
-        placeView(
-            binding.downloadFlip,
-            HomeBgSpec.DOWNLOAD_L, HomeBgSpec.DOWNLOAD_T,
-            HomeBgSpec.DOWNLOAD_R, HomeBgSpec.DOWNLOAD_B
-        )
-
         // The line that says whether the engine is ready. It is put out
         // of the way, because the picture does not have a place for it.
         binding.tvEngineStatus.visibility = View.GONE
@@ -454,12 +449,6 @@ class MainActivity : AppCompatActivity() {
         params.rightMargin = 0
         params.bottomMargin = 0
         return params
-    }
-
-    /** How much bigger the words are on a big phone. */
-    private fun textScale(): Float {
-        val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
-        return (widthDp / 411f).coerceIn(0.85f, 1.2f)
     }
 
     /**
@@ -642,6 +631,14 @@ class MainActivity : AppCompatActivity() {
         // every phone and the words never fall back to the serif face
         // of the system.
         view.typeface = BrandTypefaces.bold(this)
+        // Some of the words are written in a different face, because
+        // they stand on their own and they should not look like the
+        // rest of the screen.
+        if (view.tag == SECOND_FACE) {
+            view.typeface = android.graphics.Typeface.create(
+                BrandTypefaces.bold(this), android.graphics.Typeface.ITALIC
+            )
+        }
         // The text keeps its own size, but it is made smaller when the
         // place is too narrow for it. The size of a TextView is kept in
         // pixels, so it is turned back into points before it is used.
@@ -649,8 +646,8 @@ class MainActivity : AppCompatActivity() {
         val sizeSp = if (scaled > 0f) view.textSize / scaled else view.textSize
         androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
             view,
-            (sizeSp * 0.62f).toInt().coerceAtLeast(6),
-            sizeSp.toInt().coerceAtLeast(7),
+            (sizeSp * 0.70f).toInt().coerceAtLeast(7),
+            sizeSp.toInt().coerceAtLeast(8),
             1,
             android.util.TypedValue.COMPLEX_UNIT_SP
         )
@@ -671,13 +668,23 @@ class MainActivity : AppCompatActivity() {
      */
     private fun paintTheBullets(view: android.widget.TextView) {
         val text = view.text?.toString() ?: return
-        if (!text.contains("•")) return
+        // The two dots of the line are not the same mark: one of them is
+        // a full stop and the other one is a small middle dot. Both of
+        // them are painted, so that neither of them is left in the white
+        // of the words.
+        val marks = listOf("•", "·", "∙")
+        if (marks.none { text.contains(it) }) return
         val styled = android.text.SpannableString(text)
         val colour = android.text.style.ForegroundColorSpan(0xFFC026D3.toInt())
-        var i = text.indexOf("•")
-        while (i >= 0) {
-            styled.setSpan(colour, i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            i = text.indexOf("•", i + 1)
+        for (mark in marks) {
+            var i = text.indexOf(mark)
+            while (i >= 0) {
+                styled.setSpan(
+                    colour, i, i + 1,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                i = text.indexOf(mark, i + 1)
+            }
         }
         view.text = styled
         // The soft violet light around the whole line, so that the two
@@ -743,18 +750,46 @@ class MainActivity : AppCompatActivity() {
      * one nervous finger.
      */
     private fun onDownloadTapped() {
-        if (binding.downloadFlip.isTurning()) return
+        if (downloadBusy) return
+        downloadBusy = true
         startSelectedDownload()
-        // The pill of the picture is painted over, so that the piece that
-        // turns over can be seen against the plain ground.
-        binding.homeBg.setPatch(
-            HomeBgSpec.DOWNLOAD_L, HomeBgSpec.DOWNLOAD_T,
-            HomeBgSpec.DOWNLOAD_R, HomeBgSpec.DOWNLOAD_B,
-            10f * resources.displayMetrics.density
-        )
-        binding.downloadFlip.flip {
-            binding.homeBg.clearPatch()
-        }
+        // The pill that turns over was taken away: it hid the pill of the
+        // picture for a moment and it looked as if the button had been
+        // pressed twice. The button now only answers the finger: the
+        // word grows a little brighter and then goes back.
+        flashTheDownloadButton()
+        // The button can be used again after a moment, so that one tap
+        // still starts one download.
+        mainHandler.postDelayed({
+            downloadBusy = false
+        }, 400L)
+    }
+
+    /**
+     * Shows that the tap was taken.
+     *
+     * The word of the button grows a little and then goes back, and a
+     * light shines over the pill for a moment. Nothing covers the pill
+     * and nothing turns over.
+     */
+    private fun flashTheDownloadButton() {
+        val button = binding.btnDownload
+        button.animate()
+            .scaleX(1.06f)
+            .scaleY(1.06f)
+            .setDuration(90L)
+            .withEndAction {
+                button.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(150L)
+                    .start()
+            }
+            .start()
+        button.setTextColor(0xFFFFE9FF.toInt())
+        mainHandler.postDelayed({
+            button.setTextColor(0xFFFFFFFF.toInt())
+        }, 220L)
     }
 
     /**
@@ -1387,4 +1422,13 @@ class MainActivity : AppCompatActivity() {
             permissionLauncher.launch(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE))
         }
     }
+
+    /**
+     * The mark of the words that are written in the second face.
+     *
+     * The line under the name of the app and the words of the tab of the
+     * card of the qualities stand on their own, and they look better in
+     * a face that is not the face of the whole screen.
+     */
+    private val SECOND_FACE = "second-face"
 }

@@ -67,16 +67,15 @@ object HomeBgSpec {
     /**
      * The name of the app, under the crown.
      *
-     * The name was measured from the picture that was on the screen
-     * before: it began a little to the right of where it begins now, and
-     * it sat a little higher. The left end now stands clear of the tile
-     * of the app, the right end still stops short of the crown, and the
-     * whole name sits a little lower than it did.
+     * The name was made larger and it stood over the tile of the app and
+     * over the crown of the picture. It stands a little to the right of
+     * where it stood, it is a little smaller than it was, and it sits a
+     * little lower, so that it stands between the two and not over them.
      */
-    const val TITLE_L = 0.233f
-    const val TITLE_R = 0.840f
-    const val TITLE_CENTER_Y = 0.098f
-    const val TITLE_HEIGHT = 0.062f
+    const val TITLE_L = 0.392f
+    const val TITLE_R = 0.868f
+    const val TITLE_CENTER_Y = 0.126f
+    const val TITLE_HEIGHT = 0.058f
 
     /**
      * The line under the name: the words and the two short lines.
@@ -84,13 +83,13 @@ object HomeBgSpec {
      * The three words sit in the middle of the picture now, and the line
      * is a little lower, so that the name above it has room to grow.
      */
-    const val TAGLINE_Y = 0.152f
-    const val TAGLINE_LINE_L_L = 0.372f
-    const val TAGLINE_LINE_L_R = 0.425f
-    const val TAGLINE_TEXT_L = 0.430f
-    const val TAGLINE_TEXT_R = 0.820f
-    const val TAGLINE_LINE_R_L = 0.838f
-    const val TAGLINE_LINE_R_R = 0.890f
+    const val TAGLINE_Y = 0.160f
+    const val TAGLINE_LINE_L_L = 0.300f
+    const val TAGLINE_LINE_L_R = 0.360f
+    const val TAGLINE_TEXT_L = 0.365f
+    const val TAGLINE_TEXT_R = 0.635f
+    const val TAGLINE_LINE_R_L = 0.640f
+    const val TAGLINE_LINE_R_R = 0.700f
 
     /** The field of the link and the place of the text in it. */
     const val LINK_L = 0.054f
@@ -125,8 +124,8 @@ object HomeBgSpec {
      */
     const val DOWNLOAD_ARROW_L = 0.268f
     const val DOWNLOAD_ARROW_R = 0.331f
-    const val DOWNLOAD_TEXT_L = 0.344f
-    const val DOWNLOAD_TEXT_R = 0.700f
+    const val DOWNLOAD_TEXT_L = 0.350f
+    const val DOWNLOAD_TEXT_R = 0.650f
 
     /** The card of the qualities and the tab on its corner. */
     const val QUALITY_L = 0.043f
@@ -137,9 +136,9 @@ object HomeBgSpec {
     const val QUALITY_TAB_R = 0.434f
     const val QUALITY_TAB_T = 0.393f
     const val QUALITY_TAB_B = 0.434f
-    const val QUALITY_TAB_TEXT_L = 0.145f
-    const val QUALITY_TAB_TEXT_R = 0.380f
-    const val QUALITY_TAB_TEXT_CENTER_Y = 0.414f
+    const val QUALITY_TAB_TEXT_L = 0.140f
+    const val QUALITY_TAB_TEXT_R = 0.395f
+    const val QUALITY_TAB_TEXT_CENTER_Y = 0.4135f
 
     /**
      * The rings of the choices.
@@ -177,21 +176,21 @@ object HomeBgSpec {
     const val COOKIES_T = 0.636f
     const val COOKIES_B = 0.702f
     const val COOKIES_CENTER_Y = 0.669f
-    const val COOKIES_TEXT_L = 0.184f
-    const val COOKIES_TEXT_R = 0.470f
+    const val COOKIES_TEXT_L = 0.182f
+    const val COOKIES_TEXT_R = 0.415f
     const val COOKIES_LINE1_CENTER_Y = 0.659f
     const val COOKIES_LINE2_CENTER_Y = 0.678f
     const val COOKIES_CHECK_X = 0.434f
     const val COOKIES_DIVIDER_X = 0.495f
-    const val DATE_TEXT_L = 0.552f
-    const val DATE_TEXT_R = 0.820f
+    const val DATE_TEXT_L = 0.605f
+    const val DATE_TEXT_R = 0.765f
     const val UPDATE_L = 0.770f
     const val UPDATE_R = 0.933f
     const val UPDATE_T = 0.653f
     const val UPDATE_B = 0.688f
-    const val UPDATE_TEXT_L = 0.848f
-    const val UPDATE_TEXT_R = 0.918f
-    const val UPDATE_TEXT_CENTER_Y = 0.6545f
+    const val UPDATE_TEXT_L = 0.815f
+    const val UPDATE_TEXT_R = 0.930f
+    const val UPDATE_TEXT_CENTER_Y = 0.6655f
 
     /** The three round buttons and the pills under them. */
     const val ORB_Y = 0.759f
@@ -220,12 +219,12 @@ object HomeBgSpec {
     const val FOOTER_TEXT_CENTER_Y = 0.854f
     /** The star and the two short lines under the words. */
     const val STAR_CENTER_X = 0.500f
-    const val STAR_CENTER_Y = 0.898f
+    const val STAR_CENTER_Y = 0.888f
     const val STAR_HEIGHT = 0.036f
-    const val FOOTER_LINE_L_L = 0.330f
-    const val FOOTER_LINE_L_R = 0.470f
-    const val FOOTER_LINE_R_L = 0.530f
-    const val FOOTER_LINE_R_R = 0.670f
+    const val FOOTER_LINE_L_L = 0.300f
+    const val FOOTER_LINE_L_R = 0.455f
+    const val FOOTER_LINE_R_L = 0.545f
+    const val FOOTER_LINE_R_R = 0.700f
 
     /**
      * The colour of the picture that is used to paint over the parts of

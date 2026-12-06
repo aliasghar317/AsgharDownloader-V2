@@ -122,9 +122,9 @@
                 android:id="@+id/tvQualityLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Select quality"
+                android:text="Select Quality"
                 android:textColor="#FFFFFF"
-                android:textSize="15sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <RadioGroup
@@ -177,7 +177,7 @@
                 android:maxLines="1"
                 android:text="Cookies"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <!--
@@ -192,7 +192,7 @@
                 android:maxLines="1"
                 android:text="Enjoy fast downloads"
                 android:textColor="#D6D8F0"
-                android:textSize="11sp" />
+                android:textSize="10sp" />
 
             <!--
                 The engine of the app: the date of the release and the
@@ -221,7 +221,7 @@
                     android:maxLines="1"
                     android:text="Checking…"
                     android:textColor="#FFFFFF"
-                    android:textSize="13sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <!--
@@ -384,14 +384,6 @@
         android:layout_marginBottom="-40dp"
         android:clipChildren="false"
         android:importantForAccessibility="no" />
-
-    <!--
-        The piece of the picture that turns over when DOWNLOAD is tapped.
-    -->
-    <com.asghar.downloader.views.DownloadFlipView
-        android:id="@+id/downloadFlip"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
 
     <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tvEngineStatus"

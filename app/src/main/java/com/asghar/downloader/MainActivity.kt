@@ -772,7 +772,7 @@ class MainActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         val offsetX = when (view.id) {
             R.id.tvQualityLabel -> (1f * density).toInt()
-            R.id.tvYtDlpDate -> (1f * density).toInt()
+            R.id.tvYtDlpDate, R.id.tvYtDlpSub -> (2f * density).toInt()
             else -> 0
         }
         val offsetY = when (view.id) {
@@ -796,10 +796,12 @@ class MainActivity : AppCompatActivity() {
 
         val scaled = resources.displayMetrics.scaledDensity
         val sizeSp = if (scaled > 0f) view.textSize / scaled else view.textSize
+        val minSp = if (view.id == R.id.tvCookiesHint) 5 else (sizeSp * 0.70f).toInt().coerceAtLeast(7)
+        val maxSp = if (view.id == R.id.tvCookiesHint) 6 else sizeSp.toInt().coerceAtLeast(8)
         androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
             view,
-            (sizeSp * 0.70f).toInt().coerceAtLeast(7),
-            sizeSp.toInt().coerceAtLeast(8),
+            minSp,
+            maxSp,
             1,
             android.util.TypedValue.COMPLEX_UNIT_SP
         )

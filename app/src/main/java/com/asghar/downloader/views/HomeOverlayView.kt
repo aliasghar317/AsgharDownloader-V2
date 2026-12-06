@@ -90,6 +90,12 @@ class HomeOverlayView @JvmOverloads constructor(
     private var imageWidth = 841f
     private var imageHeight = 1870f
 
+    /** Where the picture stands on the screen. */
+    private var pictureLeft = 0f
+    private var pictureTop = 0f
+    private var pictureWidth = 0f
+    private var pictureHeight = 0f
+
     init {
         setWillNotDraw(false)
         startStarPulse()
@@ -100,6 +106,18 @@ class HomeOverlayView @JvmOverloads constructor(
     fun setImageSize(width: Int, height: Int) {
         if (width > 0) imageWidth = width.toFloat()
         if (height > 0) imageHeight = height.toFloat()
+        invalidate()
+    }
+
+    /**
+     * Tells the view where the picture stands on the screen, so that the
+     * parts that are drawn on top of it land on the right place.
+     */
+    fun setPictureRect(left: Float, top: Float, width: Float, height: Float) {
+        pictureLeft = left
+        pictureTop = top
+        pictureWidth = width
+        pictureHeight = height
         invalidate()
     }
 
@@ -153,10 +171,21 @@ class HomeOverlayView @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
-    /** Turns a place of the picture into a place of the screen. */
-    private fun x(fraction: Float): Float = fraction * width
+    /**
+     * Turns a place of the picture into a place of the screen.
+     *
+     * The picture does not always fill the screen, so the place is found
+     * inside the picture and the picture is then placed on the screen.
+     */
+    private fun x(fraction: Float): Float =
+        pictureLeft + fraction * (if (pictureWidth > 0f) pictureWidth else width.toFloat())
 
-    private fun y(fraction: Float): Float = fraction * height
+    private fun y(fraction: Float): Float =
+        pictureTop + fraction * (if (pictureHeight > 0f) pictureHeight else height.toFloat())
+
+    /** How wide the picture is on the screen, used for the round things. */
+    private fun pictureSize(): Float =
+        if (pictureWidth > 0f) pictureWidth else width.toFloat()
 
     override fun onDraw(canvas: Canvas) {
         drawTaglineLines(canvas)
@@ -219,7 +248,7 @@ class HomeOverlayView @JvmOverloads constructor(
         if (index < 0) return
         val cx = x(HomeBgSpec.ringX(index))
         val cy = y(HomeBgSpec.ringY(index))
-        val radius = HomeBgSpec.RING_RADIUS * width
+        val radius = HomeBgSpec.RING_RADIUS * pictureSize()
 
         // The bright ring on top of the ring of the picture.
         ringPaint.alpha = (255 * dotAlpha).toInt().coerceIn(0, 255)
@@ -261,7 +290,7 @@ class HomeOverlayView @JvmOverloads constructor(
     private fun drawBottomRow(canvas: Canvas) {
         val cx = x(HomeBgSpec.STAR_CENTER_X)
         val cy = y(HomeBgSpec.STAR_CENTER_Y)
-        val half = HomeBgSpec.STAR_HEIGHT * width * 0.5f * starScale
+        val half = HomeBgSpec.STAR_HEIGHT * pictureSize() * 0.5f * starScale
 
         // The two short lines, one on each side of the star.
         val leftStart = x(HomeBgSpec.FOOTER_LINE_L_L)
@@ -367,7 +396,7 @@ class HomeOverlayView @JvmOverloads constructor(
         box(HomeBgSpec.FOOTER_TEXT_L, HomeBgSpec.FOOTER_TEXT_CENTER_Y - 0.008f,
             HomeBgSpec.FOOTER_TEXT_R, HomeBgSpec.FOOTER_TEXT_CENTER_Y + 0.008f)
         for (i in 0 until HomeBgSpec.RING_QUALITIES.size) {
-            val r = HomeBgSpec.RING_RADIUS * width
+            val r = HomeBgSpec.RING_RADIUS * pictureSize()
             canvas.drawCircle(
                 x(HomeBgSpec.ringX(i)), y(HomeBgSpec.ringY(i)), r, guidePaint
             )

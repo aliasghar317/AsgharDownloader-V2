@@ -22,15 +22,28 @@
     android:id="@+id/homeRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background">
+    android:background="@color/background"
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
     <!--
         The picture of the background. It is fixed: it never scrolls.
+    -->
+    <!--
+        The picture of the background. It is fixed: it never scrolls.
+
+        The margins are negative on purpose: the bars of the system are
+        given to the root, and the picture has to reach behind them, so
+        it is pulled back under the margin.
     -->
     <com.asghar.downloader.views.HomeBackgroundView
         android:id="@+id/homeBg"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:layout_marginStart="-40dp"
+        android:layout_marginTop="-40dp"
+        android:layout_marginEnd="-40dp"
+        android:layout_marginBottom="-40dp"
         android:importantForAccessibility="no" />
 
     <!--
@@ -59,7 +72,7 @@
                 the field itself has no background and no border; it only
                 writes the words on the frame.
             -->
-            <EditText
+            <androidx.appcompat.widget.AppCompatEditText
                 android:id="@+id/etUrl"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -82,7 +95,7 @@
                 picture, so the button has no background of its own; it
                 only holds the word and the tap.
             -->
-            <Button
+            <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnDownload"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -105,7 +118,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 
-            <TextView
+            <androidx.appcompat.widget.AppCompatTextView
                 android:id="@+id/tvQualityLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -153,7 +166,7 @@
                 the way to open the screen are in one place. The word is
                 shortened to fit: the name of a custom set can be long.
             -->
-            <TextView
+            <androidx.appcompat.widget.AppCompatTextView
                 android:id="@+id/btnOpenCookies"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -170,7 +183,7 @@
             <!--
                 The line under it: "Enjoy fast downloads".
             -->
-            <TextView
+            <androidx.appcompat.widget.AppCompatTextView
                 android:id="@+id/tvCookiesHint"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -199,7 +212,7 @@
                 <!--
                     The date of the release.
                 -->
-                <TextView
+                <androidx.appcompat.widget.AppCompatTextView
                     android:id="@+id/tvYtDlpDate"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -214,7 +227,7 @@
                 <!--
                     The word under the date.
                 -->
-                <TextView
+                <androidx.appcompat.widget.AppCompatTextView
                     android:id="@+id/tvYtDlpSub"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -230,7 +243,7 @@
                     are in the background, so the button has no background
                     of its own; it only holds the word and the tap.
                 -->
-                <TextView
+                <androidx.appcompat.widget.AppCompatTextView
                     android:id="@+id/btnUpdateYtDlpMain"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -265,7 +278,7 @@
     <!--
         The line under the name: "Fast . Secure . Premium".
     -->
-    <TextView
+    <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tvTagline"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -280,7 +293,7 @@
     <!--
         The words of the bottom of the screen.
     -->
-    <TextView
+    <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tvFooterTagline"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -322,7 +335,7 @@
         android:scaleType="center"
         android:src="@null" />
 
-    <TextView
+    <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tvWhatsappLabel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -334,7 +347,7 @@
         android:textSize="13sp"
         android:textStyle="bold" />
 
-    <TextView
+    <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tvDownloadsLabel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -346,7 +359,7 @@
         android:textSize="13sp"
         android:textStyle="bold" />
 
-    <TextView
+    <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tvTelegramLabel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -365,6 +378,11 @@
         android:id="@+id/homeOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:layout_marginStart="-40dp"
+        android:layout_marginTop="-40dp"
+        android:layout_marginEnd="-40dp"
+        android:layout_marginBottom="-40dp"
+        android:clipChildren="false"
         android:importantForAccessibility="no" />
 
     <!--
@@ -375,7 +393,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
-    <TextView
+    <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tvEngineStatus"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

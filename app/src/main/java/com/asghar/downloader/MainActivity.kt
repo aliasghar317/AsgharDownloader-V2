@@ -233,13 +233,35 @@ class MainActivity : AppCompatActivity() {
         val height = root.height
         if (width <= 0 || height <= 0) return
 
-        // The picture behind everything, and the parts that are drawn on
-        // top of it.
-        binding.homeBg.layoutParams = frameParams(binding.homeBg, width, height)
+        // The parts that are drawn on top of the picture cover the whole
+        // screen. The picture itself has a negative margin, so that it
+        // reaches behind the bars of the system; its own place is left
+        // as it is in the file of the screen.
         binding.homeOverlay.layoutParams = frameParams(binding.homeOverlay, width, height)
+        // The overlay is pulled back under the bars of the system as
+        // well, so that it stands on the whole of the picture.
+        val overlayParams =
+            binding.homeOverlay.layoutParams as? android.widget.FrameLayout.LayoutParams
+        if (overlayParams != null) {
+            val m = (40 * resources.displayMetrics.density).toInt()
+            overlayParams.leftMargin = -m
+            overlayParams.topMargin = -m
+            overlayParams.rightMargin = -m
+            overlayParams.bottomMargin = -m
+            binding.homeOverlay.layoutParams = overlayParams
+        }
         binding.homeOverlay.setImageSize(
             binding.homeBg.image()?.width ?: HomeBgSpec.REF_IMAGE_WIDTH.toInt(),
             binding.homeBg.image()?.height ?: HomeBgSpec.REF_IMAGE_HEIGHT.toInt()
+        )
+        // The picture does not always fill the screen, so the parts that
+        // are drawn on top of it are told where the picture stands.
+        val picture = binding.homeBg.pictureRect()
+        binding.homeOverlay.setPictureRect(
+            binding.homeBg.x + picture[0],
+            binding.homeBg.y + picture[1],
+            picture[2],
+            picture[3]
         )
 
         // The names of the app, under the crown of the picture. The name
@@ -453,16 +475,20 @@ class MainActivity : AppCompatActivity() {
     ) {
         val group = binding.rgQuality
         val box = group.parent as? View ?: return
-        val width = box.width
-        val height = box.height
-        if (width <= 0 || height <= 0) return
-        // The group covers the whole screen and shows nothing.
+        if (box.width <= 0 || box.height <= 0) return
+        val rect = pictureRectOnScreen(box)
+        val width = rect[2]
+        val height = rect[3]
+        if (width <= 0f || height <= 0f) return
+        // The group covers the whole picture and shows nothing. It is
+        // put where the picture is, so that the places of the choices are
+        // the places of the rings of the picture.
         val groupParams = group.layoutParams as? android.widget.FrameLayout.LayoutParams
             ?: return
-        groupParams.width = width
-        groupParams.height = height
-        groupParams.leftMargin = 0
-        groupParams.topMargin = 0
+        groupParams.width = width.toInt().coerceAtLeast(1)
+        groupParams.height = height.toInt().coerceAtLeast(1)
+        groupParams.leftMargin = rect[0].toInt()
+        groupParams.topMargin = rect[1].toInt()
         group.layoutParams = groupParams
 
         // Where the group would put each choice if it left it alone.
@@ -508,16 +534,47 @@ class MainActivity : AppCompatActivity() {
         left: Float, top: Float, right: Float, bottom: Float
     ) {
         val box = view.parent as? View ?: return
-        val width = box.width
-        val height = box.height
-        if (width <= 0 || height <= 0) return
+        if (box.width <= 0 || box.height <= 0) return
+        // The places are fractions of the picture, and the picture does
+        // not always fill the screen, so the place is found inside the
+        // picture and the picture is then placed on the screen.
+        val rect = pictureRectOnScreen(box)
+        val width = rect[2]
+        val height = rect[3]
+        if (width <= 0f || height <= 0f) return
         val params = view.layoutParams as? android.widget.FrameLayout.LayoutParams
             ?: return
         params.width = ((right - left) * width).toInt().coerceAtLeast(1)
         params.height = ((bottom - top) * height).toInt().coerceAtLeast(1)
-        params.leftMargin = (left * width).toInt()
-        params.topMargin = (top * height).toInt()
+        params.leftMargin = (rect[0] + left * width).toInt()
+        params.topMargin = (rect[1] + top * height).toInt()
         view.layoutParams = params
+    }
+
+    /**
+     * Where the picture stands inside a box of the screen.
+     *
+     * The picture is drawn in the whole of the root, and the parts that
+     * are on top of it are in the same boxes, so the picture is first
+     * found in the root and then the same place is taken inside the box
+     * of the part.
+     */
+    private fun pictureRectOnScreen(box: View): FloatArray {
+        val picture = binding.homeBg.pictureRect()
+        // Where the picture stands inside the root. The picture is pulled
+        // back under the bars of the system, so it can start above the
+        // top of the screen.
+        val pictureLeft = binding.homeBg.x + picture[0]
+        val pictureTop = binding.homeBg.y + picture[1]
+        // Where the box stands inside the root.
+        val boxLeft = box.x
+        val boxTop = box.y
+        return floatArrayOf(
+            pictureLeft - boxLeft,
+            pictureTop - boxTop,
+            picture[2],
+            picture[3]
+        )
     }
 
     /**
@@ -551,15 +608,17 @@ class MainActivity : AppCompatActivity() {
         alignEnd: Boolean
     ) {
         val box = view.parent as? View ?: return
-        val width = box.width
-        val height = box.height
-        if (width <= 0 || height <= 0) return
+        if (box.width <= 0 || box.height <= 0) return
+        val rect = pictureRectOnScreen(box)
+        val width = rect[2]
+        val height = rect[3]
+        if (width <= 0f || height <= 0f) return
         val params = view.layoutParams as? android.widget.FrameLayout.LayoutParams
             ?: return
         params.width = ((right - left) * width).toInt().coerceAtLeast(1)
         params.height = ((bottom - top) * height).toInt().coerceAtLeast(1)
-        params.leftMargin = (left * width).toInt()
-        params.topMargin = (top * height).toInt()
+        params.leftMargin = (rect[0] + left * width).toInt()
+        params.topMargin = (rect[1] + top * height).toInt()
         view.layoutParams = params
         // The text keeps its own size, but it is made smaller when the
         // place is too narrow for it. The size of a TextView is kept in

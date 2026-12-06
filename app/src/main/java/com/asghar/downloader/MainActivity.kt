@@ -414,7 +414,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvCookiesHint.maxLines = 1
         binding.tvCookiesHint.ellipsize = null
         binding.tvCookiesHint.typeface = android.graphics.Typeface.DEFAULT
-        binding.tvCookiesHint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 8f)
+        binding.tvCookiesHint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 6f)
 
         placeText(
             binding.tvYtDlpDate,
@@ -770,8 +770,16 @@ class MainActivity : AppCompatActivity() {
         val params = view.layoutParams as? android.widget.FrameLayout.LayoutParams
             ?: return
         val density = resources.displayMetrics.density
-        val offsetX = if (view.id == R.id.tvQualityLabel) (1f * density).toInt() else 0
-        val offsetY = if (view.id == R.id.tvQualityLabel) (1f * density).toInt() else 0
+        val offsetX = when (view.id) {
+            R.id.tvQualityLabel -> (1f * density).toInt()
+            R.id.tvYtDlpDate -> (1f * density).toInt()
+            else -> 0
+        }
+        val offsetY = when (view.id) {
+            R.id.tvQualityLabel -> (1f * density).toInt()
+            R.id.tvFooterTagline -> (3f * density).toInt()
+            else -> 0
+        }
         params.width = ((right - left) * width).toInt().coerceAtLeast(1)
         params.height = ((bottom - top) * height).toInt().coerceAtLeast(1)
         params.leftMargin = (rect[0] + left * width).toInt() + offsetX

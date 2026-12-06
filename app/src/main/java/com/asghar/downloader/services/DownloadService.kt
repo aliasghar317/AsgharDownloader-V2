@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.IBinder
 
+import com.asghar.downloader.utils.CookieSessionCheck
 import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.DownloadStorage
 import com.asghar.downloader.utils.DownloadStore
@@ -42,14 +43,14 @@ class DownloadService : Service() {
         )
         // Exact byte counters emitted by --progress-template (file name is the last field).
         private val EXACT_PROGRESS_RE = Regex(
-            """ASGHAR_PROGRESS:([0-9]+)\|([0-9]+|NA)\|([0-9]+|NA)\|([0-9]+(?:\.[0-9]+)?|NA)\|([0-9]+|NA)(?:\|([^\r\n]*))?"""
+            """ASGHAR_PROGRESS:([0-9]+)\|([0-9]+|NA)\|([0-9]+|NA)\|([0-9]+(?:\.[0-9]+)?|NA)\|([0-9]+|NA)\|([0-9]+(?:\.[0-9]+)?%?|NA)(?:\|([^\r\n]*))?"""
         )
         private val DESTINATION_RE = Regex("""Destination:\s*(.+?)\s*$""")
         private val MERGE_RE = Regex("""Merging formats into\s+"(.+?)"""")
         private val ALREADY_RE = Regex("""\[download\]\s+(.+?)\s+has already been downloaded""")
         // Printed once by yt-dlp right after the formats are chosen and BEFORE any data is downloaded:
-        // single size | first stream size | second stream size | thumbnail | title (title last: it may contain "|").
-        private val INFO_RE = Regex("""ASGHAR_INFO:([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^\r\n]*)""")
+        // single size | first stream size | second stream size | duration | total_tbr | tbr0 | tbr1 | thumbnail | title (title last: it may contain "|").
+        private val INFO_RE = Regex("""ASGHAR_INFO:([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^\r\n]*)""")
         private const val STARTING_TITLE = "Starting…"
         private const val TIMEOUT_MARK = "ASGHAR_TIMEOUT"
         private const val MODE_FILE = ".asghar_mode"
@@ -87,11 +88,18 @@ class DownloadService : Service() {
             currentKey = key
             val s = slot(key)
             if (downloaded > s[0]) s[0] = downloaded
-            if (total > s[1]) s[1] = total
-            if (s[1] < s[0]) s[1] = s[0]
+            if (total > 65536L && total > s[1]) {
+                s[1] = total
+            } else if (s[1] == 0L && total > 0L && expectedTotal == 0L) {
+                s[1] = total
+            }
+            if (s[1] in 1L until s[0]) {
+                s[1] = s[0]
+            }
         }
 
         fun setStreamTotal(total: Long) {
+            if (total <= 65536L && expectedTotal > 0L) return
             val s = slot(currentKey)
             if (total > s[1]) s[1] = total
         }
@@ -109,8 +117,13 @@ class DownloadService : Service() {
         val total: Long
             get() {
                 val d = downloaded
-                bestTotal = if (expectedTotal > 0L) maxOf(expectedTotal, d)
-                else maxOf(bestTotal, streams.values.sumOf { it[1] }, d)
+                val streamsTotal = streams.values.sumOf { it[1] }
+                bestTotal = when {
+                    expectedTotal > 0L -> maxOf(expectedTotal, d)
+                    streamsTotal > 65536L -> maxOf(bestTotal, streamsTotal, d)
+                    bestTotal > 65536L -> maxOf(bestTotal, d)
+                    else -> 0L
+                }
                 return bestTotal
             }
     }
@@ -316,6 +329,11 @@ class DownloadService : Service() {
                         break@outer
                     } catch (f: PassFailure) {
                         if (!current() || paused()) return
+                        if (!f.transferStarted && setToUse.isNotEmpty()) {
+                            CookieStore.cookiesFileFor(this@DownloadService, setToUse)?.let {
+                                CookieSessionCheck.recordDead(this@DownloadService, it)
+                            }
+                        }
                         // Another cookie set may still work, so keep going as long as
                         // no data has been transferred yet.
                         val moreCookieSets = cookieIndex < cookieAttempts.lastIndex && !f.transferStarted
@@ -434,7 +452,7 @@ class DownloadService : Service() {
         //  - full route: after 25 s a helpful note appears, after 95 s it stops with a clear reason.
         //    The full route was previously allowed 240 s, which meant a stuck download looked like
         //    it was "Starting" for four or five minutes with nothing to show for it.
-        val limitMs = if (mode == "fast") 45_000L else 95_000L
+        val limitMs = if (mode == "fast") 25_000L else 75_000L
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -469,11 +487,29 @@ class DownloadService : Service() {
                         val single = size(info.groupValues[1])
                         val first = size(info.groupValues[2])
                         val second = size(info.groupValues[3])
-                        val thumb = info.groupValues[4].trim()
-                        val infoTitle = DownloadStore.cleanTitle(info.groupValues[5])
+                        val duration = info.groupValues[4].trim().toDoubleOrNull() ?: 0.0
+                        val totalTbr = info.groupValues[5].trim().toDoubleOrNull() ?: 0.0
+                        val tbr0 = info.groupValues[6].trim().toDoubleOrNull() ?: 0.0
+                        val tbr1 = info.groupValues[7].trim().toDoubleOrNull() ?: 0.0
+                        val thumb = info.groupValues[8].trim()
+                        val infoTitle = DownloadStore.cleanTitle(info.groupValues[9])
+
+                        val tbrSum = when {
+                            tbr0 > 0.0 && tbr1 > 0.0 -> tbr0 + tbr1
+                            totalTbr > 0.0 -> totalTbr
+                            tbr0 > 0.0 -> tbr0
+                            else -> 0.0
+                        }
+                        val approxFromTbr = if (duration > 0.0 && tbrSum > 0.0) {
+                            ((tbrSum * 1000.0 / 8.0) * duration).toLong()
+                        } else 0L
+
                         val expected = when {
                             first > 0L && second > 0L -> first + second
                             first == 0L && second == 0L && single > 0L -> single
+                            first > 0L -> first
+                            second > 0L -> second
+                            approxFromTbr > 0L -> approxFromTbr
                             else -> 0L
                         }
                         if (expected > 0L) tracker.expectedTotal = expected
@@ -509,10 +545,12 @@ class DownloadService : Service() {
                     }
                     EXACT_PROGRESS_RE.find(text)?.let { exact ->
                         val downloaded = exact.groupValues[1].toLongOrNull() ?: 0L
-                        val total = (exact.groupValues[2].toLongOrNull() ?: exact.groupValues[3].toLongOrNull()) ?: 0L
-                        val fileName = exact.groupValues.getOrNull(6)?.let { File(it.trim()).name }
-                        tracker.update(fileName, downloaded, total)
+                        val streamTotal = exact.groupValues[2].toLongOrNull() ?: 0L
+                        val streamEst = exact.groupValues[3].toLongOrNull() ?: 0L
+                        val total = if (streamTotal > 0L) streamTotal else streamEst
                         val rate = exact.groupValues[4].toDoubleOrNull() ?: 0.0
+                        val fileName = exact.groupValues.getOrNull(7)?.let { File(it.trim()).name }
+                        tracker.update(fileName, downloaded, total)
                         speedStr = if (rate > 0) "${DownloadStore.formatBytes(rate.toLong())}/s" else ""
                         started.set(true)
                         interesting = true
@@ -838,10 +876,10 @@ class DownloadService : Service() {
         request.addOption("--no-mtime")
         if (platform != "YouTube") {
             request.addOption("--no-warnings")
-            // Social extractors benefit from a few extra retries on transient blocks.
-            request.addOption("--retries", "25")
-            request.addOption("--fragment-retries", "25")
-            request.addOption("--socket-timeout", "30")
+            // Fast responsive timeouts for social networks
+            request.addOption("--retries", "5")
+            request.addOption("--fragment-retries", "5")
+            request.addOption("--socket-timeout", "12")
         } else if (fast) {
             // The fast route must answer quickly, so it does not retry inside
             // yt-dlp. When it is refused the app itself moves on to the next
@@ -850,7 +888,7 @@ class DownloadService : Service() {
             // the wasted data and the long wait).
             request.addOption("--retries", "2")
             request.addOption("--fragment-retries", "3")
-            request.addOption("--socket-timeout", "15")
+            request.addOption("--socket-timeout", "10")
             // One extractor retry. With none, a single slow answer from
             // YouTube (which happens on a mobile connection or behind a VPN)
             // ends the quick route at once. One retry is still well inside the
@@ -858,9 +896,9 @@ class DownloadService : Service() {
             // "YouTube did not accept it" and a download that starts.
             request.addOption("--extractor-retries", "1")
         } else {
-            request.addOption("--retries", "20")
-            request.addOption("--fragment-retries", "20")
-            request.addOption("--socket-timeout", "30")
+            request.addOption("--retries", "5")
+            request.addOption("--fragment-retries", "5")
+            request.addOption("--socket-timeout", "15")
         }
         request.addOption("--concurrent-fragments", "4")
         if (quality != "mp3") {
@@ -985,12 +1023,12 @@ class DownloadService : Service() {
         request.addOption("--no-quiet")
         request.addOption(
             "--print",
-            "before_dl:ASGHAR_INFO:%(filesize,filesize_approx)s|%(requested_formats.0.filesize,requested_formats.0.filesize_approx)s|%(requested_formats.1.filesize,requested_formats.1.filesize_approx)s|%(thumbnail)s|%(title)s"
+            "before_dl:ASGHAR_INFO:%(filesize,filesize_approx)s|%(requested_formats.0.filesize,requested_formats.0.filesize_approx)s|%(requested_formats.1.filesize,requested_formats.1.filesize_approx)s|%(duration)s|%(tbr)s|%(requested_formats.0.tbr)s|%(requested_formats.1.tbr)s|%(thumbnail)s|%(title)s"
         )
         // Emit exact byte counters so the UI never fabricates MB values from %.
         request.addOption(
             "--progress-template",
-            "download:ASGHAR_PROGRESS:%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.filename)s"
+            "download:ASGHAR_PROGRESS:%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress._percent)s|%(progress.filename)s"
         )
         request.addOption("-o", "${workDir.absolutePath}/%(title).200B.%(ext)s")
         return request

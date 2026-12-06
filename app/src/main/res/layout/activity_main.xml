@@ -6,14 +6,47 @@
     android:background="@color/background"
     android:padding="18dp">
 
-    <com.asghar.downloader.views.GradientTextView
-        android:id="@+id/tvTitle"
-        android:layout_width="match_parent"
+    <!--
+        The name of the app at the top of the home screen.
+
+        The name is painted by the view itself, because it carries two
+        colour ramps and a moving shine that a plain TextView cannot.
+        The view shrinks the type until the whole name fits the width it
+        is given, so the first and the last letter never leave the
+        screen, whatever the phone is.
+    -->
+    <FrameLayout
+        android:id="@+id/titleHolder"
+        android:layout_width="0dp"
         android:layout_height="58dp"
         android:layout_marginTop="8dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <com.asghar.downloader.views.BrandTitleView
+            android:id="@+id/tvTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal|bottom"
+            android:layout_marginBottom="4dp" />
+
+        <!--
+            The golden crown that sits above the name. It is drawn as a
+            sticker on the corner of the name, in the same gold as the
+            brand.
+        -->
+        <ImageView
+            android:id="@+id/ivTitleCrown"
+            android:layout_width="30dp"
+            android:layout_height="24dp"
+            android:layout_gravity="center_horizontal|top"
+            android:layout_marginTop="2dp"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/ic_crown" />
+    </FrameLayout>
 
     <!--
         The parts of the home screen.
@@ -32,7 +65,7 @@
         app:layout_constraintBottom_toTopOf="@id/tvEngineStatus"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tvTitle">
+        app:layout_constraintTop_toBottomOf="@id/titleHolder">
 
         <!--
             The link and the download button.

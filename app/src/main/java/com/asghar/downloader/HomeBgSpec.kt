@@ -83,7 +83,7 @@ object HomeBgSpec {
      * The three words sit in the middle of the picture now, and the line
      * is a little lower, so that the name above it has room to grow.
      */
-    const val TAGLINE_Y = 0.160f
+    const val TAGLINE_Y = 0.169f
     const val TAGLINE_LINE_L_L = 0.300f
     const val TAGLINE_LINE_L_R = 0.360f
     const val TAGLINE_TEXT_L = 0.365f
@@ -190,7 +190,7 @@ object HomeBgSpec {
     const val UPDATE_B = 0.688f
     const val UPDATE_TEXT_L = 0.815f
     const val UPDATE_TEXT_R = 0.930f
-    const val UPDATE_TEXT_CENTER_Y = 0.6655f
+    const val UPDATE_TEXT_CENTER_Y = 0.6620f
 
     /** The three round buttons and the pills under them. */
     const val ORB_Y = 0.759f

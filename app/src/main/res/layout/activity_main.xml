@@ -177,7 +177,7 @@
                 android:maxLines="1"
                 android:text="Cookies"
                 android:textColor="#FFFFFF"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <!--
@@ -192,7 +192,7 @@
                 android:maxLines="1"
                 android:text="Enjoy fast downloads"
                 android:textColor="#D6D8F0"
-                android:textSize="10sp" />
+                android:textSize="9sp" />
 
             <!--
                 The engine of the app: the date of the release and the
@@ -255,7 +255,7 @@
                     android:maxLines="1"
                     android:text="Update"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </FrameLayout>
         </FrameLayout>

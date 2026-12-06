@@ -106,6 +106,20 @@ class MainActivity : AppCompatActivity() {
         binding.homeRoot.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             applyHomeLayout()
         }
+        // The picture of the background is measured twice: the first time
+        // when the screen is laid out, and the second time when the bars
+        // of the system have been given to the screen. The parts that are
+        // drawn on top of the picture are told where the picture stands
+        // every time, and not only the first time, so that the ring of
+        // the chosen quality never stands on the edge of the screen.
+        binding.homeBg.onPicturePlaced = {
+            // The picture tells the screen when it has found its place.
+            // The screen is put together then, because the places of the
+            // words are counted from the picture. The picture only tells
+            // this when its own size has changed, so the screen is not
+            // put together again and again.
+            applyHomeLayout()
+        }
 
         binding.btnDownload.setOnClickListener { onDownloadTapped() }
         // The date of the engine opens the cookies screen. The Update button
@@ -239,6 +253,12 @@ class MainActivity : AppCompatActivity() {
         val width = root.width
         val height = root.height
         if (width <= 0 || height <= 0) return
+        // The picture of the background is the ground of the screen, and
+        // everything is put on its frames. Until the picture has been
+        // measured there are no frames, so nothing is put anywhere yet.
+        // The picture tells the screen when it has found its place, and
+        // then the whole screen is put together.
+        if (pictureSize() == null) return
 
         // The parts that are drawn on top of the picture cover the whole
         // screen. The picture itself has a negative margin, so that it
@@ -263,13 +283,18 @@ class MainActivity : AppCompatActivity() {
         )
         // The picture does not always fill the screen, so the parts that
         // are drawn on top of it are told where the picture stands.
+        // The picture may not have been measured yet, and then it has no
+        // place, and the parts must not be told a place that is not
+        // there: they would stand on the edge of the screen.
         val picture = binding.homeBg.pictureRect()
-        binding.homeOverlay.setPictureRect(
-            binding.homeBg.x + picture[0],
-            binding.homeBg.y + picture[1],
-            picture[2],
-            picture[3]
-        )
+        if (picture[2] > 0f && picture[3] > 0f) {
+            binding.homeOverlay.setPictureRect(
+                binding.homeBg.x + picture[0],
+                binding.homeBg.y + picture[1],
+                picture[2],
+                picture[3]
+            )
+        }
 
         // The names of the app, under the crown of the picture. The name
         // is painted by the view itself, so it is only given its place;
@@ -318,7 +343,8 @@ class MainActivity : AppCompatActivity() {
         )
         binding.btnDownload.setPadding(0, 0, 0, 0)
 
-        // The words of the tab of the quality card.
+        // The words of the tab of the quality card. The Q of Quality is
+        // written bigger than the rest of the words.
         binding.tvQualityLabel.tag = SECOND_FACE
         placeText(
             binding.tvQualityLabel,
@@ -326,6 +352,7 @@ class MainActivity : AppCompatActivity() {
             HomeBgSpec.QUALITY_TAB_TEXT_R, HomeBgSpec.QUALITY_TAB_TEXT_CENTER_Y + 0.012f,
             alignEnd = false
         )
+        raiseLetters(binding.tvQualityLabel, "Q", 1.35f)
 
         // The seven choices. They are put on the rings of the picture,
         // and the words of them are hidden, because the picture has them
@@ -339,10 +366,13 @@ class MainActivity : AppCompatActivity() {
         // The bar of the cookies.
         placeText(
             binding.btnOpenCookies,
-            HomeBgSpec.COOKIES_TEXT_L, HomeBgSpec.COOKIES_LINE1_CENTER_Y - 0.010f,
-            HomeBgSpec.COOKIES_TEXT_R, HomeBgSpec.COOKIES_LINE1_CENTER_Y + 0.010f,
+            HomeBgSpec.COOKIES_TEXT_L, HomeBgSpec.COOKIES_LINE1_CENTER_Y - 0.012f,
+            HomeBgSpec.COOKIES_TEXT_R, HomeBgSpec.COOKIES_LINE1_CENTER_Y + 0.012f,
             alignEnd = false
         )
+        // The C of Cookies and the A of Active are written bigger than
+        // the rest of the line.
+        raiseLetters(binding.btnOpenCookies, "CA", 1.30f)
         placeText(
             binding.tvCookiesHint,
             HomeBgSpec.COOKIES_TEXT_L, HomeBgSpec.COOKIES_LINE2_CENTER_Y - 0.009f,
@@ -470,7 +500,8 @@ class MainActivity : AppCompatActivity() {
         val group = binding.rgQuality
         val box = group.parent as? View ?: return
         if (box.width <= 0 || box.height <= 0) return
-        val rect = pictureRectOnScreen(box)
+        val size = pictureSize() ?: return
+        val rect = pictureRectOnScreen(box, size)
         val width = rect[2]
         val height = rect[3]
         if (width <= 0f || height <= 0f) return
@@ -544,7 +575,8 @@ class MainActivity : AppCompatActivity() {
         // The places are fractions of the picture, and the picture does
         // not always fill the screen, so the place is found inside the
         // picture and the picture is then placed on the screen.
-        val rect = pictureRectOnScreen(box)
+        val size = pictureSize() ?: return
+        val rect = pictureRectOnScreen(box, size)
         val width = rect[2]
         val height = rect[3]
         if (width <= 0f || height <= 0f) return
@@ -565,8 +597,7 @@ class MainActivity : AppCompatActivity() {
      * found in the root and then the same place is taken inside the box
      * of the part.
      */
-    private fun pictureRectOnScreen(box: View): FloatArray {
-        val picture = binding.homeBg.pictureRect()
+    private fun pictureRectOnScreen(box: View, picture: FloatArray): FloatArray {
         // Where the picture stands inside the root. The picture is pulled
         // back under the bars of the system, so it can start above the
         // top of the screen.
@@ -581,6 +612,21 @@ class MainActivity : AppCompatActivity() {
             picture[2],
             picture[3]
         )
+    }
+
+    /**
+     * The size of the picture on the screen, or nothing when the picture
+     * has not been measured yet.
+     *
+     * The picture is measured twice, and between the two times the parts
+     * of the screen can be laid out. When the picture has no size yet,
+     * the parts are not put anywhere, because a place that is computed
+     * from a picture of no size is a wrong place.
+     */
+    private fun pictureSize(): FloatArray? {
+        val picture = binding.homeBg.pictureRect()
+        if (picture[2] <= 0f || picture[3] <= 0f) return null
+        return picture
     }
 
     /**
@@ -615,7 +661,8 @@ class MainActivity : AppCompatActivity() {
     ) {
         val box = view.parent as? View ?: return
         if (box.width <= 0 || box.height <= 0) return
-        val rect = pictureRectOnScreen(box)
+        val size = pictureSize() ?: return
+        val rect = pictureRectOnScreen(box, size)
         val width = rect[2]
         val height = rect[3]
         if (width <= 0f || height <= 0f) return
@@ -635,9 +682,7 @@ class MainActivity : AppCompatActivity() {
         // they stand on their own and they should not look like the
         // rest of the screen.
         if (view.tag == SECOND_FACE) {
-            view.typeface = android.graphics.Typeface.create(
-                BrandTypefaces.bold(this), android.graphics.Typeface.ITALIC
-            )
+            view.typeface = BrandTypefaces.bold(this)
         }
         // The text keeps its own size, but it is made smaller when the
         // place is too narrow for it. The size of a TextView is kept in
@@ -698,15 +743,42 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
+     * Makes some letters of a line bigger than the rest of it.
+     *
+     * The first letter of a name is often written bigger than the rest
+     * of the name, so that the name can be told apart at once. The
+     * letters are made bigger by a span, so that the line keeps one
+     * height and the letters do not jump about.
+     */
+    private fun raiseLetters(view: android.widget.TextView, letters: String, factor: Float) {
+        val text = view.text?.toString() ?: return
+        if (text.isEmpty()) return
+        val styled = android.text.SpannableString(text)
+        var i = 0
+        while (i < text.length) {
+            if (letters.indexOf(text[i]) >= 0) {
+                styled.setSpan(
+                    android.text.style.RelativeSizeSpan(factor),
+                    i, i + 1,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            i++
+        }
+        view.text = styled
+    }
+
+    /**
      * Puts the dot of the chosen quality on the ring of that row.
      *
      * The order of the rows in the picture is the order of the choices:
-     * the three video qualities in the left column, and the rest in the
-     * middle one.
+     * the three video qualities in the left column, and the rest in
+     * the middle one.
      */
     private fun syncQualitySelection() {
         val group = binding.rgQuality
         val order = listOf(
+
             binding.rb4k, binding.rb1080p, binding.rb720p,
             binding.rb480p, binding.rb360p, binding.rb240p, binding.rbMp3
         )
@@ -863,6 +935,10 @@ class MainActivity : AppCompatActivity() {
         // painted as well.
         paintTheBullets(binding.tvTagline)
         RemoteConfig.label(this, "quality")?.let { binding.tvQualityLabel.text = it }
+        // The bigger letters are put back as well, because the settings
+        // can bring a new line with them.
+        raiseLetters(binding.tvQualityLabel, "Q", 1.35f)
+        raiseLetters(binding.btnOpenCookies, "CA", 1.30f)
         RemoteConfig.label(this, "url_hint")?.let { binding.etUrl.hint = it }
         RemoteConfig.label(this, "whatsapp")?.let { binding.tvWhatsappLabel.text = it }
         RemoteConfig.label(this, "downloads")?.let { binding.tvDownloadsLabel.text = it }

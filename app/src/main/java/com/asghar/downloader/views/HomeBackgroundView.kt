@@ -79,7 +79,6 @@ class HomeBackgroundView @JvmOverloads constructor(
         super.onSizeChanged(w, h, oldw, oldh)
         val bmp = bitmap ?: return
         if (bmp.width == 0 || bmp.height == 0) return
-
         // The picture is put at the top of the screen and is made as big
         // as it can be. When it would be too tall, it is made shorter and
         // the sides are left empty, so that the plain colour of the
@@ -116,6 +115,9 @@ class HomeBackgroundView @JvmOverloads constructor(
             dstRectF.bottom.toInt()
         )
         srcRect.set(0, 0, bmp.width, bmp.height)
+        // The parts that are drawn on top of the picture are told where
+        // the picture stands, now that it has found its place.
+        onPicturePlaced?.invoke()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -141,6 +143,19 @@ class HomeBackgroundView @JvmOverloads constructor(
         // and when it was stretched it showed as a ring outside the card,
         // on the edge of the screen.
     }
+
+    /**
+     * Told when the picture has found its place on the screen.
+     *
+     * The parts that are drawn on top of the picture have to be told
+     * where the picture stands, and they can only be told after the
+     * picture has been measured. The size of this view is set twice: the
+     * first time when the screen is laid out, and the second time when
+     * the bars of the system have been given to the screen and the
+     * screen has become a little smaller. So the parts are told every
+     * time, and not only the first time.
+     */
+    var onPicturePlaced: (() -> Unit)? = null
 
     /** The size of the picture on the screen, so that other views can
      *  find the same places in it. */

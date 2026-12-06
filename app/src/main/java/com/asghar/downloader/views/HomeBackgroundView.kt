@@ -116,8 +116,11 @@ class HomeBackgroundView @JvmOverloads constructor(
         )
         srcRect.set(0, 0, bmp.width, bmp.height)
         // The parts that are drawn on top of the picture are told where
-        // the picture stands, now that it has found its place.
-        onPicturePlaced?.invoke()
+        // the picture stands, now that it has found its place. It is
+        // told after the screen has been laid out, because where the
+        // picture stands on the screen also depends on where the screen
+        // has put this view, and that is only known afterwards.
+        post { onPicturePlaced?.invoke() }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -174,6 +177,29 @@ class HomeBackgroundView @JvmOverloads constructor(
     fun pictureRect(): FloatArray = floatArrayOf(
         dstRectF.left, dstRectF.top, dstRectF.width(), dstRectF.height()
     )
+
+    /**
+     * Where the picture stands on the screen, in the coordinates of the
+     * screen itself.
+     *
+     * The place of the picture inside this view is not enough on its
+     * own: the view itself can still be on its old place when the
+     * screen has just been laid out, and then every part that is drawn
+     * on top of the picture stands a little away from it. The place of
+     * the view on the screen is asked of the screen itself here, so it
+     * is always the right one.
+     */
+    fun pictureRectOnScreen(): FloatArray? {
+        if (dstRectF.width() <= 0f || dstRectF.height() <= 0f) return null
+        val place = IntArray(2)
+        getLocationOnScreen(place)
+        return floatArrayOf(
+            place[0] + dstRectF.left,
+            place[1] + dstRectF.top,
+            dstRectF.width(),
+            dstRectF.height()
+        )
+    }
 
     /** The picture, so that a part of it can be shown by another view. */
     fun image(): Bitmap? = bitmap

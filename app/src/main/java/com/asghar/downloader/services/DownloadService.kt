@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.IBinder
 
+import com.asghar.downloader.utils.CookieSessionCheck
 import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.DownloadStorage
 import com.asghar.downloader.utils.DownloadStore

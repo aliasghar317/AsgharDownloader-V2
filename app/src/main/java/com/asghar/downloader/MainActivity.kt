@@ -337,17 +337,11 @@ class MainActivity : AppCompatActivity() {
         )
         // The Update button can be tapped over the whole pill of the
         // picture, and it is never smaller than a finger.
-        placeView(
+        placeTouchable(
             binding.btnUpdateYtDlpMain,
             HomeBgSpec.UPDATE_L, HomeBgSpec.UPDATE_T,
             HomeBgSpec.UPDATE_R, HomeBgSpec.UPDATE_B
         )
-        binding.btnUpdateYtDlpMain.layoutParams = binding.btnUpdateYtDlpMain.layoutParams.apply {
-            height = maxOf(
-                ((HomeBgSpec.UPDATE_B - HomeBgSpec.UPDATE_T) * height).toInt(),
-                (44 * resources.displayMetrics.density).toInt()
-            )
-        }
         // The word of the button is written in the middle of the pill.
         binding.btnUpdateYtDlpMain.setPadding(0, 0, 0, 0)
 
@@ -524,6 +518,25 @@ class MainActivity : AppCompatActivity() {
         params.leftMargin = (left * width).toInt()
         params.topMargin = (top * height).toInt()
         view.layoutParams = params
+    }
+
+    /**
+     * Puts a view on a place of the picture, and never makes it smaller
+     * than a finger can hit.
+     */
+    private fun placeTouchable(
+        view: View,
+        left: Float, top: Float, right: Float, bottom: Float
+    ) {
+        placeView(view, left, top, right, bottom)
+        val box = view.parent as? View ?: return
+        val params = view.layoutParams as? android.widget.FrameLayout.LayoutParams
+            ?: return
+        val minimum = (44 * resources.displayMetrics.density).toInt()
+        if (params.height < minimum) {
+            params.height = minimum
+            view.layoutParams = params
+        }
     }
 
     /**

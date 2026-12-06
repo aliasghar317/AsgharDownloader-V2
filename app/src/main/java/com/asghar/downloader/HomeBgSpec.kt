@@ -199,7 +199,7 @@ object HomeBgSpec {
     const val BASE_COLOR: Int = -16711406
 
     /** The picture of the background lives here. */
-    const val BACKGROUND_RES = R.drawable.bg_home
+    val BACKGROUND_RES: Int = R.drawable.bg_home
 
     // ------------------------------------------------------------------
     // The names of the qualities, in the order of the picture.

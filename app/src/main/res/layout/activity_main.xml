@@ -1,10 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    The home screen of the app.
+
+    The screen stands on the neon backdrop of the reference design: a deep
+    black ground with glowing ribbons in the corners and soft waves along
+    the bottom edge. The backdrop is painted by a view, because shape
+    drawables cannot blur, and it never takes a touch - it is only paint
+    behind the content.
+-->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/background"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:padding="18dp">
+
+    <!--
+        The neon backdrop. It never takes touches: it is only paint.
+
+        The margins are negative on purpose: the screen has a margin of
+        18dp for the content, but the backdrop has to reach every edge
+        of the screen, so it is pulled back under the margin and under
+        the bars of the system.
+    -->
+    <com.asghar.downloader.views.NeonBackgroundView
+        android:id="@+id/neonBg"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginStart="-90dp"
+        android:layout_marginTop="-90dp"
+        android:layout_marginEnd="-90dp"
+        android:layout_marginBottom="-90dp"
+        android:importantForAccessibility="no"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
     <!--
         The name of the app at the top of the home screen.

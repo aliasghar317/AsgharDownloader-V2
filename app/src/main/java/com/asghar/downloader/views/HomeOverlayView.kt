@@ -101,6 +101,9 @@ class HomeOverlayView @JvmOverloads constructor(
         startStarPulse()
     }
 
+    override fun dispatchTouchEvent(event: android.view.MotionEvent?): Boolean = false
+    override fun onTouchEvent(event: android.view.MotionEvent?): Boolean = false
+
     /** Tells the view how big the picture is, so that the places can be
      *  found in it. */
     fun setImageSize(width: Int, height: Int) {
@@ -248,39 +251,29 @@ class HomeOverlayView @JvmOverloads constructor(
         if (index < 0) return
         val cx = x(HomeBgSpec.ringX(index))
         val cy = y(HomeBgSpec.ringY(index))
-        val radius = HomeBgSpec.RING_RADIUS * pictureSize()
+        val dotRadius = HomeBgSpec.RING_DOT_RADIUS * pictureSize()
+        val r = dotRadius * dotScale
 
-        // The bright ring on top of the ring of the picture.
-        ringPaint.alpha = (255 * dotAlpha).toInt().coerceIn(0, 255)
-        canvas.drawCircle(cx, cy, radius, ringPaint)
-
-        // The soft glow around it.
-        glowPaint.alpha = (150 * dotAlpha).toInt().coerceIn(0, 255)
-        glowPaint.maskFilter = android.graphics.BlurMaskFilter(8f * density, android.graphics.BlurMaskFilter.Blur.NORMAL)
-        canvas.drawCircle(cx, cy, radius, glowPaint)
-        glowPaint.maskFilter = null
-
-        // The dot in the middle: it is a little ball of light, brighter
-        // at the upper left.
-        val inner = radius * 0.52f
-        val r = inner * dotScale
+        // The dot in the middle: it is a glowing ball of light fitting neatly
+        // inside the baked ring of the background image, brighter at the upper left.
         dotPaint.alpha = (255 * dotAlpha).toInt().coerceIn(0, 255)
         dotPaint.shader = RadialGradient(
             cx - r * 0.28f, cy - r * 0.32f, r * 1.25f,
             intArrayOf(
+                0xFFFFFFFF.toInt(),
                 0xFFF0ABFC.toInt(),
                 0xFFD946EF.toInt(),
                 0xFF7C3AED.toInt()
             ),
-            floatArrayOf(0f, 0.55f, 1f),
+            floatArrayOf(0f, 0.35f, 0.70f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, cy, r, dotPaint)
         dotPaint.shader = null
 
-        // The little white shine on the ball.
-        shinePaint.alpha = (220 * dotAlpha).toInt().coerceIn(0, 255)
-        canvas.drawCircle(cx - r * 0.30f, cy - r * 0.34f, r * 0.17f, shinePaint)
+        // The little white shine highlight on the ball.
+        shinePaint.alpha = (230 * dotAlpha).toInt().coerceIn(0, 255)
+        canvas.drawCircle(cx - r * 0.28f, cy - r * 0.32f, r * 0.22f, shinePaint)
     }
 
     // ------------------------------------------------------------------

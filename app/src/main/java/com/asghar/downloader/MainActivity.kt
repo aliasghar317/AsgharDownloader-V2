@@ -140,10 +140,18 @@ class MainActivity : AppCompatActivity() {
         binding.btnWhatsapp.setOnClickListener {
             openUrl(RemoteConfig.linkUrl(this, "whatsapp") ?: "https://wa.me/923093472919")
         }
+        binding.tvWhatsappLabel.setOnClickListener { binding.btnWhatsapp.performClick() }
+
         binding.btnTelegram.setOnClickListener {
             openUrl(RemoteConfig.linkUrl(this, "telegram") ?: "https://t.me/FsOfFullMargin")
         }
-        binding.btnDownloads.setOnClickListener { startActivity(Intent(this, MyDownloadsActivity::class.java)) }
+        binding.tvTelegramLabel.setOnClickListener { binding.btnTelegram.performClick() }
+
+        binding.btnDownloads.setOnClickListener {
+            startActivity(Intent(this, MyDownloadsActivity::class.java))
+        }
+        binding.tvDownloadsLabel.setOnClickListener { binding.btnDownloads.performClick() }
+
         // The three round buttons give a small answer when they are
         // pressed, so that the finger sees that the tap was taken.
         installPressFeedback(binding.btnWhatsapp)
@@ -331,6 +339,11 @@ class MainActivity : AppCompatActivity() {
             HomeBgSpec.TAGLINE_TEXT_R, HomeBgSpec.TAGLINE_Y + 0.010f,
             alignEnd = false
         )
+        binding.tvTagline.gravity = android.view.Gravity.CENTER
+        binding.tvTagline.maxLines = 1
+        binding.tvTagline.ellipsize = null
+        binding.tvTagline.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.ITALIC)
+        binding.tvTagline.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f)
         paintTheBullets(binding.tvTagline)
 
         // The field of the link.
@@ -356,8 +369,7 @@ class MainActivity : AppCompatActivity() {
         )
         binding.btnDownload.setPadding(0, 0, 0, 0)
 
-        // The words of the tab of the quality card. The Q of Quality is
-        // written bigger than the rest of the words.
+        // The words of the tab of the quality card.
         binding.tvQualityLabel.tag = SECOND_FACE
         placeText(
             binding.tvQualityLabel,
@@ -365,7 +377,12 @@ class MainActivity : AppCompatActivity() {
             HomeBgSpec.QUALITY_TAB_TEXT_R, HomeBgSpec.QUALITY_TAB_TEXT_CENTER_Y + 0.012f,
             alignEnd = false
         )
-        raiseLetters(binding.tvQualityLabel, "Q", 1.45f)
+        binding.tvQualityLabel.text = "SELECT QUALITY"
+        binding.tvQualityLabel.letterSpacing = 0.06f
+        binding.tvQualityLabel.maxLines = 1
+        binding.tvQualityLabel.ellipsize = null
+        binding.tvQualityLabel.typeface = BrandTypefaces.bold(this)
+        binding.tvQualityLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
 
         // The seven choices. They are put on the rings of the picture,
         // and the words of them are hidden, because the picture has them
@@ -383,27 +400,44 @@ class MainActivity : AppCompatActivity() {
             HomeBgSpec.COOKIES_TEXT_R, HomeBgSpec.COOKIES_LINE1_CENTER_Y + 0.012f,
             alignEnd = false
         )
-        // The C of Cookies and the A of Active are written bigger than
-        // the rest of the line.
-        raiseLetters(binding.btnOpenCookies, "CA", 1.38f)
+        binding.btnOpenCookies.maxLines = 1
+        binding.btnOpenCookies.ellipsize = null
+        binding.btnOpenCookies.typeface = BrandTypefaces.bold(this)
+        binding.btnOpenCookies.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f)
+
         placeText(
             binding.tvCookiesHint,
             HomeBgSpec.COOKIES_TEXT_L, HomeBgSpec.COOKIES_LINE2_CENTER_Y - 0.009f,
             HomeBgSpec.COOKIES_TEXT_R, HomeBgSpec.COOKIES_LINE2_CENTER_Y + 0.009f,
             alignEnd = false
         )
+        binding.tvCookiesHint.maxLines = 1
+        binding.tvCookiesHint.ellipsize = null
+        binding.tvCookiesHint.typeface = android.graphics.Typeface.DEFAULT
+        binding.tvCookiesHint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 8f)
+
         placeText(
             binding.tvYtDlpDate,
             HomeBgSpec.DATE_TEXT_L, HomeBgSpec.COOKIES_LINE1_CENTER_Y - 0.010f,
             HomeBgSpec.DATE_TEXT_R, HomeBgSpec.COOKIES_LINE1_CENTER_Y + 0.010f,
             alignEnd = false
         )
+        binding.tvYtDlpDate.maxLines = 1
+        binding.tvYtDlpDate.ellipsize = null
+        binding.tvYtDlpDate.typeface = BrandTypefaces.bold(this)
+        binding.tvYtDlpDate.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f)
+
         placeText(
             binding.tvYtDlpSub,
             HomeBgSpec.DATE_TEXT_L, HomeBgSpec.COOKIES_LINE2_CENTER_Y - 0.009f,
             HomeBgSpec.DATE_TEXT_R, HomeBgSpec.COOKIES_LINE2_CENTER_Y + 0.009f,
             alignEnd = false
         )
+        binding.tvYtDlpSub.maxLines = 1
+        binding.tvYtDlpSub.ellipsize = null
+        binding.tvYtDlpSub.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.ITALIC)
+        binding.tvYtDlpSub.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 8.5f)
+
         // The Update button can be tapped over the whole pill of the
         // picture, and it is never smaller than a finger. The word of it
         // stands on the right of the picture of the refresh, inside the
@@ -424,11 +458,11 @@ class MainActivity : AppCompatActivity() {
         )
         for (i in orbs.indices) {
             val (button, label, centerX) = orbs[i]
-            val radius = HomeBgSpec.ORB_RADIUS * width
+            val r = HomeBgSpec.ORB_RADIUS
             placeView(
                 button,
-                (centerX - radius) / width, HomeBgSpec.ORB_CLICK_T,
-                (centerX + radius) / width, HomeBgSpec.ORB_CLICK_B
+                centerX - r, HomeBgSpec.ORB_CLICK_T,
+                centerX + r, HomeBgSpec.ORB_CLICK_B
             )
             val (pl, pr) = pillLefts[i]
             placeText(
@@ -437,6 +471,7 @@ class MainActivity : AppCompatActivity() {
                 pr, HomeBgSpec.PILL_CENTER_Y + 0.008f,
                 alignEnd = false
             )
+            label.gravity = android.view.Gravity.CENTER
         }
 
         // The words at the bottom of the screen.
@@ -521,25 +556,28 @@ class MainActivity : AppCompatActivity() {
         group.layoutParams = groupParams
 
         // Where the group would put each choice if it left it alone.
-        var stackedTop = 0
+        var currentChildTop = 0
+        val rowHeight = (HomeBgSpec.QUALITY_ROW_HEIGHT * height).toInt().coerceAtLeast(1)
+
         for (i in buttons.indices) {
             val button = buttons[i]
             val isLeft = i < 3
             val rowLeft = if (isLeft) HomeBgSpec.QUALITY_ROW_LEFT_L else HomeBgSpec.QUALITY_ROW_MIDDLE_L
             val rowRight = if (isLeft) HomeBgSpec.QUALITY_ROW_LEFT_R else HomeBgSpec.QUALITY_ROW_MIDDLE_R
             val cy = HomeBgSpec.ringY(i)
-            val top = cy - HomeBgSpec.QUALITY_ROW_HEIGHT / 2f
-            val rowHeight = (HomeBgSpec.QUALITY_ROW_HEIGHT * height).toInt()
+            val targetTop = (cy * height - rowHeight / 2f).toInt()
+            val targetLeft = (rowLeft * width).toInt()
+            val rowWidth = ((rowRight - rowLeft) * width).toInt().coerceAtLeast(1)
 
             val params = button.layoutParams as? android.widget.RadioGroup.LayoutParams
                 ?: continue
-            params.width = ((rowRight - rowLeft) * width).toInt().coerceAtLeast(1)
-            params.height = rowHeight.coerceAtLeast(1)
-            // The margin moves the choice from where the group would put
-            // it to where the ring of the picture is.
-            params.leftMargin = (rowLeft * width).toInt()
-            params.topMargin = (top * height).toInt() - stackedTop
+            params.width = rowWidth
+            params.height = rowHeight
+            params.leftMargin = targetLeft
+            params.topMargin = targetTop - currentChildTop
             button.layoutParams = params
+
+            currentChildTop = targetTop + rowHeight
 
             button.setTextColor(android.graphics.Color.TRANSPARENT)
             button.textSize = 1f
@@ -559,8 +597,37 @@ class MainActivity : AppCompatActivity() {
                 if (!button.isChecked) group.check(button.id)
                 syncQualitySelection()
             }
+        }
 
-            stackedTop += rowHeight
+        group.setOnTouchListener { _, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                val touchX = event.x / width
+                val touchY = event.y / height
+                val clickedIndex = findClosestQualityIndex(touchX, touchY)
+                if (clickedIndex in buttons.indices) {
+                    val targetBtn = buttons[clickedIndex]
+                    if (!targetBtn.isChecked) group.check(targetBtn.id)
+                    syncQualitySelection()
+                }
+            }
+            true
+        }
+    }
+
+    private fun findClosestQualityIndex(touchX: Float, touchY: Float): Int {
+        return if (touchX < 0.42f) {
+            when {
+                touchY < 0.485f -> 0
+                touchY < 0.524f -> 1
+                else -> 2
+            }
+        } else {
+            when {
+                touchY < 0.484f -> 3
+                touchY < 0.521f -> 4
+                touchY < 0.559f -> 5
+                else -> 6
+            }
         }
     }
 
@@ -677,31 +744,28 @@ class MainActivity : AppCompatActivity() {
         if (width <= 0f || height <= 0f) return
         val params = view.layoutParams as? android.widget.FrameLayout.LayoutParams
             ?: return
-        // The word keeps the place of the whole pill, so that the pill
-        // can be tapped, and the space of the picture of the refresh is
-        // kept empty on the left of the word.
-        val room = ((HomeBgSpec.UPDATE_TEXT_L - HomeBgSpec.UPDATE_L) * width).toInt()
-        // The word keeps a little room on its right as well, so that it
-        // does not stand on the edge of the pill.
-        val edge = ((HomeBgSpec.UPDATE_R - HomeBgSpec.UPDATE_TEXT_R) * width).toInt()
-        params.leftMargin = (rect[0] + HomeBgSpec.UPDATE_L * width).toInt()
-        // The button is never smaller than a finger, and it is kept in
-        // the middle of the pill of the picture, so that the word does
-        // not stand lower than the pill.
+
         val pillHeight = ((HomeBgSpec.UPDATE_B - HomeBgSpec.UPDATE_T) * height).toInt()
         val minimum = (44 * resources.displayMetrics.density).toInt()
         val buttonHeight = maxOf(pillHeight, minimum)
         params.height = buttonHeight
         val pillCentre = rect[1] + (HomeBgSpec.UPDATE_T + HomeBgSpec.UPDATE_B) / 2f * height
         params.topMargin = (pillCentre - buttonHeight / 2f).toInt()
+
+        // Place the text view cleanly within the text space of the pill
+        // (UPDATE_TEXT_L to UPDATE_TEXT_R), centered with no padding clipping.
+        val textLeft = (rect[0] + HomeBgSpec.UPDATE_TEXT_L * width).toInt()
+        val textRight = (rect[0] + HomeBgSpec.UPDATE_TEXT_R * width).toInt()
+        params.leftMargin = textLeft
+        params.width = (textRight - textLeft).coerceAtLeast(1)
         view.layoutParams = params
+
         view.typeface = BrandTypefaces.bold(this)
-        // The word is written at the right end of the pill.
-        view.gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+        view.gravity = android.view.Gravity.CENTER
         view.setPadding(0, 0, 0, 0)
-        view.setSingleLine()
-        // The size of the word is made smaller when the place is too
-        // narrow for it, so that it never runs out of the pill.
+        view.maxLines = 1
+        view.ellipsize = null
+
         val scaled = resources.displayMetrics.scaledDensity
         val sizeSp = if (scaled > 0f) view.textSize / scaled else view.textSize
         androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
@@ -711,12 +775,20 @@ class MainActivity : AppCompatActivity() {
             1,
             android.util.TypedValue.COMPLEX_UNIT_SP
         )
-        // The room of the picture of the refresh is kept on the left of
-        // the word, so that the word never stands on top of it.
-        // The word is also lifted a little, because it was sitting on
-        // the lower edge of the pill.
-        val lift = ((HomeBgSpec.UPDATE_CENTER_Y - HomeBgSpec.UPDATE_TEXT_CENTER_Y) * height).toInt()
-        view.setPadding(room, 0, edge.coerceAtLeast(0), lift.coerceAtLeast(0))
+
+        binding.sectionYtDlp.setOnTouchListener { _, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                val fx = (event.x - rect[0]) / width
+                val fy = (event.y - rect[1]) / height
+                if (fx in HomeBgSpec.UPDATE_L..HomeBgSpec.UPDATE_R &&
+                    fy in (HomeBgSpec.UPDATE_T - 0.015f)..(HomeBgSpec.UPDATE_B + 0.015f)
+                ) {
+                    updateEngineManually()
+                    return@setOnTouchListener true
+                }
+            }
+            false
+        }
     }
 
     /**
@@ -744,20 +816,15 @@ class MainActivity : AppCompatActivity() {
         params.leftMargin = (rect[0] + left * width).toInt()
         params.topMargin = (rect[1] + top * height).toInt()
         view.layoutParams = params
-        // Every word of the home screen is written in the face that
-        // travels with the app, so that the screen looks the same on
-        // every phone and the words never fall back to the serif face
-        // of the system.
-        view.typeface = BrandTypefaces.bold(this)
-        // Some of the words are written in a different face, because
-        // they stand on their own and they should not look like the
-        // rest of the screen.
-        if (view.tag == SECOND_FACE) {
+
+        if (view.id == R.id.tvTagline || view.id == R.id.tvYtDlpSub) {
+            view.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.ITALIC)
+        } else if (view.id == R.id.tvCookiesHint) {
+            view.typeface = android.graphics.Typeface.DEFAULT
+        } else {
             view.typeface = BrandTypefaces.bold(this)
         }
-        // The text keeps its own size, but it is made smaller when the
-        // place is too narrow for it. The size of a TextView is kept in
-        // pixels, so it is turned back into points before it is used.
+
         val scaled = resources.displayMetrics.scaledDensity
         val sizeSp = if (scaled > 0f) view.textSize / scaled else view.textSize
         androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
@@ -767,7 +834,8 @@ class MainActivity : AppCompatActivity() {
             1,
             android.util.TypedValue.COMPLEX_UNIT_SP
         )
-        view.setSingleLine()
+        view.maxLines = 1
+        view.ellipsize = null
         if (alignEnd) {
             view.gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
         } else {
@@ -1011,11 +1079,10 @@ class MainActivity : AppCompatActivity() {
         // line with it, and then the dots of that line have to be
         // painted as well.
         paintTheBullets(binding.tvTagline)
-        RemoteConfig.label(this, "quality")?.let { binding.tvQualityLabel.text = it }
-        // The bigger letters are put back as well, because the settings
-        // can bring a new line with them.
-        raiseLetters(binding.tvQualityLabel, "Q", 1.45f)
-        raiseLetters(binding.btnOpenCookies, "CA", 1.38f)
+        RemoteConfig.label(this, "quality")?.let {
+            binding.tvQualityLabel.text = it.uppercase()
+            binding.tvQualityLabel.letterSpacing = 0.06f
+        }
         RemoteConfig.label(this, "url_hint")?.let { binding.etUrl.hint = it }
         RemoteConfig.label(this, "whatsapp")?.let { binding.tvWhatsappLabel.text = it }
         RemoteConfig.label(this, "downloads")?.let { binding.tvDownloadsLabel.text = it }
@@ -1398,7 +1465,7 @@ class MainActivity : AppCompatActivity() {
                 dead -> RemoteConfig.cookiesLabel(this, "not_accepted")
                     ?: "Cookies: not accepted"
                 else -> RemoteConfig.cookiesLabel(this, "default_active")
-                    ?: "Cookies active"
+                    ?: "Cookies Active"
             }
         }
         binding.btnOpenCookies.text = shortText
@@ -1560,7 +1627,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun openUrl(url: String) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
         } catch (_: Exception) {
             Toast.makeText(this, "Could not open link", Toast.LENGTH_SHORT).show()
         }

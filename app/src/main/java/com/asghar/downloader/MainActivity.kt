@@ -414,7 +414,8 @@ class MainActivity : AppCompatActivity() {
         binding.tvCookiesHint.maxLines = 1
         binding.tvCookiesHint.ellipsize = null
         binding.tvCookiesHint.typeface = android.graphics.Typeface.DEFAULT
-        binding.tvCookiesHint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 6f)
+        binding.tvCookiesHint.text = "Enjoy Fast Downloads"
+        binding.tvCookiesHint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 7f)
 
         placeText(
             binding.tvYtDlpDate,
@@ -796,8 +797,8 @@ class MainActivity : AppCompatActivity() {
 
         val scaled = resources.displayMetrics.scaledDensity
         val sizeSp = if (scaled > 0f) view.textSize / scaled else view.textSize
-        val minSp = if (view.id == R.id.tvCookiesHint) 5 else (sizeSp * 0.70f).toInt().coerceAtLeast(7)
-        val maxSp = if (view.id == R.id.tvCookiesHint) 6 else sizeSp.toInt().coerceAtLeast(8)
+        val minSp = if (view.id == R.id.tvCookiesHint) 6 else (sizeSp * 0.70f).toInt().coerceAtLeast(7)
+        val maxSp = if (view.id == R.id.tvCookiesHint) 7 else sizeSp.toInt().coerceAtLeast(8)
         androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
             view,
             minSp,

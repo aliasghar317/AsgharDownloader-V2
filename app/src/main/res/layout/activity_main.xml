@@ -191,9 +191,9 @@
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="Enjoy fast downloads"
+                android:text="Enjoy Fast Downloads"
                 android:textColor="#D6D8F0"
-                android:textSize="6sp" />
+                android:textSize="7sp" />
 
             <!--
                 The engine of the app: the date of the release and the

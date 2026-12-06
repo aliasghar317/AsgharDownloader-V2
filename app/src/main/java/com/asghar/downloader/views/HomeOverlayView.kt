@@ -248,7 +248,16 @@ class HomeOverlayView @JvmOverloads constructor(
         val index = selectedIndex
         if (index < 0) return
         val cx = x(HomeBgSpec.ringX(index))
-        val cy = y(HomeBgSpec.ringY(index))
+        val dotOffsetY = when (index) {
+            0 -> dp(1f)   // 4K Video: 1dp neeche
+            1 -> -dp(1f)  // 1080p HD: 1dp opar
+            2 -> -dp(1f)  // 720p HD: 1dp opar
+            3 -> dp(1f)   // 480p: 1dp neeche
+            4 -> dp(1f)   // 360p: 1dp neeche
+            5 -> dp(1f)   // 240p: 1dp neeche
+            else -> 0f    // MP3 Audio: unchanged
+        }
+        val cy = y(HomeBgSpec.ringY(index)) + dotOffsetY
         val dotRadius = HomeBgSpec.RING_DOT_RADIUS * pictureSize()
         val r = dotRadius * dotScale
 

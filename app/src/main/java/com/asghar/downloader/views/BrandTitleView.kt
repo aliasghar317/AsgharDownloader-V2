@@ -96,6 +96,16 @@ class BrandTitleView @JvmOverloads constructor(
             invalidate()
         }
 
+    /**
+     * When this is true, the name is drawn at the left start of the view
+     * instead of being centred or aligned to the end.
+     */
+    var alignStart: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     /** X position of the join between Asghar and Downloader, in this view. */
     val wordBoundaryX: Float
         get() {
@@ -112,10 +122,10 @@ class BrandTitleView @JvmOverloads constructor(
      */
     private fun startX(): Float {
         val total = firstWidth + 2f * density + secondWidth
-        return if (alignToEnd) {
-            (width - total - paddingRight.toFloat()).coerceAtLeast(paddingLeft.toFloat())
-        } else {
-            ((width - total) / 2f).coerceAtLeast(paddingLeft.toFloat())
+        return when {
+            alignStart -> paddingLeft.toFloat()
+            alignToEnd -> (width - total - paddingRight.toFloat()).coerceAtLeast(paddingLeft.toFloat())
+            else -> ((width - total) / 2f).coerceAtLeast(paddingLeft.toFloat())
         }
     }
 

@@ -171,7 +171,11 @@ class MainActivity : AppCompatActivity() {
             syncQualitySelection()
         }
 
-        showOpeningMessage()
+        if (savedInstanceState != null) {
+            welcomeShownThisSession = savedInstanceState.getBoolean("welcome_shown", false)
+        }
+
+        showWelcomeDialog()
         prepareEngine()
         refreshCookieHint()
         refreshEngineDate()
@@ -1215,6 +1219,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        welcomeDialog?.dismiss()
+        welcomeDialog = null
         // The thread that reads the engine is not needed any more when the
         // screen is gone, and it would keep the screen alive otherwise.
         engineExecutor.shutdownNow()
@@ -1228,6 +1234,11 @@ class MainActivity : AppCompatActivity() {
         RemoteConfig.removeSettingsListener(settingsListener)
         settingsListener = null
         super.onDestroy()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("welcome_shown", welcomeShownThisSession)
     }
 
     override fun onResume() {
@@ -1449,6 +1460,34 @@ class MainActivity : AppCompatActivity() {
             shortText
         }
         binding.btnOpenCookies.text = finalText
+    }
+
+    private var welcomeDialog: com.asghar.downloader.dialogs.WelcomeDialog? = null
+    private var welcomeShownThisSession: Boolean = false
+
+    private fun showWelcomeDialog() {
+        if (isFinishing || isDestroyed) return
+        if (welcomeShownThisSession) return
+
+        if (!com.asghar.downloader.dialogs.WelcomeDialogSpec.WELCOME_SHOW_EVERY_LAUNCH) {
+            val prefs = getSharedPreferences("app_prefs", MODE_PRIVATE)
+            if (prefs.getBoolean(com.asghar.downloader.dialogs.WelcomeDialogSpec.PREF_KEY_HAS_SHOWN_WELCOME, false)) {
+                return
+            }
+            prefs.edit().putBoolean(com.asghar.downloader.dialogs.WelcomeDialogSpec.PREF_KEY_HAS_SHOWN_WELCOME, true).apply()
+        }
+
+        welcomeShownThisSession = true
+
+        val permissionsAsked = java.util.concurrent.atomic.AtomicBoolean(false)
+        val askOnce = {
+            if (permissionsAsked.compareAndSet(false, true)) requestRequiredPermissions()
+        }
+
+        welcomeDialog = com.asghar.downloader.dialogs.WelcomeDialog(this) {
+            askOnce()
+        }
+        welcomeDialog?.show()
     }
 
     private fun showOpeningMessage() {

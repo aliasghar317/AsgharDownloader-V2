@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'The pull request to write the reason of a failed build on'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -116,6 +121,8 @@ jobs:
         echo "The app is version ${name} (${code})"
 
     - name: Build with Gradle
+      env:
+        PR_NUMBER: ${{ github.event.inputs.pr_number }}
       run: |
         set -o pipefail
         ./gradlew assembleDebug assembleRelease --stacktrace 2>&1 | tee build-log.txt
@@ -150,7 +157,7 @@ jobs:
     # The Actions log storage can be unreachable from some networks, so mirror
     # the tail of the build log into a pull-request comment as well.
     - name: Report build failure on the pull request
-      if: failure() && github.event_name == 'pull_request'
+      if: failure() && (github.event_name == 'pull_request' || github.event.inputs.pr_number != '')
       uses: actions/github-script@v7
       with:
         script: |
@@ -176,7 +183,13 @@ jobs:
             '```',
           ].join('\n');
           const { owner, repo } = context.repo;
-          const issue_number = context.payload.pull_request.number;
+          const issue_number = (context.payload.pull_request &&
+            context.payload.pull_request.number) ||
+            parseInt(process.env.PR_NUMBER || '0', 10);
+          if (!issue_number) {
+            core.info('No pull request to write the reason on.');
+            return;
+          }
           const marker = '### Build failed';
           const comments = await github.rest.issues.listComments({
             owner, repo, issue_number,

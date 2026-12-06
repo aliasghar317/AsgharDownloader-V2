@@ -77,11 +77,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@null"
-                android:gravity="center_vertical"
+                android:gravity="center_vertical|start"
+                android:textAlignment="viewStart"
                 android:hint="Paste video link here..."
                 android:importantForAutofill="no"
-                android:inputType="textUri|textMultiLine"
+                android:inputType="textUri"
                 android:maxLines="1"
+                android:singleLine="true"
+                android:scrollHorizontally="true"
                 android:paddingStart="0dp"
                 android:paddingEnd="0dp"
                 android:textColor="#FFFFFF"
@@ -133,13 +136,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="vertical">
-                <RadioButton android:id="@+id/rb4k" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="4K Video" android:textColor="@android:color/transparent" android:textSize="1sp" />
-                <RadioButton android:id="@+id/rb1080p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="1080p HD" android:textColor="@android:color/transparent" android:textSize="1sp" />
-                <RadioButton android:id="@+id/rb720p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:checked="true" android:text="720p HD" android:textColor="@android:color/transparent" android:textSize="1sp" />
-                <RadioButton android:id="@+id/rb480p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="480p" android:textColor="@android:color/transparent" android:textSize="1sp" />
-                <RadioButton android:id="@+id/rb360p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="360p" android:textColor="@android:color/transparent" android:textSize="1sp" />
-                <RadioButton android:id="@+id/rb240p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="240p" android:textColor="@android:color/transparent" android:textSize="1sp" />
-                <RadioButton android:id="@+id/rbMp3" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="MP3 Audio" android:textColor="@android:color/transparent" android:textSize="1sp" />
+                <RadioButton android:id="@+id/rb4k" android:tag="4k" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="4K Video" android:textColor="@android:color/transparent" android:textSize="1sp" />
+                <RadioButton android:id="@+id/rb1080p" android:tag="1080p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="1080p HD" android:textColor="@android:color/transparent" android:textSize="1sp" />
+                <RadioButton android:id="@+id/rb720p" android:tag="720p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:checked="true" android:text="720p HD" android:textColor="@android:color/transparent" android:textSize="1sp" />
+                <RadioButton android:id="@+id/rb480p" android:tag="480p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="480p" android:textColor="@android:color/transparent" android:textSize="1sp" />
+                <RadioButton android:id="@+id/rb360p" android:tag="360p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="360p" android:textColor="@android:color/transparent" android:textSize="1sp" />
+                <RadioButton android:id="@+id/rb240p" android:tag="240p" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="240p" android:textColor="@android:color/transparent" android:textSize="1sp" />
+                <RadioButton android:id="@+id/rbMp3" android:tag="mp3" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:button="@null" android:drawable="@null" android:text="MP3 Audio" android:textColor="@android:color/transparent" android:textSize="1sp" />
             </RadioGroup>
         </FrameLayout>
 

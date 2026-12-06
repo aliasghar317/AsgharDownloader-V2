@@ -115,6 +115,10 @@ class MainActivity : AppCompatActivity() {
             forceRemoteRefresh()
             true
         }
+        // The crown sticker sits above the last letters of the name. The
+        // name is measured before it is placed, because the type shrinks
+        // on a narrow phone and the crown has to follow it.
+        positionTitleCrown()
 
         showOpeningMessage()
         prepareEngine()
@@ -168,6 +172,26 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Updates are being fetched", Toast.LENGTH_SHORT).show()
             }
         }, 3000L)
+    }
+
+    /**
+     * Places the crown sticker above the last letters of the name.
+     *
+     * The name is measured first, because the type of the name shrinks on
+     * a narrow phone to stay inside the screen; the crown follows the
+     * measured width instead of sitting at a fixed place, so it never
+     * hangs over the edge.
+     */
+    private fun positionTitleCrown() {
+        val title = binding.tvTitle
+        val crown = binding.ivTitleCrown
+        title.post {
+            if (title.width > 0 && crown.width > 0) {
+                crown.x = title.x + title.width - crown.width +
+                    2f * resources.displayMetrics.density
+                crown.translationY = -8f * resources.displayMetrics.density
+            }
+        }
     }
 
     /**

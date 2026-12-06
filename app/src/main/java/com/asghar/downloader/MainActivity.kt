@@ -544,18 +544,26 @@ class MainActivity : AppCompatActivity() {
         val width = rect[2]
         val height = rect[3]
         if (width <= 0f || height <= 0f) return
-        // The group covers the whole picture and shows nothing. It is
-        // put where the picture is, so that the places of the choices are
-        // the places of the rings of the picture.
+
+        // Confine RadioGroup strictly to the bounds of the Quality Card
+        // so it physically cannot intercept or overlap any touches outside the card
+        // (such as DOWNLOAD button, URL field, Cookies button, etc.)
         val groupParams = group.layoutParams as? android.widget.FrameLayout.LayoutParams
             ?: return
-        groupParams.width = width.toInt().coerceAtLeast(1)
-        groupParams.height = height.toInt().coerceAtLeast(1)
-        groupParams.leftMargin = rect[0].toInt()
-        groupParams.topMargin = rect[1].toInt()
+        val cardLeft = (rect[0] + HomeBgSpec.QUALITY_L * width).toInt()
+        val cardTop = (rect[1] + HomeBgSpec.QUALITY_T * height).toInt()
+        val cardWidth = ((HomeBgSpec.QUALITY_R - HomeBgSpec.QUALITY_L) * width).toInt().coerceAtLeast(1)
+        val cardHeight = ((HomeBgSpec.QUALITY_B - HomeBgSpec.QUALITY_T) * height).toInt().coerceAtLeast(1)
+        groupParams.leftMargin = cardLeft
+        groupParams.topMargin = cardTop
+        groupParams.width = cardWidth
+        groupParams.height = cardHeight
         group.layoutParams = groupParams
 
-        // Where the group would put each choice if it left it alone.
+        group.isClickable = false
+        group.isFocusable = false
+        group.setOnTouchListener(null)
+
         var currentChildTop = 0
         val rowHeight = (HomeBgSpec.QUALITY_ROW_HEIGHT * height).toInt().coerceAtLeast(1)
 
@@ -565,8 +573,8 @@ class MainActivity : AppCompatActivity() {
             val rowLeft = if (isLeft) HomeBgSpec.QUALITY_ROW_LEFT_L else HomeBgSpec.QUALITY_ROW_MIDDLE_L
             val rowRight = if (isLeft) HomeBgSpec.QUALITY_ROW_LEFT_R else HomeBgSpec.QUALITY_ROW_MIDDLE_R
             val cy = HomeBgSpec.ringY(i)
-            val targetTop = (cy * height - rowHeight / 2f).toInt()
-            val targetLeft = (rowLeft * width).toInt()
+            val targetTop = ((cy - HomeBgSpec.QUALITY_T) * height - rowHeight / 2f).toInt()
+            val targetLeft = ((rowLeft - HomeBgSpec.QUALITY_L) * width).toInt()
             val rowWidth = ((rowRight - rowLeft) * width).toInt().coerceAtLeast(1)
 
             val params = button.layoutParams as? android.widget.RadioGroup.LayoutParams
@@ -582,51 +590,14 @@ class MainActivity : AppCompatActivity() {
             button.setTextColor(android.graphics.Color.TRANSPARENT)
             button.textSize = 1f
             button.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            // The button of the choice is not taken away. A RadioButton
-            // without a button of its own takes the tap only where its
-            // words are, and its words are hidden as well, so that the
-            // choice could not be made by tapping it. The button is
-            // therefore kept, but it cannot be seen.
             button.setButtonDrawable(R.drawable.invisible_radio_button)
             button.gravity = android.view.Gravity.CENTER_VERTICAL
             button.setPadding(0, 0, 0, 0)
-            // The choice is made by the tap itself and not by the
-            // button of the choice, so that the whole of the row of the
-            // ring can be tapped, and not only the little button.
+            button.isClickable = true
+            button.isFocusable = false
             button.setOnClickListener {
                 if (!button.isChecked) group.check(button.id)
                 syncQualitySelection()
-            }
-        }
-
-        group.setOnTouchListener { _, event ->
-            if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
-                val touchX = event.x / width
-                val touchY = event.y / height
-                val clickedIndex = findClosestQualityIndex(touchX, touchY)
-                if (clickedIndex in buttons.indices) {
-                    val targetBtn = buttons[clickedIndex]
-                    if (!targetBtn.isChecked) group.check(targetBtn.id)
-                    syncQualitySelection()
-                }
-            }
-            true
-        }
-    }
-
-    private fun findClosestQualityIndex(touchX: Float, touchY: Float): Int {
-        return if (touchX < 0.42f) {
-            when {
-                touchY < 0.485f -> 0
-                touchY < 0.524f -> 1
-                else -> 2
-            }
-        } else {
-            when {
-                touchY < 0.484f -> 3
-                touchY < 0.521f -> 4
-                touchY < 0.559f -> 5
-                else -> 6
             }
         }
     }
@@ -765,30 +736,17 @@ class MainActivity : AppCompatActivity() {
         view.setPadding(0, 0, 0, 0)
         view.maxLines = 1
         view.ellipsize = null
+        view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 8.5f)
 
         val scaled = resources.displayMetrics.scaledDensity
         val sizeSp = if (scaled > 0f) view.textSize / scaled else view.textSize
         androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
             view,
-            (sizeSp * 0.70f).toInt().coerceAtLeast(7),
+            (sizeSp * 0.70f).toInt().coerceAtLeast(6),
             sizeSp.toInt().coerceAtLeast(8),
             1,
             android.util.TypedValue.COMPLEX_UNIT_SP
         )
-
-        binding.sectionYtDlp.setOnTouchListener { _, event ->
-            if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
-                val fx = (event.x - rect[0]) / width
-                val fy = (event.y - rect[1]) / height
-                if (fx in HomeBgSpec.UPDATE_L..HomeBgSpec.UPDATE_R &&
-                    fy in (HomeBgSpec.UPDATE_T - 0.015f)..(HomeBgSpec.UPDATE_B + 0.015f)
-                ) {
-                    updateEngineManually()
-                    return@setOnTouchListener true
-                }
-            }
-            false
-        }
     }
 
     /**
@@ -811,10 +769,13 @@ class MainActivity : AppCompatActivity() {
         if (width <= 0f || height <= 0f) return
         val params = view.layoutParams as? android.widget.FrameLayout.LayoutParams
             ?: return
+        val density = resources.displayMetrics.density
+        val offsetX = if (view.id == R.id.tvQualityLabel) (1f * density).toInt() else 0
+        val offsetY = if (view.id == R.id.tvQualityLabel) (1f * density).toInt() else 0
         params.width = ((right - left) * width).toInt().coerceAtLeast(1)
         params.height = ((bottom - top) * height).toInt().coerceAtLeast(1)
-        params.leftMargin = (rect[0] + left * width).toInt()
-        params.topMargin = (rect[1] + top * height).toInt()
+        params.leftMargin = (rect[0] + left * width).toInt() + offsetX
+        params.topMargin = (rect[1] + top * height).toInt() + offsetY
         view.layoutParams = params
 
         if (view.id == R.id.tvTagline || view.id == R.id.tvYtDlpSub) {
@@ -1088,7 +1049,10 @@ class MainActivity : AppCompatActivity() {
         RemoteConfig.label(this, "downloads")?.let { binding.tvDownloadsLabel.text = it }
         RemoteConfig.label(this, "telegram")?.let { binding.tvTelegramLabel.text = it }
         RemoteConfig.label(this, "update")?.let { binding.btnUpdateYtDlpMain.text = it }
-        RemoteConfig.label(this, "cookies")?.let { binding.btnOpenCookies.text = it }
+        RemoteConfig.label(this, "cookies")?.let {
+            val label = if (it.equals("Cookies active", ignoreCase = true)) "Cookies Active" else it
+            binding.btnOpenCookies.text = label
+        }
 
         // 3) The list of the qualities.
         applyRemoteQualities()
@@ -1468,7 +1432,12 @@ class MainActivity : AppCompatActivity() {
                     ?: "Cookies Active"
             }
         }
-        binding.btnOpenCookies.text = shortText
+        val finalText = if (shortText.equals("Cookies active", ignoreCase = true)) {
+            "Cookies Active"
+        } else {
+            shortText
+        }
+        binding.btnOpenCookies.text = finalText
     }
 
     private fun showOpeningMessage() {

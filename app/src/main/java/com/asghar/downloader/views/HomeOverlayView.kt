@@ -98,7 +98,6 @@ class HomeOverlayView @JvmOverloads constructor(
 
     init {
         setWillNotDraw(false)
-        startStarPulse()
     }
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent?): Boolean = false
@@ -193,7 +192,6 @@ class HomeOverlayView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         drawTaglineLines(canvas)
         drawChosenRing(canvas)
-        drawBottomRow(canvas)
         if (HomeBgSpec.DEBUG_HOME_GUIDES) drawGuides(canvas)
     }
 

@@ -193,7 +193,7 @@
                 android:maxLines="1"
                 android:text="Enjoy fast downloads"
                 android:textColor="#D6D8F0"
-                android:textSize="8sp" />
+                android:textSize="6sp" />
 
             <!--
                 The engine of the app: the date of the release and the

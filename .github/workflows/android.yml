@@ -126,6 +126,14 @@ jobs:
           cat build-log.txt
           echo '```'
         } >> "$GITHUB_STEP_SUMMARY"
+        # The lines that carry the error are also written as annotations of
+        # the run, because they can be read from the API even when the
+        # log of the job cannot be opened.
+        if [ "$status" -ne 0 ]; then
+          grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:" build-log.txt | head -40 | while IFS= read -r line; do
+            echo "::error title=Gradle::${line}"
+          done
+        fi
         exit "$status"
 
     - name: Upload build log

@@ -205,12 +205,12 @@ object HomeBgSpec {
     /**
      * The words of the bar of the cookies.
      *
-     * The place leaves ample breathing room before the green check circle
-     * at 0.434, so words never collide or get hidden behind it.
+     * The place leaves ample breathing room after the shield on the left
+     * and before the green check circle on the right, so words never collide.
      */
-    const val COOKIES_TEXT_L = 0.170f
-    const val COOKIES_TEXT_R = 0.410f
-    const val COOKIES_LINE1_CENTER_Y = 0.659f
+    const val COOKIES_TEXT_L = 0.185f
+    const val COOKIES_TEXT_R = 0.420f
+    const val COOKIES_LINE1_CENTER_Y = 0.654f
     const val COOKIES_LINE2_CENTER_Y = 0.678f
     const val COOKIES_CHECK_X = 0.434f
     const val COOKIES_DIVIDER_X = 0.495f
@@ -229,12 +229,12 @@ object HomeBgSpec {
     /**
      * The word of the Update button.
      *
-     * The refresh icon in the background ends at 0.818, so the text
-     * space begins at 0.822 and ends at 0.930. The word is centered
-     * inside this space so it never clips or overlaps the icon.
+     * The refresh icon in the background ends at 0.832, so the text
+     * space begins at 0.840 and ends at 0.928. The word is centered
+     * inside this space with no clipping and without touching the arrow.
      */
-    const val UPDATE_TEXT_L = 0.822f
-    const val UPDATE_TEXT_R = 0.930f
+    const val UPDATE_TEXT_L = 0.840f
+    const val UPDATE_TEXT_R = 0.928f
     /** The middle of the pill of the Update button. */
     const val UPDATE_CENTER_Y = 0.669f
     /**
@@ -266,7 +266,7 @@ object HomeBgSpec {
     /** The line at the bottom of the screen and the star under it. */
     const val FOOTER_TEXT_L = 0.265f
     const val FOOTER_TEXT_R = 0.735f
-    const val FOOTER_TEXT_CENTER_Y = 0.854f
+    const val FOOTER_TEXT_CENTER_Y = 0.844f
     /** The star and the two short lines under the words. */
     const val STAR_CENTER_X = 0.500f
     const val STAR_CENTER_Y = 0.888f

@@ -743,12 +743,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Puts the dot of the chosen quality on the ring of that row.
-     *
-     * The order of the rows in the picture is the order of the choices:
-     * the three video qualities in the left column, and the rest in the
-     * middle one.
-    /**
      * Makes some letters of a line bigger than the rest of it.
      *
      * The first letter of a name is often written bigger than the rest
@@ -774,6 +768,12 @@ class MainActivity : AppCompatActivity() {
         view.text = styled
     }
 
+    /**
+     * Puts the dot of the chosen quality on the ring of that row.
+     *
+     * The order of the rows in the picture is the order of the choices:
+     * the three video qualities in the left column, and the rest in
+     * the middle one.
      */
     private fun syncQualitySelection() {
         val group = binding.rgQuality

@@ -19,6 +19,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # The number of the pull request the reason of a failed build is
+      # written on. It is empty when the build is started by itself.
+      PR_NUMBER: ${{ github.event.inputs.pr_number }}
 
     steps:
     - uses: actions/checkout@v4
@@ -121,8 +125,6 @@ jobs:
         echo "The app is version ${name} (${code})"
 
     - name: Build with Gradle
-      env:
-        PR_NUMBER: ${{ github.event.inputs.pr_number }}
       run: |
         set -o pipefail
         ./gradlew assembleDebug assembleRelease --stacktrace 2>&1 | tee build-log.txt

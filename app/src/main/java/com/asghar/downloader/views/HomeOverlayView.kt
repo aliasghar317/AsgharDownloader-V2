@@ -199,12 +199,12 @@ class HomeOverlayView @JvmOverloads constructor(
         // The lines themselves.
         linePaint.shader = LinearGradient(
             leftStart, 0f, leftEnd, 0f,
-            intArrayOf(0x00A855F7, 0xFFA855F7), null, Shader.TileMode.CLAMP
+            intArrayOf(0x00A855F7, 0xFFA855F7.toInt()), null, Shader.TileMode.CLAMP
         )
         canvas.drawLine(leftStart, cy, leftEnd, cy, linePaint)
         linePaint.shader = LinearGradient(
             rightStart, 0f, rightEnd, 0f,
-            intArrayOf(0xFFA855F7, 0x00A855F7), null, Shader.TileMode.CLAMP
+            intArrayOf(0xFFA855F7.toInt(), 0x00A855F7), null, Shader.TileMode.CLAMP
         )
         canvas.drawLine(rightStart, cy, rightEnd, cy, linePaint)
         linePaint.shader = null
@@ -283,12 +283,12 @@ class HomeOverlayView @JvmOverloads constructor(
 
         linePaint.shader = LinearGradient(
             leftStart, 0f, leftEnd, 0f,
-            intArrayOf(0x00A855F7, 0xFFA855F7), null, Shader.TileMode.CLAMP
+            intArrayOf(0x00A855F7, 0xFFA855F7.toInt()), null, Shader.TileMode.CLAMP
         )
         canvas.drawLine(leftStart, cy, leftEnd, cy, linePaint)
         linePaint.shader = LinearGradient(
             rightStart, 0f, rightEnd, 0f,
-            intArrayOf(0xFFA855F7, 0x00A855F7), null, Shader.TileMode.CLAMP
+            intArrayOf(0xFFA855F7.toInt(), 0x00A855F7), null, Shader.TileMode.CLAMP
         )
         canvas.drawLine(rightStart, cy, rightEnd, cy, linePaint)
         linePaint.shader = null

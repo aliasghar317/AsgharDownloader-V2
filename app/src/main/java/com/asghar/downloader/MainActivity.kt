@@ -235,14 +235,8 @@ class MainActivity : AppCompatActivity() {
 
         // The picture behind everything, and the parts that are drawn on
         // top of it.
-        binding.homeBg.layoutParams = binding.homeBg.layoutParams.apply {
-            width = width
-            height = height
-        }
-        binding.homeOverlay.layoutParams = binding.homeOverlay.layoutParams.apply {
-            width = width
-            height = height
-        }
+        binding.homeBg.layoutParams = frameParams(binding.homeBg, width, height)
+        binding.homeOverlay.layoutParams = frameParams(binding.homeOverlay, width, height)
         binding.homeOverlay.setImageSize(
             binding.homeBg.image()?.width ?: HomeBgSpec.REF_IMAGE_WIDTH.toInt(),
             binding.homeBg.image()?.height ?: HomeBgSpec.REF_IMAGE_HEIGHT.toInt()
@@ -407,7 +401,7 @@ class MainActivity : AppCompatActivity() {
             HomeBgSpec.DOWNLOAD_R, HomeBgSpec.DOWNLOAD_B
         )
         binding.downloadFlip.label = binding.btnDownload.text.toString()
-        binding.downloadFlip.labelSize = 24f * textScale()
+        binding.downloadFlip.setLabelSize(24f * textScale())
         placeView(
             binding.downloadFlip,
             HomeBgSpec.DOWNLOAD_L, HomeBgSpec.DOWNLOAD_T,
@@ -419,6 +413,26 @@ class MainActivity : AppCompatActivity() {
         binding.tvEngineStatus.visibility = View.GONE
 
         syncQualitySelection()
+    }
+
+    /**
+     * The place of a view that is a direct child of the root: it fills
+     * the whole screen.
+     */
+    private fun frameParams(
+        view: View,
+        width: Int,
+        height: Int
+    ): android.widget.FrameLayout.LayoutParams {
+        val params = view.layoutParams as? android.widget.FrameLayout.LayoutParams
+            ?: android.widget.FrameLayout.LayoutParams(width, height)
+        params.width = width
+        params.height = height
+        params.leftMargin = 0
+        params.topMargin = 0
+        params.rightMargin = 0
+        params.bottomMargin = 0
+        return params
     }
 
     /** How much bigger the words are on a big phone. */
@@ -566,19 +580,20 @@ class MainActivity : AppCompatActivity() {
         if (!text.contains("•")) return
         val styled = android.text.SpannableString(text)
         val colour = android.text.style.ForegroundColorSpan(0xFFC026D3.toInt())
-        val glow = android.text.style.ShadowSpan(
-            4f * resources.displayMetrics.density,
-            0xFFA855F7.toInt(),
-            0f,
-            0f
-        )
         var i = text.indexOf("•")
         while (i >= 0) {
             styled.setSpan(colour, i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            styled.setSpan(glow, i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             i = text.indexOf("•", i + 1)
         }
         view.text = styled
+        // The soft violet light around the whole line, so that the two
+        // dots stand out of it.
+        view.setShadowLayer(
+            4f * resources.displayMetrics.density,
+            0f,
+            0f,
+            0xFFA855F7.toInt()
+        )
     }
 
     /**

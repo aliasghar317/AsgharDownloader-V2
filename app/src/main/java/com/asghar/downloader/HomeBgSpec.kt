@@ -196,7 +196,7 @@ object HomeBgSpec {
      * it that the app draws on itself. It is the colour of the picture
      * at the middle of the empty space above the field of the link.
      */
-    val BASE_COLOR: Int = 0xFF010112.toInt()
+    const val BASE_COLOR: Int = -16711406
 
     /** The picture of the background lives here. */
     const val BACKGROUND_RES = R.drawable.bg_home

@@ -119,6 +119,13 @@ class MainActivity : AppCompatActivity() {
             // this when its own size has changed, so the screen is not
             // put together again and again.
             applyHomeLayout()
+            // The screen is put together once more after the screen of
+            // the phone has been laid out, because where the picture
+            // stands on the screen is only then the right one. Without
+            // this second round the ring of the chosen quality can
+            // stand a little to the left of the ring of the picture,
+            // and the words can stand a little away from their frames.
+            binding.homeRoot.post { applyHomeLayout() }
         }
 
         binding.btnDownload.setOnClickListener { onDownloadTapped() }
@@ -258,7 +265,7 @@ class MainActivity : AppCompatActivity() {
         // measured there are no frames, so nothing is put anywhere yet.
         // The picture tells the screen when it has found its place, and
         // then the whole screen is put together.
-        if (pictureSize() == null) return
+        val picture = pictureSize() ?: return
 
         // The parts that are drawn on top of the picture cover the whole
         // screen. The picture itself has a negative margin, so that it
@@ -286,11 +293,17 @@ class MainActivity : AppCompatActivity() {
         // The picture may not have been measured yet, and then it has no
         // place, and the parts must not be told a place that is not
         // there: they would stand on the edge of the screen.
-        val picture = binding.homeBg.pictureRect()
         if (picture[2] > 0f && picture[3] > 0f) {
+            // The picture is given in the coordinates of the screen, and
+            // the overlay wants the place of the picture inside itself.
+            // The place of the overlay on the screen is asked here, so
+            // that the ring of the chosen row always stands on the ring
+            // that is drawn in the picture.
+            val overlayPlace = IntArray(2)
+            binding.homeOverlay.getLocationOnScreen(overlayPlace)
             binding.homeOverlay.setPictureRect(
-                binding.homeBg.x + picture[0],
-                binding.homeBg.y + picture[1],
+                picture[0] - overlayPlace[0],
+                picture[1] - overlayPlace[1],
                 picture[2],
                 picture[3]
             )
@@ -352,7 +365,7 @@ class MainActivity : AppCompatActivity() {
             HomeBgSpec.QUALITY_TAB_TEXT_R, HomeBgSpec.QUALITY_TAB_TEXT_CENTER_Y + 0.012f,
             alignEnd = false
         )
-        raiseLetters(binding.tvQualityLabel, "Q", 1.35f)
+        raiseLetters(binding.tvQualityLabel, "Q", 1.45f)
 
         // The seven choices. They are put on the rings of the picture,
         // and the words of them are hidden, because the picture has them
@@ -372,7 +385,7 @@ class MainActivity : AppCompatActivity() {
         )
         // The C of Cookies and the A of Active are written bigger than
         // the rest of the line.
-        raiseLetters(binding.btnOpenCookies, "CA", 1.30f)
+        raiseLetters(binding.btnOpenCookies, "CA", 1.38f)
         placeText(
             binding.tvCookiesHint,
             HomeBgSpec.COOKIES_TEXT_L, HomeBgSpec.COOKIES_LINE2_CENTER_Y - 0.009f,
@@ -391,21 +404,12 @@ class MainActivity : AppCompatActivity() {
             HomeBgSpec.DATE_TEXT_R, HomeBgSpec.COOKIES_LINE2_CENTER_Y + 0.009f,
             alignEnd = false
         )
-        placeText(
-            binding.btnUpdateYtDlpMain,
-            HomeBgSpec.UPDATE_TEXT_L, HomeBgSpec.UPDATE_TEXT_CENTER_Y - 0.008f,
-            HomeBgSpec.UPDATE_TEXT_R, HomeBgSpec.UPDATE_TEXT_CENTER_Y + 0.008f,
-            alignEnd = false
-        )
         // The Update button can be tapped over the whole pill of the
-        // picture, and it is never smaller than a finger.
-        placeTouchable(
-            binding.btnUpdateYtDlpMain,
-            HomeBgSpec.UPDATE_L, HomeBgSpec.UPDATE_T,
-            HomeBgSpec.UPDATE_R, HomeBgSpec.UPDATE_B
-        )
-        // The word of the button is written in the middle of the pill.
-        binding.btnUpdateYtDlpMain.setPadding(0, 0, 0, 0)
+        // picture, and it is never smaller than a finger. The word of it
+        // stands on the right of the picture of the refresh, inside the
+        // pill, so that the word does not run over that picture and
+        // does not run out of the pill.
+        placeUpdateButton()
 
         // The three round buttons and the words under them.
         val orbs = listOf(
@@ -598,36 +602,36 @@ class MainActivity : AppCompatActivity() {
      * of the part.
      */
     private fun pictureRectOnScreen(box: View, picture: FloatArray): FloatArray {
-        // Where the picture stands inside the root. The picture is pulled
-        // back under the bars of the system, so it can start above the
-        // top of the screen.
-        val pictureLeft = binding.homeBg.x + picture[0]
-        val pictureTop = binding.homeBg.y + picture[1]
-        // Where the box stands inside the root.
-        val boxLeft = box.x
-        val boxTop = box.y
+        // The picture is given in the coordinates of the screen, and the
+        // box is given in the coordinates of the root. Both are put into
+        // the coordinates of the root, so that the difference between
+        // them is the place of the picture inside the box.
+        val boxPlace = IntArray(2)
+        box.getLocationOnScreen(boxPlace)
         return floatArrayOf(
-            pictureLeft - boxLeft,
-            pictureTop - boxTop,
+            picture[0] - boxPlace[0],
+            picture[1] - boxPlace[1],
             picture[2],
             picture[3]
         )
     }
 
     /**
-     * The size of the picture on the screen, or nothing when the picture
-     * has not been measured yet.
+     * Where the picture stands on the screen: the left edge, the top
+     * edge, the width and the height. Nothing when the picture has not
+     * been measured yet.
      *
      * The picture is measured twice, and between the two times the parts
      * of the screen can be laid out. When the picture has no size yet,
      * the parts are not put anywhere, because a place that is computed
      * from a picture of no size is a wrong place.
+     *
+     * The place is asked of the screen itself, so that it is the place
+     * where the picture really stands and not the place where it stood
+     * when the screen was laid out.
      */
-    private fun pictureSize(): FloatArray? {
-        val picture = binding.homeBg.pictureRect()
-        if (picture[2] <= 0f || picture[3] <= 0f) return null
-        return picture
-    }
+    private fun pictureSize(): FloatArray? =
+        binding.homeBg.pictureRectOnScreen()
 
     /**
      * Puts a view on a place of the picture, and never makes it smaller
@@ -646,6 +650,73 @@ class MainActivity : AppCompatActivity() {
             params.height = minimum
             view.layoutParams = params
         }
+    }
+
+    /**
+     * Puts the Update button on the pink pill of the picture.
+     *
+     * The whole pill can be tapped, so the button stands on all of it.
+     * The word is written at the right end of the pill, because the
+     * picture of the refresh is at the left of it, and the word must
+     * not stand on top of that picture. The word is also a little
+     * higher than the middle of the pill, because it was sitting on the
+     * lower edge of it.
+     */
+    private fun placeUpdateButton() {
+        val view = binding.btnUpdateYtDlpMain
+        placeTouchable(
+            view,
+            HomeBgSpec.UPDATE_L, HomeBgSpec.UPDATE_T,
+            HomeBgSpec.UPDATE_R, HomeBgSpec.UPDATE_B
+        )
+        val box = view.parent as? View ?: return
+        val size = pictureSize() ?: return
+        val rect = pictureRectOnScreen(box, size)
+        val width = rect[2]
+        val height = rect[3]
+        if (width <= 0f || height <= 0f) return
+        val params = view.layoutParams as? android.widget.FrameLayout.LayoutParams
+            ?: return
+        // The word keeps the place of the whole pill, so that the pill
+        // can be tapped, and the space of the picture of the refresh is
+        // kept empty on the left of the word.
+        val room = ((HomeBgSpec.UPDATE_TEXT_L - HomeBgSpec.UPDATE_L) * width).toInt()
+        // The word keeps a little room on its right as well, so that it
+        // does not stand on the edge of the pill.
+        val edge = ((HomeBgSpec.UPDATE_R - HomeBgSpec.UPDATE_TEXT_R) * width).toInt()
+        params.leftMargin = (rect[0] + HomeBgSpec.UPDATE_L * width).toInt()
+        // The button is never smaller than a finger, and it is kept in
+        // the middle of the pill of the picture, so that the word does
+        // not stand lower than the pill.
+        val pillHeight = ((HomeBgSpec.UPDATE_B - HomeBgSpec.UPDATE_T) * height).toInt()
+        val minimum = (44 * resources.displayMetrics.density).toInt()
+        val buttonHeight = maxOf(pillHeight, minimum)
+        params.height = buttonHeight
+        val pillCentre = rect[1] + (HomeBgSpec.UPDATE_T + HomeBgSpec.UPDATE_B) / 2f * height
+        params.topMargin = (pillCentre - buttonHeight / 2f).toInt()
+        view.layoutParams = params
+        view.typeface = BrandTypefaces.bold(this)
+        // The word is written at the right end of the pill.
+        view.gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+        view.setPadding(0, 0, 0, 0)
+        view.setSingleLine()
+        // The size of the word is made smaller when the place is too
+        // narrow for it, so that it never runs out of the pill.
+        val scaled = resources.displayMetrics.scaledDensity
+        val sizeSp = if (scaled > 0f) view.textSize / scaled else view.textSize
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+            view,
+            (sizeSp * 0.70f).toInt().coerceAtLeast(7),
+            sizeSp.toInt().coerceAtLeast(8),
+            1,
+            android.util.TypedValue.COMPLEX_UNIT_SP
+        )
+        // The room of the picture of the refresh is kept on the left of
+        // the word, so that the word never stands on top of it.
+        // The word is also lifted a little, because it was sitting on
+        // the lower edge of the pill.
+        val lift = ((HomeBgSpec.UPDATE_CENTER_Y - HomeBgSpec.UPDATE_TEXT_CENTER_Y) * height).toInt()
+        view.setPadding(room, 0, edge.coerceAtLeast(0), lift.coerceAtLeast(0))
     }
 
     /**
@@ -720,12 +791,15 @@ class MainActivity : AppCompatActivity() {
         val marks = listOf("•", "·", "∙")
         if (marks.none { text.contains(it) }) return
         val styled = android.text.SpannableString(text)
-        val colour = android.text.style.ForegroundColorSpan(0xFFC026D3.toInt())
         for (mark in marks) {
             var i = text.indexOf(mark)
             while (i >= 0) {
+                // Every dot gets its own colour of its own. When the
+                // same colour is used for the two dots, the text keeps
+                // the white of the words for the first one of them.
                 styled.setSpan(
-                    colour, i, i + 1,
+                    android.text.style.ForegroundColorSpan(0xFFC026D3.toInt()),
+                    i, i + 1,
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
                 )
                 i = text.indexOf(mark, i + 1)
@@ -756,7 +830,10 @@ class MainActivity : AppCompatActivity() {
         val styled = android.text.SpannableString(text)
         var i = 0
         while (i < text.length) {
-            if (letters.indexOf(text[i]) >= 0) {
+            // The letter is looked for without the case, so that the big
+            // letter is found whether the word begins with a big Q or
+            // with a small one.
+            if (letters.indexOf(text[i].uppercaseChar()) >= 0) {
                 styled.setSpan(
                     android.text.style.RelativeSizeSpan(factor),
                     i, i + 1,
@@ -937,8 +1014,8 @@ class MainActivity : AppCompatActivity() {
         RemoteConfig.label(this, "quality")?.let { binding.tvQualityLabel.text = it }
         // The bigger letters are put back as well, because the settings
         // can bring a new line with them.
-        raiseLetters(binding.tvQualityLabel, "Q", 1.35f)
-        raiseLetters(binding.btnOpenCookies, "CA", 1.30f)
+        raiseLetters(binding.tvQualityLabel, "Q", 1.45f)
+        raiseLetters(binding.btnOpenCookies, "CA", 1.38f)
         RemoteConfig.label(this, "url_hint")?.let { binding.etUrl.hint = it }
         RemoteConfig.label(this, "whatsapp")?.let { binding.tvWhatsappLabel.text = it }
         RemoteConfig.label(this, "downloads")?.let { binding.tvDownloadsLabel.text = it }

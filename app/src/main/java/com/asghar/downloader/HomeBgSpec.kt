@@ -83,13 +83,27 @@ object HomeBgSpec {
      * The three words sit in the middle of the picture now, and the line
      * is a little lower, so that the name above it has room to grow.
      */
-    const val TAGLINE_Y = 0.169f
-    const val TAGLINE_LINE_L_L = 0.300f
-    const val TAGLINE_LINE_L_R = 0.360f
-    const val TAGLINE_TEXT_L = 0.365f
-    const val TAGLINE_TEXT_R = 0.635f
-    const val TAGLINE_LINE_R_L = 0.640f
-    const val TAGLINE_LINE_R_R = 0.700f
+    const val TAGLINE_Y = 0.176f
+    /**
+     * The two short lines beside the three words.
+     *
+     * The place of the words became wider, so the lines had to move
+     * away from them, or they would stand behind the first and the last
+     * word.
+     */
+    const val TAGLINE_LINE_L_L = 0.270f
+    const val TAGLINE_LINE_L_R = 0.320f
+    /**
+     * The three words.
+     *
+     * The place was too narrow for the whole line, and the last word was
+     * cut off at the end of it. It is wider now, so that "Premium" is
+     * whole, and it still stands in the middle of the picture.
+     */
+    const val TAGLINE_TEXT_L = 0.330f
+    const val TAGLINE_TEXT_R = 0.670f
+    const val TAGLINE_LINE_R_L = 0.680f
+    const val TAGLINE_LINE_R_R = 0.730f
 
     /** The field of the link and the place of the text in it. */
     const val LINK_L = 0.054f
@@ -136,22 +150,35 @@ object HomeBgSpec {
     const val QUALITY_TAB_R = 0.434f
     const val QUALITY_TAB_T = 0.393f
     const val QUALITY_TAB_B = 0.434f
+    /**
+     * The words of the tab of the card.
+     *
+     * The place was too narrow for the whole line, and the last word
+     * was cut off. It is wider now, so that "Quality" is whole.
+     */
     const val QUALITY_TAB_TEXT_L = 0.140f
-    const val QUALITY_TAB_TEXT_R = 0.395f
+    const val QUALITY_TAB_TEXT_R = 0.410f
     const val QUALITY_TAB_TEXT_CENTER_Y = 0.4135f
 
     /**
      * The rings of the choices.
      *
-     * The radius was a little smaller than the rings of the picture, so
-     * that the bright ring of the chosen one sat inside the ring of the
-     * picture instead of on top of it. It is the size of the rings of the
-     * picture now.
+     * The radius is the size of the rings of the picture, so that the
+     * bright ring of the chosen one stands exactly on the ring of the
+     * picture and not inside it.
      */
-    const val RING_RADIUS = 0.030f
+    const val RING_RADIUS = 0.0437f
 
-    /** The left column of the rings: the video qualities. */
-    const val RING_LEFT_X = 0.109f
+    /**
+     * The left column of the rings: the video qualities.
+     *
+     * The rings of the picture were measured in the picture itself: the
+     * middle of the circle of the picture is at nine parts of a hundred
+     * of its width. The place was a little to the right of that before,
+     * and the bright ring of the chosen one stood away from the ring of
+     * the picture.
+     */
+    const val RING_LEFT_X = 0.0892f
     const val RING_LEFT_Y_1 = 0.465f
     const val RING_LEFT_Y_2 = 0.505f
     const val RING_LEFT_Y_3 = 0.543f
@@ -176,20 +203,51 @@ object HomeBgSpec {
     const val COOKIES_T = 0.636f
     const val COOKIES_B = 0.702f
     const val COOKIES_CENTER_Y = 0.669f
-    const val COOKIES_TEXT_L = 0.182f
-    const val COOKIES_TEXT_R = 0.415f
+    /**
+     * The words of the bar of the cookies.
+     *
+     * The place is a little wider now, because the words of the line
+     * were running into the green circle of the picture, and the last
+     * letter of the second line was hidden behind it.
+     */
+    const val COOKIES_TEXT_L = 0.170f
+    const val COOKIES_TEXT_R = 0.420f
     const val COOKIES_LINE1_CENTER_Y = 0.659f
     const val COOKIES_LINE2_CENTER_Y = 0.678f
     const val COOKIES_CHECK_X = 0.434f
     const val COOKIES_DIVIDER_X = 0.495f
-    const val DATE_TEXT_L = 0.605f
-    const val DATE_TEXT_R = 0.765f
+    /**
+     * The date of the engine and the words under it.
+     *
+     * The place ends before the pill of the Update button of the
+     * picture, so that the date is never cut off by it.
+     */
+    const val DATE_TEXT_L = 0.602f
+    const val DATE_TEXT_R = 0.762f
+    /** The pink pill of the Update button, which is in the picture. */
     const val UPDATE_L = 0.770f
     const val UPDATE_R = 0.933f
     const val UPDATE_T = 0.653f
     const val UPDATE_B = 0.688f
-    const val UPDATE_TEXT_L = 0.815f
-    const val UPDATE_TEXT_R = 0.930f
+    /**
+     * The word of the Update button.
+     *
+     * The picture of the refresh stands at the left of the pill, and
+     * the word stands on its right, inside the pill. The word is
+     * smaller than it was, so that it stays inside the pill, and it
+     * stands a little higher, because it was sitting on the lower edge
+     * of the pill.
+     */
+    const val UPDATE_TEXT_L = 0.842f
+    const val UPDATE_TEXT_R = 0.928f
+    /** The middle of the pill of the Update button. */
+    const val UPDATE_CENTER_Y = 0.6705f
+    /**
+     * The middle of the word of the Update button.
+     *
+     * It is a little above the middle of the pill, because the word was
+     * sitting on the lower edge of the pill.
+     */
     const val UPDATE_TEXT_CENTER_Y = 0.6620f
 
     /** The three round buttons and the pills under them. */

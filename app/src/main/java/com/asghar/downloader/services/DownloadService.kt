@@ -331,12 +331,9 @@ class DownloadService : Service() {
                     } catch (f: PassFailure) {
                         if (!current() || paused()) return
                         if (!f.transferStarted && setToUse != NO_COOKIES) {
-                            val fToRecord = if (setToUse.isEmpty()) {
-                                CookieStore.materializeDefaultCookies(this@DownloadService)
-                            } else {
-                                CookieStore.cookiesFileFor(this@DownloadService, setToUse)
+                            CookieStore.cookiesFileFor(this@DownloadService, setToUse)?.let {
+                                CookieSessionCheck.recordDead(this@DownloadService, it)
                             }
-                            fToRecord?.let { CookieSessionCheck.recordDead(this@DownloadService, it) }
                         }
                         // Another cookie set may still work, so keep going as long as
                         // no data has been transferred yet.

@@ -318,9 +318,7 @@ class DownloadService : Service() {
                 }
                 for ((cookieIndex, cookieSet) in cookieAttempts.withIndex()) {
                     if (!current()) return
-                    // The first attempt of every route uses the set that is active
-                    // in the app. Later attempts only happen after a refusal.
-                    val setToUse = if (cookieIndex == 0) CookieStore.activeCustomNamePublic(this@DownloadService) else cookieSet
+                    val setToUse = cookieSet
                     try {
                         runPass(
                             id, url, quality, workDir, processId, mode,
@@ -1027,13 +1025,9 @@ class DownloadService : Service() {
             }
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
             // "--geo-bypass" tells yt-dlp to ignore the country restriction of
-            // the site. YouTube needs it behind a VPN (the country of the exit
-            // node is not the country of the video), but on Facebook it makes
-            // things worse: Facebook answers a request that comes from a
-            // datacenter address with a redirect that never ends, and the
-            // download fails with "Unable to download webpage: HTTP Error 302:
-            // Found (redirect loop detected)". So it is only used for YouTube.
-            if (platform == "YouTube") {
+            // the site behind a VPN (the country of the exit node is not the country of the video).
+            // When NOT on a VPN, fake X-Forwarded-For IPs can trigger false geo-blocks on YouTube.
+            if (platform == "YouTube" && isVpnActive()) {
                 request.addOption("--geo-bypass")
             }
             // NOTE: "--js-runtimes quickjs" is NOT added here on purpose.
@@ -1120,8 +1114,11 @@ class DownloadService : Service() {
                 else "This video is age-restricted. Add cookies from a signed-in account first."
             l.contains("private video") -> "This video is private."
             l.contains("members-only") || l.contains("join this channel") -> "This video is for channel members only."
+            l.contains("playback on other websites has been disabled") || l.contains("embedding has been disabled") ->
+                "Playback on other websites is disabled by the video owner. Clear cookies in YouTube Sign-in to download it directly."
             l.contains("video unavailable") || (l.contains("is not available") && !l.contains("format")) ->
-                "This video is unavailable (removed or blocked in your region)."
+                if (hasCookies) "This video is unavailable with these cookies (region restriction or embedding disabled). Clear cookies in YouTube Sign-in to download directly."
+                else "This video is unavailable (removed or blocked in your region)."
             l.contains("requested format is not available") ->
                 "This quality is not available for this video. Choose another quality and retry."
             // Audio extraction / muxing problems (the "postprocessing audio codec" error).

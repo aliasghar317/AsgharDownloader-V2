@@ -75,6 +75,12 @@ object CookieSessionCheck {
         val at = stored.getLong(k + ".at", 0L)
         val st = stored.getString(k + ".st", null)
         val fails = stored.getInt(k + ".fail", 0)
+        // Automatically unpoison the default cookies if a previous build marked them dead.
+        if (file.name == "default_youtube_cookies.txt" && st == State.DEAD.name) {
+            stored.edit().remove(k + ".st").remove(k + ".at").remove(k + ".fail").apply()
+            cache.remove(k)
+            return State.UNKNOWN
+        }
         if (st != null && at > 0L) {
             val state = runCatching { State.valueOf(st) }.getOrDefault(State.UNKNOWN)
             val life = if (state == State.ALIVE) CACHE_MS_ALIVE else CACHE_MS
@@ -91,6 +97,7 @@ object CookieSessionCheck {
      */
     fun recordDead(ctx: Context, file: File?) {
         if (file == null) return
+        if (file.name == "default_youtube_cookies.txt") return
         val k = key(file)
         val now = System.currentTimeMillis()
         cache[k] = Entry(State.DEAD, now, FAILURES_BEFORE_DEAD)
@@ -98,6 +105,20 @@ object CookieSessionCheck {
             .putLong("$k.at", now)
             .putString("$k.st", State.DEAD.name)
             .putInt("$k.fail", FAILURES_BEFORE_DEAD)
+            .apply()
+    }
+
+    /**
+     * Clears any dead state for a cookie set after a successful download.
+     */
+    fun clearDead(ctx: Context, file: File?) {
+        if (file == null) return
+        val k = key(file)
+        cache.remove(k)
+        prefs(ctx).edit()
+            .remove("$k.at")
+            .remove("$k.st")
+            .remove("$k.fail")
             .apply()
     }
 

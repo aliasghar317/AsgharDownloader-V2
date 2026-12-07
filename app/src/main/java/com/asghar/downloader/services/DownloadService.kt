@@ -46,6 +46,7 @@ class DownloadService : Service() {
             """ASGHAR_PROGRESS:([0-9]+(?:\.[0-9]+)?)\|([0-9]+(?:\.[0-9]+)?|NA)\|([0-9]+(?:\.[0-9]+)?|NA)\|([0-9]+(?:\.[0-9]+)?|NA)\|([0-9]+(?:\.[0-9]+)?|NA)(?:\|([^\r\n]*))?"""
         )
         private val DESTINATION_RE = Regex("""Destination:\s*(.+?)\s*$""")
+        private val RESUME_RE = Regex("""\[download\]\s+Resuming download at byte\s+([0-9]+)""")
         private val MERGE_RE = Regex("""Merging formats into\s+"(.+?)"""")
         private val ALREADY_RE = Regex("""\[download\]\s+(.+?)\s+has already been downloaded""")
         // Printed once by yt-dlp right after the formats are chosen and BEFORE any data is downloaded:
@@ -262,7 +263,7 @@ class DownloadService : Service() {
             val otherSets = CookieStore.listCustomNames(this@DownloadService).filter { it != activeSet }
             // "" means "the built-in cookies", NO_COOKIES means "no cookies".
             val fastAttempts = if (!isVpnActive() && activeSet.isEmpty()) (listOf(NO_COOKIES, activeSet, "")).distinct() else (listOf(activeSet) + "" + NO_COOKIES).distinct()
-            val fullAttempts = (listOf(activeSet) + otherSets + "").distinct()
+            val fullAttempts = if (!isVpnActive() && activeSet.isEmpty()) (listOf(NO_COOKIES, activeSet) + otherSets + "").distinct() else (listOf(activeSet) + otherSets + "" + NO_COOKIES).distinct()
             // A set whose session YouTube no longer accepts is skipped, but only
             // when that is already known. An unknown set is still used, so the
             // check never holds a download up. The check itself runs in the
@@ -308,7 +309,7 @@ class DownloadService : Service() {
                 // requests that YouTube will refuse only delays the answer, so the
                 // download is stopped right away with the reason.
                 if (cookieAttempts.none { it == NO_COOKIES } && deadSets.isNotEmpty()) {
-                    val allDead = cookieAttempts.all { it in deadSets }
+                    val allDead = cookieAttempts.isNotEmpty() && cookieAttempts.all { it in deadSets }
                     if (allDead) {
                         throw IllegalStateException(
                             if (deadSets.contains("")) "asghar_dead_builtin" else "asghar_dead_custom"
@@ -326,11 +327,20 @@ class DownloadService : Service() {
                             prev?.downloadedBytes ?: 0L, prev?.totalBytes ?: 0L,
                             { current() }, setToUse
                         )
+                        if (setToUse.isNotEmpty() && setToUse != NO_COOKIES) {
+                            CookieStore.cookiesFileFor(this@DownloadService, setToUse)?.let {
+                                CookieSessionCheck.clearDead(this@DownloadService, it)
+                            }
+                        }
                         finished = true
                         break@outer
                     } catch (f: PassFailure) {
                         if (!current() || paused()) return
-                        if (!f.transferStarted && setToUse != NO_COOKIES) {
+                        val msg = f.message.orEmpty().lowercase()
+                        val isSessionRefusal = msg.contains("sign in") || msg.contains("not a bot") ||
+                            msg.contains("account cookies") || msg.contains("cookies have expired") ||
+                            msg.contains("cookies are no longer valid")
+                        if (!f.transferStarted && isSessionRefusal && setToUse.isNotEmpty() && setToUse != NO_COOKIES) {
                             CookieStore.cookiesFileFor(this@DownloadService, setToUse)?.let {
                                 CookieSessionCheck.recordDead(this@DownloadService, it)
                             }
@@ -340,7 +350,9 @@ class DownloadService : Service() {
                         val moreCookieSets = cookieIndex < cookieAttempts.lastIndex && !f.transferStarted
                         if (moreCookieSets) {
                             val nextName = cookieAttempts[cookieIndex + 1]
-                            workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
+                            if (!isResume) {
+                                workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
+                            }
                             updateTask(
                                 id, progress = 0, status = "downloading", downloadedBytes = 0L, totalBytes = 0L,
                                 speed = "", eta = "", sizeLabel = "",
@@ -356,7 +368,9 @@ class DownloadService : Service() {
                         val canFallBack = index < plan.lastIndex && !f.transferStarted
                         if (!canFallBack) throw (f.cause as? Exception ?: f)
                         // Fast route was refused before any data arrived: start the full route from a clean folder.
-                        workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
+                        if (!isResume) {
+                            workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
+                        }
                         updateTask(
                             id, progress = 0, status = "downloading", downloadedBytes = 0L, totalBytes = 0L,
                             speed = "", eta = "", sizeLabel = "",
@@ -723,10 +737,10 @@ class DownloadService : Service() {
             clients.add("web_embedded")
             clients.add("web_creator")
         } else {
-            clients.add("web_embedded")
             if (hasVisionOs) {
                 clients.add("visionos")
             }
+            clients.add("web_embedded")
         }
         return clients.joinToString(",")
     }

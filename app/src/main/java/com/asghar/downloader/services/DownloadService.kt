@@ -43,7 +43,7 @@ class DownloadService : Service() {
         )
         // Exact byte counters emitted by --progress-template (file name is the last field).
         private val EXACT_PROGRESS_RE = Regex(
-            """ASGHAR_PROGRESS:([0-9]+)\|([0-9]+|NA)\|([0-9]+|NA)\|([0-9]+(?:\.[0-9]+)?|NA)\|([0-9]+|NA)\|([0-9]+(?:\.[0-9]+)?%?|NA)(?:\|([^\r\n]*))?"""
+            """ASGHAR_PROGRESS:([0-9]+(?:\.[0-9]+)?)\|([0-9]+(?:\.[0-9]+)?|NA)\|([0-9]+(?:\.[0-9]+)?|NA)\|([0-9]+(?:\.[0-9]+)?|NA)\|([0-9]+(?:\.[0-9]+)?|NA)(?:\|([^\r\n]*))?"""
         )
         private val DESTINATION_RE = Regex("""Destination:\s*(.+?)\s*$""")
         private val MERGE_RE = Regex("""Merging formats into\s+"(.+?)"""")
@@ -119,7 +119,8 @@ class DownloadService : Service() {
                 val d = downloaded
                 val streamsTotal = streams.values.sumOf { it[1] }
                 bestTotal = when {
-                    expectedTotal > 0L -> maxOf(expectedTotal, d)
+                    streams.size >= 2 && streamsTotal > 65536L -> maxOf(streamsTotal, d)
+                    expectedTotal > 0L -> maxOf(expectedTotal, streamsTotal, d)
                     streamsTotal > 65536L -> maxOf(bestTotal, streamsTotal, d)
                     bestTotal > 65536L -> maxOf(bestTotal, d)
                     else -> 0L
@@ -260,7 +261,7 @@ class DownloadService : Service() {
             val activeSet = CookieStore.activeCustomNamePublic(this@DownloadService)
             val otherSets = CookieStore.listCustomNames(this@DownloadService).filter { it != activeSet }
             // "" means "the built-in cookies", NO_COOKIES means "no cookies".
-            val fastAttempts = (listOf(activeSet) + "" + NO_COOKIES).distinct()
+            val fastAttempts = if (!isVpnActive() && activeSet.isEmpty()) (listOf(NO_COOKIES, activeSet, "")).distinct() else (listOf(activeSet) + "" + NO_COOKIES).distinct()
             val fullAttempts = (listOf(activeSet) + otherSets + "").distinct()
             // A set whose session YouTube no longer accepts is skipped, but only
             // when that is already known. An unknown set is still used, so the
@@ -329,10 +330,13 @@ class DownloadService : Service() {
                         break@outer
                     } catch (f: PassFailure) {
                         if (!current() || paused()) return
-                        if (!f.transferStarted && setToUse.isNotEmpty()) {
-                            CookieStore.cookiesFileFor(this@DownloadService, setToUse)?.let {
-                                CookieSessionCheck.recordDead(this@DownloadService, it)
+                        if (!f.transferStarted && setToUse != NO_COOKIES) {
+                            val fToRecord = if (setToUse.isEmpty()) {
+                                CookieStore.materializeDefaultCookies(this@DownloadService)
+                            } else {
+                                CookieStore.cookiesFileFor(this@DownloadService, setToUse)
                             }
+                            fToRecord?.let { CookieSessionCheck.recordDead(this@DownloadService, it) }
                         }
                         // Another cookie set may still work, so keep going as long as
                         // no data has been transferred yet.
@@ -344,8 +348,9 @@ class DownloadService : Service() {
                                 id, progress = 0, status = "downloading", downloadedBytes = 0L, totalBytes = 0L,
                                 speed = "", eta = "", sizeLabel = "",
                                 error = when {
-                                    nextName == NO_COOKIES -> "That cookie set did not work. Trying without cookies…"
-                                    nextName.isEmpty() -> "That cookie set did not work. Trying the built-in cookies…"
+                                    !isVpnActive() && activeSet.isEmpty() -> "Starting…"
+                                    nextName == NO_COOKIES -> "Connecting without cookies…"
+                                    nextName.isEmpty() -> "Trying standard connection…"
                                     else -> "Trying the cookie set \"$nextName\"…"
                                 }
                             )
@@ -523,7 +528,6 @@ class DownloadService : Service() {
                         updateTask(
                             id,
                             title = infoTitle.takeIf { it.isNotBlank() && !DownloadStore.isPlaceholderTitle(it) },
-                            totalBytes = if (expected > 0L) expected else null,
                             thumbnailUrl = smallThumbnail(thumb)
                         )
                     }
@@ -543,17 +547,26 @@ class DownloadService : Service() {
                         started.set(true)
                         interesting = true
                     }
-                    EXACT_PROGRESS_RE.find(text)?.let { exact ->
-                        val downloaded = exact.groupValues[1].toLongOrNull() ?: 0L
-                        val streamTotal = exact.groupValues[2].toLongOrNull() ?: 0L
-                        val streamEst = exact.groupValues[3].toLongOrNull() ?: 0L
-                        val total = if (streamTotal > 0L) streamTotal else streamEst
-                        val rate = exact.groupValues[4].toDoubleOrNull() ?: 0.0
-                        val fileName = exact.groupValues.getOrNull(7)?.let { File(it.trim()).name }
-                        tracker.update(fileName, downloaded, total)
-                        speedStr = if (rate > 0) "${DownloadStore.formatBytes(rate.toLong())}/s" else ""
-                        started.set(true)
-                        interesting = true
+                    if (text.contains("ASGHAR_PROGRESS:")) {
+                        val payload = text.substringAfter("ASGHAR_PROGRESS:").trim()
+                        val parts = payload.split("|")
+                        if (parts.isNotEmpty()) {
+                            val downloaded = parts[0].trim().toDoubleOrNull()?.toLong() ?: 0L
+                            val streamTotal = parts.getOrNull(1)?.trim()?.toDoubleOrNull()?.toLong() ?: 0L
+                            val streamEst = parts.getOrNull(2)?.trim()?.toDoubleOrNull()?.toLong() ?: 0L
+                            val total = if (streamTotal > 0L) streamTotal else streamEst
+                            val rate = parts.getOrNull(3)?.trim()?.toDoubleOrNull() ?: 0.0
+                            val fileName = if (parts.size >= 6) {
+                                parts.subList(5, parts.size).joinToString("|").trim().let { File(it).name }
+                            } else null
+
+                            if (downloaded > 0L) {
+                                tracker.update(fileName, downloaded, total)
+                                speedStr = if (rate > 0.0) "${DownloadStore.formatBytes(rate.toLong())}/s" else ""
+                                started.set(true)
+                                interesting = true
+                            }
+                        }
                     }
                     if (!interesting) {
                         // Fallback for builds that still print the normal "[download]  x% of y" line.
@@ -642,7 +655,7 @@ class DownloadService : Service() {
             l.contains("unsupported client") -> "this quality is not offered on the quick route"
             else -> "YouTube did not accept it"
         }
-        return "Quick start was refused ($why). Now using the signed-in route - this takes a little longer, but it works."
+        return "Preparing video stream ($why)…"
     }
 
     /**
@@ -713,10 +726,10 @@ class DownloadService : Service() {
             clients.add("web_embedded")
             clients.add("web_creator")
         } else {
+            clients.add("web_embedded")
             if (hasVisionOs) {
                 clients.add("visionos")
             }
-            clients.add("web_embedded")
         }
         return clients.joinToString(",")
     }
@@ -823,10 +836,10 @@ class DownloadService : Service() {
                     // an audio track - so the download always keeps its sound.
                     request.addOption(
                         "-f",
-                        "b[vcodec!=none][acodec!=none]/" +
-                            "bv[vcodec!=none]+ba[acodec!=none]/" +
-                            "bv*[vcodec^=avc1]+ba[ext=m4a]/" +
+                        "bv*[vcodec^=avc1]+ba[ext=m4a]/" +
                             "bv*[vcodec^=avc1]+ba/" +
+                            "bv[vcodec!=none]+ba[acodec!=none]/" +
+                            "b[vcodec!=none][acodec!=none]/" +
                             "b[vcodec!=none]/b"
                     )
                     request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
@@ -1028,7 +1041,7 @@ class DownloadService : Service() {
         // Emit exact byte counters so the UI never fabricates MB values from %.
         request.addOption(
             "--progress-template",
-            "download:ASGHAR_PROGRESS:%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress._percent)s|%(progress.filename)s"
+            "download:ASGHAR_PROGRESS:%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.filename)s"
         )
         request.addOption("-o", "${workDir.absolutePath}/%(title).200B.%(ext)s")
         return request

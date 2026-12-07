@@ -271,7 +271,7 @@ class DownloadsAdapter(
 
         b.tvMeta.text = when {
             task.status == "completed" && task.totalBytes > 0 -> DownloadStore.formatBytes(task.totalBytes)
-            task.totalBytes > 0 -> "${DownloadStore.formatBytes(task.downloadedBytes)} / ${DownloadStore.formatBytes(task.totalBytes)}"
+            task.totalBytes > 0 && task.downloadedBytes > 0 -> "${DownloadStore.formatBytes(task.downloadedBytes)} / ${DownloadStore.formatBytes(task.totalBytes)}"
             task.downloadedBytes > 0 -> DownloadStore.formatBytes(task.downloadedBytes)
             task.sizeLabel.isNotBlank() -> task.sizeLabel
             else -> ""

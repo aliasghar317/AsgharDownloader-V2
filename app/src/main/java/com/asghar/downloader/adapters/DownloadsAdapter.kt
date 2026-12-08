@@ -323,11 +323,13 @@ class DownloadsAdapter(
                 if (task.speed.isNotBlank()) live += task.speed
                 if (task.eta.isNotBlank()) live += task.eta
                 if (task.progress > 0) live += "${task.progress}%"
-                // While nothing is transferring yet, show the reason note (slow start / VPN) under "Starting…".
+                // While nothing is transferring yet, show the reason note under "Starting…".
                 b.tvStatus.text = live.joinToString(" · ").ifBlank {
-                    if (task.error.isNotBlank()) task.error else "Starting…"
+                    if (hasBytes) "Downloading…"
+                    else if (task.error.isNotBlank()) task.error
+                    else "Starting…"
                 }
-                b.tvStatus.setTextColor(if (live.isEmpty() && task.error.isNotBlank()) 0xFFFFB020.toInt() else 0xFFAAAAAA.toInt())
+                b.tvStatus.setTextColor(if (!hasBytes && live.isEmpty() && task.error.isNotBlank()) 0xFFFFB020.toInt() else 0xFFAAAAAA.toInt())
                 b.btnPause.text = word("pause", "Pause")
                 b.btnPause.setBackgroundResource(R.drawable.pause_button_bg)
                 b.btnPause.isEnabled = true

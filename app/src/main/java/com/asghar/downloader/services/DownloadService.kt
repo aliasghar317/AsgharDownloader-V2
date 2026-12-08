@@ -262,8 +262,8 @@ class DownloadService : Service() {
             val activeSet = CookieStore.activeCustomNamePublic(this@DownloadService)
             val otherSets = CookieStore.listCustomNames(this@DownloadService).filter { it != activeSet }
             // "" means "the built-in cookies", NO_COOKIES means "no cookies".
-            val fastAttempts = if (!isVpnActive() && activeSet.isEmpty()) (listOf(NO_COOKIES, activeSet, "")).distinct() else (listOf(activeSet) + "" + NO_COOKIES).distinct()
-            val fullAttempts = if (!isVpnActive() && activeSet.isEmpty()) (listOf(NO_COOKIES, activeSet) + otherSets + "").distinct() else (listOf(activeSet) + otherSets + "" + NO_COOKIES).distinct()
+            val fastAttempts = if (!isVpnActive()) (listOf(NO_COOKIES, activeSet, "")).distinct() else (listOf(activeSet) + "" + NO_COOKIES).distinct()
+            val fullAttempts = if (!isVpnActive()) (listOf(NO_COOKIES, activeSet) + otherSets + "").distinct() else (listOf(activeSet) + otherSets + "" + NO_COOKIES).distinct()
             // A set whose session YouTube no longer accepts is skipped, but only
             // when that is already known. An unknown set is still used, so the
             // check never holds a download up. The check itself runs in the
@@ -732,8 +732,8 @@ class DownloadService : Service() {
         val clients = ArrayList<String>()
         if (withCookies) {
             // The signed-in session needs a client that supports cookies.
-            clients.add("web_embedded")
             clients.add("web_creator")
+            clients.add("web_embedded")
         } else {
             if (hasVisionOs) {
                 clients.add("visionos")
@@ -866,21 +866,20 @@ class DownloadService : Service() {
                     request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                 } else {
                     // Facebook / Instagram / TikTok / others.
-                    // The old string started with "best[height<=H][ext=mp4]" — "best" may resolve to a
-                    // VIDEO-ONLY stream, so the merged file ended up without audio, and the mp4 merge of
-                    // webm/opus streams failed. Now:
-                    //  - a combined stream (video+audio in one file) is preferred,
-                    //  - then an explicit video+audio pair where BOTH sides really have a codec,
-                    //  - and only then a single stream.
-                    // [acodec!=none] / [vcodec!=none] keep the two halves from being swapped.
+                    // Standard MP4 (H.264 video + AAC audio) is preferred so that videos are saved
+                    // as clean MP4s with faststart, generating thumbnails in gallery and sending
+                    // on WhatsApp and Telegram without broken-file errors.
                     request.addOption(
                         "-f",
-                        "b[vcodec!=none][acodec!=none]/" +
+                        "b[ext=mp4][vcodec^=avc1][acodec!=none]/" +
+                            "b[ext=mp4][acodec!=none]/" +
+                            "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/" +
+                            "bv*[ext=mp4]+ba[ext=m4a]/" +
+                            "b[vcodec!=none][acodec!=none]/" +
                             "bv[vcodec!=none]+ba[acodec!=none]/" +
-                            "bv[vcodec!=none]+ba[acodec!=none]/" +
-                            "b[vcodec!=none]/b"
+                            "b[ext=mp4]/b"
                     )
-                    request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
+                    request.addOption("-S", "ext:mp4:m4a,vcodec:h264,acodec:aac,res:$h")
                 }
             }
         }

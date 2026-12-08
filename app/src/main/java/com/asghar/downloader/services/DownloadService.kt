@@ -242,11 +242,19 @@ class DownloadService : Service() {
             // YouTube: try the FAST route first (no cookies, no JavaScript challenge: starts in seconds and
             // uses very little data). If YouTube refuses it before any data is received, fall back to the
             // full cookie route automatically. A resumed task keeps using the route it started with.
+            // When VPN is connected or custom cookies are active, run the full authenticated route directly
+            // so we don't waste 40-60 seconds on doomed cookie-less / 20-second attempts.
+            val vpn = isVpnActive()
+            val activeSet = CookieStore.activeCustomNamePublic(this@DownloadService)
+            val hasCustomCookies = activeSet.isNotEmpty()
+            val otherSets = CookieStore.listCustomNames(this@DownloadService).filter { it != activeSet }
+
             val modeFile = File(workDir, MODE_FILE)
             val savedMode = if (isResume) runCatching { modeFile.readText().trim() }.getOrDefault("") else ""
             val plan = when {
                 platform != "YouTube" -> listOf("normal")
                 savedMode == "full" -> listOf("full")
+                vpn || hasCustomCookies -> listOf("full")
                 // The fast route can be switched off from the settings file.
                 !com.asghar.downloader.utils.RemoteConfig.feature(this, "fast_youtube", true) ->
                     listOf("full")
@@ -255,27 +263,18 @@ class DownloadService : Service() {
 
             var finished = false
             // The cookie sets that are tried for this download.
-            //
-            // The set that is active is always tried first. When YouTube refuses
-            // it (which happens when a set was blocked or expired), the other
-            // sets and the built-in cookies are tried as well.
-            //
-            // The order was changed on purpose:
-            //  - FAST route: active set -> built-in cookies -> NO cookies.
-            //    The other custom sets are NOT tried here. Every attempt costs a
-            //    watch page and a player request, so walking through four sets
-            //    is exactly what made the download sit on "Starting" for
-            //    minutes. The fast route tries the set in use, the built-in set
-            //    and finally the token-free clients without any cookies - and
-            //    then the full route takes over.
-            //  - FULL route: active set -> the other custom sets -> built-in.
-            //    Here every attempt is worth its time, because this route is
-            //    the reliable one.
-            val activeSet = CookieStore.activeCustomNamePublic(this@DownloadService)
-            val otherSets = CookieStore.listCustomNames(this@DownloadService).filter { it != activeSet }
-            // "" means "the built-in cookies", NO_COOKIES means "no cookies".
-            val fastAttempts = if (!isVpnActive()) (listOf(NO_COOKIES, activeSet, "")).distinct() else (listOf(activeSet) + "" + NO_COOKIES).distinct()
-            val fullAttempts = if (!isVpnActive()) (listOf(NO_COOKIES, activeSet) + otherSets + "").distinct() else (listOf(activeSet) + otherSets + "" + NO_COOKIES).distinct()
+            // When custom cookies are active, they are tried first.
+            // When on a VPN or with custom cookies, the full route runs directly to avoid wasting time.
+            val fastAttempts = when {
+                hasCustomCookies -> (listOf(activeSet, "")).distinct()
+                vpn -> (listOf("", NO_COOKIES)).distinct()
+                else -> (listOf(NO_COOKIES, "")).distinct()
+            }
+            val fullAttempts = when {
+                hasCustomCookies -> (listOf(activeSet) + otherSets + "" + NO_COOKIES).distinct()
+                vpn -> (listOf("") + otherSets + NO_COOKIES).distinct()
+                else -> (listOf(NO_COOKIES, "") + otherSets).distinct()
+            }
             // A set whose session YouTube no longer accepts is skipped, but only
             // when that is already known. An unknown set is still used, so the
             // check never holds a download up. The check itself runs in the
@@ -470,9 +469,10 @@ class DownloadService : Service() {
         val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
 
         // Start watchdog: a download must never sit on "Starting…" forever.
-        //  - fast route: 20 s, then the full route takes over.
-        //  - full route: after 15 s a helpful note appears, after 50 s it stops with a clear reason.
-        val limitMs = if (mode == "fast") 20_000L else 50_000L
+        //  - fast route: 35 s probe for token-free clients.
+        //  - full route: after 15 s a helpful note appears, with up to 120 s allowed for
+        //    QuickJS JavaScript challenge execution over mobile/VPN connections.
+        val limitMs = if (mode == "fast") 35_000L else 120_000L
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -536,13 +536,9 @@ class DownloadService : Service() {
                             else -> 0L
                         }
                         if (expected > 0L) tracker.expectedTotal = expected
-                        // The size of the file is known as soon as the video
-                        // has been looked at, but nothing has been
-                        // downloaded yet. It is NOT shown here: the person
-                        // saw "16.6 MB" and thought the download was nearly
-                        // done, and then the quick route was refused and the
-                        // number was gone again. The size is shown from the
-                        // first byte of the download.
+                        // YouTube has answered with the video metadata. Mark started so the
+                        // startup watchdog stops and never kills the ongoing download.
+                        started.set(true)
                         updateTask(
                             id,
                             title = infoTitle.takeIf { it.isNotBlank() && !DownloadStore.isPlaceholderTitle(it) },
@@ -581,10 +577,10 @@ class DownloadService : Service() {
                                 parts.subList(5, parts.size).joinToString("|").trim().let { File(it).name }
                             } else null
 
+                            started.set(true)
                             if (downloaded > 0L) {
                                 tracker.update(fileName, downloaded, total)
                                 speedStr = if (rate > 0.0) "${DownloadStore.formatBytes(rate.toLong())}/s" else ""
-                                started.set(true)
                                 updateTask(id, error = "")
                                 interesting = true
                             }

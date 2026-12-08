@@ -35,6 +35,7 @@ object DownloadStorage {
             val target = uniqueTarget(File(targetDir, file.name))
             file.copyTo(target, overwrite = false)
             file.delete()
+            android.media.MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null)
             return Uri.fromFile(target)
         }
 
@@ -44,20 +45,45 @@ object DownloadStorage {
             "flac" -> "audio/flac"; "mp4" -> "video/mp4"; "mov" -> "video/quicktime"
             else -> "application/octet-stream"
         }
+        val collection = if (isAudio) {
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        } else {
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        }
+        val relPath = if (isAudio) {
+            "${Environment.DIRECTORY_MUSIC}/$ROOT"
+        } else {
+            "${Environment.DIRECTORY_MOVIES}/$ROOT"
+        }
         val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, file.name)
-            put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$subDir")
-            put(MediaStore.Downloads.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+        val uri = resolver.insert(collection, values)
+            ?: resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values.apply {
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$subDir")
+            }) ?: return null
+
         return try {
             resolver.openOutputStream(uri)?.use { out -> FileInputStream(file).use { it.copyTo(out) } }
                 ?: throw IllegalStateException("Unable to open destination")
-            values.clear(); values.put(MediaStore.Downloads.IS_PENDING, 0)
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
             file.delete()
+            runCatching {
+                resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val path = c.getString(0)
+                        if (!path.isNullOrBlank()) {
+                            android.media.MediaScannerConnection.scanFile(context, arrayOf(path), arrayOf(mime), null)
+                        }
+                    }
+                }
+            }
             uri
         } catch (e: Exception) {
             resolver.delete(uri, null, null)

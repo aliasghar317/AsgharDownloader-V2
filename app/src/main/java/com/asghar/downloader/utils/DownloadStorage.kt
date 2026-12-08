@@ -30,7 +30,7 @@ object DownloadStorage {
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
             (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager())) {
-            val root = File(Environment.getExternalStorageDirectory(), ROOT)
+            val root = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), ROOT)
             val targetDir = File(root, subDir).apply { mkdirs() }
             val target = uniqueTarget(File(targetDir, file.name))
             file.copyTo(target, overwrite = false)
@@ -45,33 +45,20 @@ object DownloadStorage {
             "flac" -> "audio/flac"; "mp4" -> "video/mp4"; "mov" -> "video/quicktime"
             else -> "application/octet-stream"
         }
-        val collection = if (isAudio) {
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        } else {
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        }
-        val relPath = if (isAudio) {
-            "${Environment.DIRECTORY_MUSIC}/$ROOT"
-        } else {
-            "${Environment.DIRECTORY_MOVIES}/$ROOT"
-        }
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
-            put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
+            put(MediaStore.Downloads.DISPLAY_NAME, file.name)
+            put(MediaStore.Downloads.MIME_TYPE, mime)
+            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$subDir")
+            put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
-        val uri = resolver.insert(collection, values)
-            ?: resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values.apply {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$subDir")
-            }) ?: return null
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
 
         return try {
             resolver.openOutputStream(uri)?.use { out -> FileInputStream(file).use { it.copyTo(out) } }
                 ?: throw IllegalStateException("Unable to open destination")
             values.clear()
-            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
             file.delete()
             runCatching {
@@ -132,7 +119,7 @@ object DownloadStorage {
         }.getOrDefault(0L)
     }
 
-    fun publicRoot(): File = File(Environment.getExternalStorageDirectory(), ROOT)
+    fun publicRoot(): File = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), ROOT)
     fun videoDir(): File = File(publicRoot(), VIDEO)
     fun audioDir(): File = File(publicRoot(), AUDIO)
 

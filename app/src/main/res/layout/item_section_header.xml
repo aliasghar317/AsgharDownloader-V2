@@ -41,31 +41,53 @@
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent" />
 
+        <!-- Title boundaries: strictly after left circle (0.245) to angled slice (0.720) -->
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/glDlTitleLeft"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.245" />
+
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/glDlTitleRight"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.720" />
+
         <TextView
             android:id="@+id/tvHeaderTitleDownloading"
             android:layout_width="0dp"
-            android:layout_height="0dp"
+            android:layout_height="wrap_content"
             android:gravity="center_vertical|start"
             android:paddingStart="4dp"
             android:paddingEnd="4dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#FFFFFF"
-            android:textSize="20sp"
+            android:textColor="#FFE28A"
+            android:textSize="18.5sp"
             android:textStyle="bold"
-            android:shadowColor="#000000"
-            android:shadowRadius="6"
-            android:shadowDx="0"
-            android:shadowDy="2"
-            app:layout_constraintLeft_toLeftOf="parent"
-            app:layout_constraintRight_toRightOf="parent"
+            app:layout_constraintLeft_toRightOf="@id/glDlTitleLeft"
+            app:layout_constraintRight_toLeftOf="@id/glDlTitleRight"
             app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintHorizontal_bias="0.28"
-            app:layout_constraintWidth_percent="0.48"
-            app:layout_constraintHeight_percent="0.80" />
+            app:layout_constraintBottom_toBottomOf="parent" />
 
-        <!-- Count inside the right badge shifted right next to video icon -->
+        <!-- Count boundaries inside right badge next to camera icon -->
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/glDlCountLeft"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.775" />
+
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/glDlCountRight"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.850" />
+
         <TextView
             android:id="@+id/tvDownloadingCount"
             android:layout_width="0dp"
@@ -74,16 +96,10 @@
             android:textColor="#FFD700"
             android:textSize="16sp"
             android:textStyle="bold"
-            android:shadowColor="#000000"
-            android:shadowRadius="4"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            app:layout_constraintLeft_toLeftOf="parent"
-            app:layout_constraintRight_toRightOf="parent"
+            app:layout_constraintLeft_toRightOf="@id/glDlCountLeft"
+            app:layout_constraintRight_toLeftOf="@id/glDlCountRight"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintHorizontal_bias="0.845"
-            app:layout_constraintWidth_percent="0.08"
             app:layout_constraintHeight_percent="0.55" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
@@ -107,47 +123,87 @@
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent" />
 
+        <!-- Title boundaries: strictly after left checkmark circle (0.245) to angled slice (0.680) -->
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/glDledTitleLeft"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.245" />
+
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/glDledTitleRight"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.680" />
+
         <TextView
             android:id="@+id/tvHeaderTitleDownloaded"
             android:layout_width="0dp"
-            android:layout_height="0dp"
+            android:layout_height="wrap_content"
             android:gravity="center_vertical|start"
             android:paddingStart="4dp"
             android:paddingEnd="4dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#FFFFFF"
-            android:textSize="20sp"
+            android:textColor="#FFE082"
+            android:textSize="18.5sp"
             android:textStyle="bold"
-            android:shadowColor="#000000"
-            android:shadowRadius="6"
-            android:shadowDx="0"
-            android:shadowDy="2"
-            app:layout_constraintLeft_toLeftOf="parent"
-            app:layout_constraintRight_toRightOf="parent"
+            app:layout_constraintLeft_toRightOf="@id/glDledTitleLeft"
+            app:layout_constraintRight_toLeftOf="@id/glDledTitleRight"
             app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintHorizontal_bias="0.28"
-            app:layout_constraintWidth_percent="0.44"
-            app:layout_constraintHeight_percent="0.75" />
+            app:layout_constraintBottom_toBottomOf="parent" />
 
-        <!-- Available Storage Memory (e.g. 8.8GB) in Aqua Cyan centered in dot-grid -->
+        <!-- Right badge dot-grid boundaries (strictly to the right of the cylinder disk) -->
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/glDotGridLeft"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.835" />
+
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/glDotGridRight"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.955" />
+
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/glDotGridTop"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            app:layout_constraintGuide_percent="0.220" />
+
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/glDotGridMid"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            app:layout_constraintGuide_percent="0.580" />
+
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/glDotGridBottom"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            app:layout_constraintGuide_percent="0.840" />
+
+        <!-- Available Storage Memory (e.g. 8.7GB) in Gold Premium Color -->
         <TextView
             android:id="@+id/tvDownloadedMemory"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:gravity="center"
-            android:textColor="#00E5FF"
+            android:textColor="#FFD700"
             android:textSize="12sp"
             android:textStyle="bold"
-            app:layout_constraintLeft_toLeftOf="parent"
-            app:layout_constraintRight_toRightOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintHorizontal_bias="0.895"
-            app:layout_constraintWidth_percent="0.13"
-            app:layout_constraintHeight_percent="0.30"
-            app:layout_constraintVertical_bias="0.30" />
+            app:layout_constraintLeft_toRightOf="@id/glDotGridLeft"
+            app:layout_constraintRight_toLeftOf="@id/glDotGridRight"
+            app:layout_constraintTop_toTopOf="@id/glDotGridTop"
+            app:layout_constraintBottom_toTopOf="@id/glDotGridMid" />
 
         <!-- "available" neatly fitted below in champagne gold -->
         <TextView
@@ -159,14 +215,10 @@
             android:textColor="#E2D4A8"
             android:textSize="8sp"
             android:textStyle="bold"
-            app:layout_constraintLeft_toLeftOf="parent"
-            app:layout_constraintRight_toRightOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintHorizontal_bias="0.895"
-            app:layout_constraintWidth_percent="0.13"
-            app:layout_constraintHeight_percent="0.22"
-            app:layout_constraintVertical_bias="0.68" />
+            app:layout_constraintLeft_toRightOf="@id/glDotGridLeft"
+            app:layout_constraintRight_toLeftOf="@id/glDotGridRight"
+            app:layout_constraintTop_toTopOf="@id/glDotGridMid"
+            app:layout_constraintBottom_toBottomOf="@id/glDotGridBottom" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
 </FrameLayout>

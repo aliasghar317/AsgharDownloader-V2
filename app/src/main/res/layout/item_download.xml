@@ -22,81 +22,90 @@
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent" />
 
-    <!-- Thumbnail guidelines -->
+    <!-- Thumbnail guidelines: fitted snugly inside the gold frame -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbLeft"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.0597" />
+        app:layout_constraintGuide_percent="0.0630" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbRight"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.3800" />
+        app:layout_constraintGuide_percent="0.3760" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbTop"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.1937" />
+        app:layout_constraintGuide_percent="0.2000" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.7027" />
+        app:layout_constraintGuide_percent="0.6960" />
 
-    <!-- Video Thumbnail inside gold frame -->
-    <FrameLayout
+    <!-- Video Thumbnail inside rounded card to prevent rectangular corners sticking out -->
+    <androidx.cardview.widget.CardView
         android:id="@+id/flThumbContainer"
         android:layout_width="0dp"
         android:layout_height="0dp"
+        app:cardCornerRadius="12dp"
+        app:cardElevation="0dp"
+        app:cardBackgroundColor="@android:color/transparent"
+        app:cardPreventCornerOverlap="false"
         app:layout_constraintLeft_toLeftOf="@id/glThumbLeft"
         app:layout_constraintRight_toRightOf="@id/glThumbRight"
         app:layout_constraintTop_toTopOf="@id/glThumbTop"
         app:layout_constraintBottom_toBottomOf="@id/glThumbBottom">
 
-        <ImageView
-            android:id="@+id/ivThumb"
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:scaleType="centerCrop"
-            android:src="@drawable/thumb_placeholder"
-            android:contentDescription="Video thumbnail" />
+            android:layout_height="match_parent">
 
-        <TextView
-            android:id="@+id/tvQualityBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|start"
-            android:layout_margin="3dp"
-            android:background="#D9000000"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:paddingTop="1dp"
-            android:paddingBottom="1dp"
-            android:text="720P"
-            android:textColor="#FFD700"
-            android:textSize="8sp"
-            android:textStyle="bold" />
+            <ImageView
+                android:id="@+id/ivThumb"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="centerCrop"
+                android:src="@drawable/thumb_placeholder"
+                android:contentDescription="Video thumbnail" />
 
-        <ProgressBar
-            android:id="@+id/watchProgress"
-            style="@android:style/Widget.ProgressBar.Horizontal"
-            android:layout_width="match_parent"
-            android:layout_height="3dp"
-            android:layout_gravity="bottom"
-            android:max="100"
-            android:progress="0"
-            android:progressBackgroundTint="#4A4A4A"
-            android:progressTint="#20E6A1"
-            android:visibility="gone" />
-    </FrameLayout>
+            <TextView
+                android:id="@+id/tvQualityBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_margin="3dp"
+                android:background="#D9000000"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:paddingTop="1dp"
+                android:paddingBottom="1dp"
+                android:text="720P"
+                android:textColor="#FFD700"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+
+            <ProgressBar
+                android:id="@+id/watchProgress"
+                style="@android:style/Widget.ProgressBar.Horizontal"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:layout_gravity="bottom"
+                android:max="100"
+                android:progress="0"
+                android:progressBackgroundTint="#4A4A4A"
+                android:progressTint="#20E6A1"
+                android:visibility="gone" />
+        </FrameLayout>
+    </androidx.cardview.widget.CardView>
 
     <!-- Center content horizontal bounds -->
     <androidx.constraintlayout.widget.Guideline
@@ -113,20 +122,20 @@
         android:orientation="vertical"
         app:layout_constraintGuide_percent="0.7631" />
 
-    <!-- Line 1: Title Pill -->
+    <!-- Line 1: Title Pill (raised slightly by ~2dp for perfect vertical center) -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glTitleTop"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.2114" />
+        app:layout_constraintGuide_percent="0.2000" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glTitleBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.3290" />
+        app:layout_constraintGuide_percent="0.3200" />
 
     <TextView
         android:id="@+id/tvFileName"
@@ -135,11 +144,16 @@
         android:gravity="center_vertical|start"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textColor="#FFFFFF"
-        android:textSize="11sp"
-        android:textStyle="bold"
+        android:singleLine="true"
+        android:ellipsize="marquee"
+        android:marqueeRepeatLimit="marquee_forever"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:freezesText="true"
+        android:scrollHorizontally="true"
+        android:textColor="#FFE599"
+        android:textSize="10.5sp"
+        android:textStyle="normal"
         app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
         app:layout_constraintRight_toRightOf="@id/glTitleRight"
         app:layout_constraintTop_toTopOf="@id/glTitleTop"
@@ -175,7 +189,7 @@
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
         android:maxLines="1"
-        android:textColor="#FFE599"
+        android:textColor="#FFEAA7"
         android:textSize="10sp"
         android:textStyle="bold"
         app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
@@ -220,7 +234,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.6400" />
+        app:layout_constraintGuide_percent="0.6380" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glStatusBottom"
@@ -330,14 +344,17 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:background="@drawable/gold_circle_btn_bg"
+        app:backgroundTint="@null"
         android:gravity="center"
         android:minWidth="0dp"
         android:minHeight="0dp"
         android:padding="0dp"
         android:text="Pause"
         android:textAllCaps="false"
+        android:singleLine="true"
+        android:maxLines="1"
         android:textColor="#FFFFFF"
-        android:textSize="10.5sp"
+        android:textSize="9.5sp"
         android:textStyle="bold"
         android:shadowColor="#000000"
         android:shadowRadius="4"

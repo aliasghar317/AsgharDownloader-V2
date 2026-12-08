@@ -21,7 +21,7 @@
         <!-- Top Header Bar aligned over gold banner in background -->
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="62dp"
+            android:layout_height="60dp"
             android:paddingStart="6dp"
             android:paddingEnd="12dp">
 
@@ -35,21 +35,22 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Back" />
 
-            <!-- Title centered vertically inside the top frame just to the right of the back arrow -->
+            <!-- Title centered vertically inside the top frame slightly higher and clear shining gold -->
             <TextView
                 android:id="@+id/tvTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_vertical|start"
                 android:layout_marginStart="68dp"
+                android:layout_marginBottom="3dp"
                 android:text="Downloads"
-                android:textColor="#FFFFFF"
-                android:textSize="21sp"
+                android:textColor="#FFE894"
+                android:textSize="22.5sp"
                 android:textStyle="bold"
-                android:shadowColor="#FFD700"
-                android:shadowRadius="6"
+                android:shadowColor="#FFE57F"
+                android:shadowRadius="10"
                 android:shadowDx="0"
-                android:shadowDy="1" />
+                android:shadowDy="0" />
         </FrameLayout>
 
         <!-- Subtle Info Lines (Cookies, Build, Crash) -->

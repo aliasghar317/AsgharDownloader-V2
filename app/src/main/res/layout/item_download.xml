@@ -221,20 +221,20 @@
         app:layout_constraintTop_toTopOf="@id/glProgressTop"
         app:layout_constraintBottom_toBottomOf="@id/glProgressBottom" />
 
-    <!-- Line 4: Live Speed + ETA between Progress Bar and thin line -->
+    <!-- Line 4: Live Speed + ETA between Progress Bar and thin line (raised 1dp and 8.5sp) -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glStatusTop"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.6380" />
+        app:layout_constraintGuide_percent="0.6280" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glStatusBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.7380" />
+        app:layout_constraintGuide_percent="0.7280" />
 
     <TextView
         android:id="@+id/tvStatus"
@@ -243,22 +243,23 @@
         android:gravity="center_vertical|start"
         android:paddingStart="4dp"
         android:paddingEnd="4dp"
+        android:layout_marginBottom="1dp"
         android:singleLine="true"
         android:ellipsize="end"
         android:textColor="#E0C068"
-        android:textSize="9.5sp"
+        android:textSize="8.5sp"
         app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
         app:layout_constraintRight_toRightOf="@id/glProgressRight"
         app:layout_constraintTop_toTopOf="@id/glStatusTop"
         app:layout_constraintBottom_toBottomOf="@id/glStatusBottom" />
 
-    <!-- Line 5: Bottom Error Runway (under thumbnail to Retry button) with marquee slide -->
+    <!-- Line 5: Bottom Error Runway (under thumbnail to Retry button) with marquee slide (ended 3dp before left corner) -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glErrorLeft"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.0800" />
+        app:layout_constraintGuide_percent="0.1050" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glErrorRight"
@@ -347,7 +348,7 @@
         android:singleLine="true"
         android:maxLines="1"
         android:textColor="#FFFFFF"
-        android:textSize="9.5sp"
+        android:textSize="8.5sp"
         android:textStyle="bold"
         android:shadowColor="#000000"
         android:shadowRadius="4"

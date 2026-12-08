@@ -313,7 +313,7 @@ class DownloadsAdapter(
                 b.tvStatus.setTextColor(0xFFFFD700.toInt())
                 b.tvError.visibility = View.GONE
                 b.btnPause.text = word("resume", "Resume")
-                b.btnPause.textSize = 9.0f
+                b.btnPause.textSize = 8.0f
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { action(task, "RESUME") }
@@ -330,7 +330,7 @@ class DownloadsAdapter(
                     b.tvError.visibility = View.GONE
                 }
                 b.btnPause.text = word("retry", "Retry")
-                b.btnPause.textSize = 9.5f
+                b.btnPause.textSize = 8.5f
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { action(task, "RESUME") }
@@ -344,7 +344,7 @@ class DownloadsAdapter(
                 b.tvStatus.setTextColor(0xFF20E6A1.toInt())
                 b.tvError.visibility = View.GONE
                 b.btnPause.text = word("play", "Play")
-                b.btnPause.textSize = 9.5f
+                b.btnPause.textSize = 8.5f
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { openFile(task) }
@@ -374,7 +374,7 @@ class DownloadsAdapter(
                     b.tvError.visibility = View.GONE
                 }
                 b.btnPause.text = word("pause", "Pause")
-                b.btnPause.textSize = 9.5f
+                b.btnPause.textSize = 8.5f
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { action(task, "PAUSE") }

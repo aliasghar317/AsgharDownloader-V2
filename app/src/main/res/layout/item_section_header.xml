@@ -46,11 +46,10 @@
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:gravity="center_vertical|start"
-            android:paddingStart="14dp"
+            android:paddingStart="4dp"
             android:paddingEnd="4dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:fontFamily="serif"
             android:textColor="#FFFFFF"
             android:textSize="20sp"
             android:textStyle="bold"
@@ -62,26 +61,29 @@
             app:layout_constraintRight_toRightOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintHorizontal_bias="0.22"
-            app:layout_constraintWidth_percent="0.52"
+            app:layout_constraintHorizontal_bias="0.28"
+            app:layout_constraintWidth_percent="0.48"
             app:layout_constraintHeight_percent="0.80" />
 
-        <!-- Count inside the right badge next to video icon -->
+        <!-- Count inside the right badge shifted right next to video icon -->
         <TextView
             android:id="@+id/tvDownloadingCount"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:gravity="center"
-            android:textColor="#00FF88"
-            android:textSize="17sp"
+            android:textColor="#FFD700"
+            android:textSize="16sp"
             android:textStyle="bold"
-            android:fontFamily="serif"
+            android:shadowColor="#000000"
+            android:shadowRadius="4"
+            android:shadowDx="0"
+            android:shadowDy="1"
             app:layout_constraintLeft_toLeftOf="parent"
             app:layout_constraintRight_toRightOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintHorizontal_bias="0.81"
-            app:layout_constraintWidth_percent="0.10"
+            app:layout_constraintHorizontal_bias="0.845"
+            app:layout_constraintWidth_percent="0.08"
             app:layout_constraintHeight_percent="0.55" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
@@ -110,11 +112,10 @@
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:gravity="center_vertical|start"
-            android:paddingStart="14dp"
+            android:paddingStart="4dp"
             android:paddingEnd="4dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:fontFamily="serif"
             android:textColor="#FFFFFF"
             android:textSize="20sp"
             android:textStyle="bold"
@@ -126,11 +127,11 @@
             app:layout_constraintRight_toRightOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintHorizontal_bias="0.22"
-            app:layout_constraintWidth_percent="0.48"
+            app:layout_constraintHorizontal_bias="0.28"
+            app:layout_constraintWidth_percent="0.44"
             app:layout_constraintHeight_percent="0.75" />
 
-        <!-- Available Storage Memory (e.g. 8.5GB) in Aqua Cyan -->
+        <!-- Available Storage Memory (e.g. 8.8GB) in Aqua Cyan centered in dot-grid -->
         <TextView
             android:id="@+id/tvDownloadedMemory"
             android:layout_width="0dp"
@@ -139,17 +140,16 @@
             android:textColor="#00E5FF"
             android:textSize="12sp"
             android:textStyle="bold"
-            android:fontFamily="serif"
             app:layout_constraintLeft_toLeftOf="parent"
             app:layout_constraintRight_toRightOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintHorizontal_bias="0.885"
-            app:layout_constraintWidth_percent="0.14"
-            app:layout_constraintHeight_percent="0.32"
-            app:layout_constraintVertical_bias="0.32" />
+            app:layout_constraintHorizontal_bias="0.895"
+            app:layout_constraintWidth_percent="0.13"
+            app:layout_constraintHeight_percent="0.30"
+            app:layout_constraintVertical_bias="0.30" />
 
-        <!-- "available" in soft champagne gold -->
+        <!-- "available" neatly fitted below in champagne gold -->
         <TextView
             android:id="@+id/tvDownloadedAvailable"
             android:layout_width="0dp"
@@ -157,17 +157,16 @@
             android:gravity="center"
             android:text="available"
             android:textColor="#E2D4A8"
-            android:textSize="9sp"
+            android:textSize="8sp"
             android:textStyle="bold"
-            android:fontFamily="serif"
             app:layout_constraintLeft_toLeftOf="parent"
             app:layout_constraintRight_toRightOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintHorizontal_bias="0.885"
-            app:layout_constraintWidth_percent="0.14"
-            app:layout_constraintHeight_percent="0.24"
-            app:layout_constraintVertical_bias="0.66" />
+            app:layout_constraintHorizontal_bias="0.895"
+            app:layout_constraintWidth_percent="0.13"
+            app:layout_constraintHeight_percent="0.22"
+            app:layout_constraintVertical_bias="0.68" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
 </FrameLayout>

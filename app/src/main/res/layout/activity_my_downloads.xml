@@ -18,38 +18,38 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- Top Header Bar -->
+        <!-- Top Header Bar aligned over gold banner in background -->
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:paddingStart="12dp"
+            android:layout_height="62dp"
+            android:paddingStart="6dp"
             android:paddingEnd="12dp">
 
+            <!-- Transparent touch target directly over the graphic back arrow -->
             <ImageButton
                 android:id="@+id/btnBack"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:layout_gravity="center_vertical|start"
+                android:layout_marginStart="12dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Back"
-                android:padding="8dp"
-                android:src="@drawable/ic_back"
-                android:tint="#FFE8A3" />
+                android:contentDescription="Back" />
 
+            <!-- Title centered vertically inside the top frame just to the right of the back arrow -->
             <TextView
                 android:id="@+id/tvTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:fontFamily="serif"
+                android:layout_gravity="center_vertical|start"
+                android:layout_marginStart="68dp"
                 android:text="Downloads"
                 android:textColor="#FFFFFF"
-                android:textSize="22sp"
+                android:textSize="21sp"
                 android:textStyle="bold"
-                android:shadowColor="#000000"
-                android:shadowRadius="8"
+                android:shadowColor="#FFD700"
+                android:shadowRadius="6"
                 android:shadowDx="0"
-                android:shadowDy="2" />
+                android:shadowDy="1" />
         </FrameLayout>
 
         <!-- Subtle Info Lines (Cookies, Build, Crash) -->
@@ -59,7 +59,7 @@
             android:orientation="vertical"
             android:paddingStart="18dp"
             android:paddingEnd="18dp"
-            android:paddingBottom="4dp">
+            android:paddingBottom="2dp">
 
             <TextView
                 android:id="@+id/tvCookieStatus"

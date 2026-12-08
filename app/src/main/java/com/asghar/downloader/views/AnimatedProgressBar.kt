@@ -48,7 +48,7 @@ class AnimatedProgressBar @JvmOverloads constructor(
 
     init {
         isFocusable = false
-        bgPaint.color = 0xAA0A0A0A.toInt()
+        bgPaint.color = Color.TRANSPARENT
     }
 
     /** [value] 0..100. Values only move forward unless [allowBackward] is true (e.g. a new download). */
@@ -127,26 +127,35 @@ class AnimatedProgressBar @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val radius = h / 2f
-        rect.set(0f, 0f, w, h)
-        canvas.drawRoundRect(rect, radius, radius, bgPaint)
+
+        // Inset vertically and horizontally so the bar flows purely inside the silver groove.
+        val insetY = (h * 0.22f).coerceAtLeast(3f)
+        val insetX = 6f
+        val innerH = h - 2 * insetY
+        val radius = innerH / 2f
+
+        if (bgPaint.color != Color.TRANSPARENT) {
+            rect.set(0f, 0f, w, h)
+            canvas.drawRoundRect(rect, h / 2f, h / 2f, bgPaint)
+        }
 
         // Filled area: real progress, or a travelling segment while starting.
         val left: Float
         val right: Float
+        val usableW = (w - 2 * insetX).coerceAtLeast(innerH)
         if (indeterminate) {
-            val segment = w * 0.30f
-            val pos = phaseSlow * (w + segment) - segment
-            left = pos.coerceAtLeast(0f)
-            right = (pos + segment).coerceAtMost(w)
+            val segment = usableW * 0.32f
+            val pos = phaseSlow * (usableW + segment) - segment
+            left = (insetX + pos).coerceIn(insetX, insetX + usableW)
+            right = (insetX + pos + segment).coerceIn(insetX, insetX + usableW)
             if (right <= left) return
         } else {
             if (displayed <= 0.05f) return
-            left = 0f
-            right = (w * displayed / 100f).coerceAtLeast(h)   // never thinner than a dot
+            left = insetX
+            right = (insetX + usableW * (displayed / 100f)).coerceAtLeast(left + innerH).coerceAtMost(insetX + usableW)
         }
         val fillWidth = right - left
-        rect.set(left, 0f, right, h)
+        rect.set(left, insetY, right, h - insetY)
 
         // Flowing rich golden-yellow gradient (pure gold aesthetic).
         val gw = fillWidth.coerceAtLeast(1f) * 0.9f + 1f

@@ -162,14 +162,14 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            app:layout_constraintGuide_percent="0.816" />
+            app:layout_constraintGuide_percent="0.819" />
 
         <androidx.constraintlayout.widget.Guideline
             android:id="@+id/glDotGridRight"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            app:layout_constraintGuide_percent="0.930" />
+            app:layout_constraintGuide_percent="0.933" />
 
         <androidx.constraintlayout.widget.Guideline
             android:id="@+id/glDotGridTop"
@@ -211,21 +211,25 @@
             app:layout_constraintTop_toTopOf="@id/glDotGridTop"
             app:layout_constraintBottom_toTopOf="@id/glDotGridMid" />
 
-        <!-- "AVAILABLE" in uppercase, bold, 6.8sp, shifted 2dp up -->
+        <!-- "AVAILABLE" in uppercase, bold, 7.0sp, shifted 1dp up and 1dp right, with embossed shadow -->
         <TextView
             android:id="@+id/tvDownloadedAvailable"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:gravity="center"
-            android:layout_marginBottom="2dp"
+            android:layout_marginBottom="3dp"
             android:singleLine="true"
             android:maxLines="1"
             android:ellipsize="none"
             android:includeFontPadding="false"
             android:text="AVAILABLE"
-            android:textColor="#E2D4A8"
-            android:textSize="6.8sp"
+            android:textColor="#FFE28A"
+            android:textSize="7.0sp"
             android:textStyle="bold"
+            android:shadowColor="#000000"
+            android:shadowRadius="3"
+            android:shadowDx="0"
+            android:shadowDy="1"
             app:layout_constraintLeft_toRightOf="@id/glDotGridLeft"
             app:layout_constraintRight_toLeftOf="@id/glDotGridRight"
             app:layout_constraintTop_toTopOf="@id/glDotGridMid"

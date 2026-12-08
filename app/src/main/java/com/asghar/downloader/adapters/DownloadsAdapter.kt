@@ -212,7 +212,11 @@ class DownloadsAdapter(
     }
 
     private fun bindFolder(holder: FolderHolder, item: ListItem.FolderItem) {
+        val boldFace = com.asghar.downloader.views.BrandTypefaces.bold(context)
+        holder.name.typeface = boldFace
         holder.name.text = item.platform
+        holder.name.isSelected = true
+
         // Prefer stored totalBytes; if missing (older tasks), fall back to on-disk / published size.
         val total = item.tasks.sumOf { task ->
             when {
@@ -220,24 +224,38 @@ class DownloadsAdapter(
                 else -> resolveFileSize(task)
             }
         }
-        // The line with the number of the videos and the size. It can be
-        // hidden from the settings file.
         val showMeta = RemoteConfig.downloadsShowMeta(context, "meta", true)
-        // The word after the number is the one of the folder: a folder of
-        // audios says "audios", and not "videos". Before, every folder
-        // said "videos", even the ones that hold audios.
-        val folderWord = if (item.kind == "audios") {
-            word("audios", "audios").lowercase()
+        val folderWord = if (item.kind == "audios") "Audios" else "Videos"
+        val sizePart = if (total > 0L) " · ${DownloadStore.formatBytes(total)}" else ""
+        holder.meta.typeface = boldFace
+        holder.meta.text = if (showMeta) "${item.tasks.size} $folderWord$sizePart" else ""
+
+        if (item.kind == "audios") {
+            holder.iconType?.setImageResource(R.drawable.ic_sticker_audio)
         } else {
-            word("videos", "videos").lowercase()
+            holder.iconType?.setImageResource(R.drawable.ic_sticker_video)
         }
-        holder.meta.text = if (showMeta)
-            "${item.tasks.size} $folderWord${if (total > 0) " · ${DownloadStore.formatBytes(total)}" else ""}"
-        else ""
-        val watched = item.tasks.map { it.watchedPercent }.average().toInt().coerceIn(0, 100)
-        holder.status.text = if (watched > 0)
-            "$watched% ${stateWord("watched", "watched")}"
-        else stateWord("not_open", "Not open")
+        holder.iconType?.imageTintList = android.content.res.ColorStateList.valueOf(0xFFFFD700.toInt())
+
+        val watched = if (item.tasks.isNotEmpty()) {
+            item.tasks.map { it.watchedPercent }.average().toInt().coerceIn(0, 100)
+        } else 0
+
+        val (watchColor, watchText) = when {
+            watched == 0 -> Pair(0xFFD4AF37.toInt(), stateWord("not_open", "Not open"))
+            watched <= 10 -> Pair(0xFFFF5252.toInt(), "$watched% ${stateWord("watched", "watched")}")
+            watched <= 40 -> Pair(0xFFFF9800.toInt(), "$watched% ${stateWord("watched", "watched")}")
+            watched <= 70 -> Pair(0xFFFFD700.toInt(), "$watched% ${stateWord("watched", "watched")}")
+            else -> Pair(0xFF20E6A1.toInt(), "$watched% ${stateWord("watched", "watched")}")
+        }
+        holder.status.typeface = boldFace
+        holder.status.text = watchText
+        holder.status.setTextColor(watchColor)
+        holder.iconEye?.imageTintList = android.content.res.ColorStateList.valueOf(watchColor)
+
+        holder.open.typeface = boldFace
+        holder.open.textSize = 9.5f
+
         val thumbTask = item.tasks.firstOrNull { it.thumbnailUrl.isNotBlank() } ?: item.tasks.firstOrNull()
         loadThumbnail(holder.thumb, thumbTask?.thumbnailUrl, thumbTask?.outputPath)
 
@@ -293,11 +311,17 @@ class DownloadsAdapter(
         b.tvFileName.typeface = android.graphics.Typeface.DEFAULT
         holder.itemView.setOnLongClickListener { showDeleteDialog(task); true }
 
-        b.tvMeta.text = when {
-            task.status == "completed" && task.totalBytes > 0 -> DownloadStore.formatBytes(task.totalBytes)
-            task.totalBytes > 0 && task.downloadedBytes > 0 -> "${DownloadStore.formatBytes(task.downloadedBytes)} / ${DownloadStore.formatBytes(task.totalBytes)}"
-            task.downloadedBytes > 0 -> DownloadStore.formatBytes(task.downloadedBytes)
+        val totalFormatted = when {
+            task.totalBytes > 0L -> DownloadStore.formatBytes(task.totalBytes)
             task.sizeLabel.isNotBlank() -> task.sizeLabel
+            else -> ""
+        }
+        b.tvMeta.text = when {
+            task.status == "completed" && totalFormatted.isNotBlank() -> totalFormatted
+            task.downloadedBytes > 0L && totalFormatted.isNotBlank() ->
+                "${DownloadStore.formatBytes(task.downloadedBytes)} / $totalFormatted"
+            task.downloadedBytes > 0L -> DownloadStore.formatBytes(task.downloadedBytes)
+            totalFormatted.isNotBlank() -> totalFormatted
             else -> ""
         }
 
@@ -460,5 +484,7 @@ class DownloadsAdapter(
         val meta: TextView = v.findViewById(R.id.tvFolderMeta)
         val status: TextView = v.findViewById(R.id.tvFolderStatus)
         val open: Button = v.findViewById(R.id.btnFolderOpen)
+        val iconType: ImageView? = v.findViewById(R.id.ivFolderTypeIcon)
+        val iconEye: ImageView? = v.findViewById(R.id.ivFolderEyeIcon)
     }
 }

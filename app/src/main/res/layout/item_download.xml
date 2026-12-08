@@ -158,7 +158,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.6600" />
+        app:layout_constraintGuide_percent="0.6650" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glSizeTop"
@@ -178,12 +178,13 @@
         android:id="@+id/tvMeta"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:gravity="center_vertical|start"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:maxLines="1"
+        android:gravity="center"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:singleLine="true"
+        android:ellipsize="none"
         android:textColor="#FFEAA7"
-        android:textSize="10sp"
+        android:textSize="8.5sp"
         android:textStyle="bold"
         app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
         app:layout_constraintRight_toRightOf="@id/glSizeRight"

@@ -50,8 +50,8 @@ class DownloadService : Service() {
         private val MERGE_RE = Regex("""Merging formats into\s+"(.+?)"""")
         private val ALREADY_RE = Regex("""\[download\]\s+(.+?)\s+has already been downloaded""")
         // Printed once by yt-dlp right after the formats are chosen and BEFORE any data is downloaded:
-        // single size | first stream size | second stream size | duration | total_tbr | tbr0 | tbr1 | thumbnail | title (title last: it may contain "|").
-        private val INFO_RE = Regex("""ASGHAR_INFO:([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^\r\n]*)""")
+        // exact single | exact stream 0 | exact stream 1 | duration | total_tbr | tbr0 | tbr1 | approx stream 1 | thumbnail | title (title last: it may contain "|").
+        private val INFO_RE = Regex("""ASGHAR_INFO:([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^\r\n]*)""")
         private const val STARTING_TITLE = "Starting…"
         private const val TIMEOUT_MARK = "ASGHAR_TIMEOUT"
         private const val MODE_FILE = ".asghar_mode"
@@ -135,7 +135,7 @@ class DownloadService : Service() {
             if (downloaded > s[0]) s[0] = downloaded
             if (total > 65536L && total > s[1]) {
                 s[1] = total
-            } else if (s[1] == 0L && total > 0L && expectedTotal == 0L) {
+            } else if (s[1] == 0L && total > 0L) {
                 s[1] = total
             }
             if (s[1] in 1L until s[0]) {
@@ -144,28 +144,45 @@ class DownloadService : Service() {
         }
 
         fun setStreamTotal(total: Long) {
-            if (total <= 65536L && expectedTotal > 0L) return
+            if (total <= 65536L) return
             val s = slot(currentKey)
             if (total > s[1]) s[1] = total
         }
 
-        // Real combined size announced by yt-dlp before the download starts (video + audio).
-        // When known, the total is fixed from the very first moment, so it can no longer
-        // jump while the second stream (or a new estimate) shows up near the end.
-        var expectedTotal: Long = 0L
+        // Exact combined size known from manifest (only when exact Content-Length is provided).
+        var exactTotal: Long = 0L
+        // Whether yt-dlp selected two streams (e.g. video + audio).
+        var isMultiStream: Boolean = false
+        // Estimated size of the second stream (audio), to provide smooth combined size while stream 1 downloads.
+        var secondStreamEstimate: Long = 0L
 
         val hasData: Boolean get() = streams.values.any { it[0] > 0L || it[1] > 0L }
 
         // Display values never go backward.
         val downloaded: Long
-            get() { bestDownloaded = maxOf(bestDownloaded, streams.values.sumOf { it[0] }); return bestDownloaded }
+            get() {
+                bestDownloaded = maxOf(bestDownloaded, streams.values.sumOf { it[0] })
+                return bestDownloaded
+            }
         val total: Long
             get() {
                 val d = downloaded
                 val streamsTotal = streams.values.sumOf { it[1] }
+                val currentRealTotal = when {
+                    // Exact total known from manifest (both streams exact, or single stream exact)
+                    exactTotal > 0L -> maxOf(exactTotal, streamsTotal)
+                    // Multi-stream download where only the first stream (video) has started:
+                    // include the second stream's (audio) estimate so total doesn't jump when audio starts
+                    isMultiStream && streams.size < 2 && streamsTotal > 0L -> {
+                        streamsTotal + secondStreamEstimate
+                    }
+                    // Multiple streams or single stream with real HTTP total
+                    streamsTotal > 65536L -> streamsTotal
+                    else -> 0L
+                }
+
                 bestTotal = when {
-                    expectedTotal > 0L -> maxOf(expectedTotal, streamsTotal, d)
-                    streamsTotal > 65536L -> maxOf(streamsTotal, d)
+                    currentRealTotal > 65536L -> maxOf(currentRealTotal, d)
                     bestTotal > 65536L -> maxOf(bestTotal, d)
                     else -> 0L
                 }
@@ -544,28 +561,30 @@ class DownloadService : Service() {
                         val totalTbr = info.groupValues[5].trim().toDoubleOrNull() ?: 0.0
                         val tbr0 = info.groupValues[6].trim().toDoubleOrNull() ?: 0.0
                         val tbr1 = info.groupValues[7].trim().toDoubleOrNull() ?: 0.0
-                        val thumb = info.groupValues[8].trim()
-                        val infoTitle = DownloadStore.cleanTitle(info.groupValues[9])
+                        val approxSecond = size(info.groupValues[8])
+                        val thumb = info.groupValues[9].trim()
+                        val infoTitle = DownloadStore.cleanTitle(info.groupValues[10])
 
-                        val tbrSum = when {
-                            tbr0 > 0.0 && tbr1 > 0.0 -> tbr0 + tbr1
-                            totalTbr > 0.0 -> totalTbr
-                            tbr0 > 0.0 -> tbr0
-                            else -> 0.0
-                        }
-                        val approxFromTbr = if (duration > 0.0 && tbrSum > 0.0) {
-                            ((tbrSum * 1000.0 / 8.0) * duration).toLong()
-                        } else 0L
-
-                        val expected = when {
+                        // Exact combined total is used ONLY when exact sizes are reported by the manifest.
+                        // For YouTube DASH streams, exact Content-Length is fetched per-stream over HTTP,
+                        // avoiding 2x-3x inflated sizes from nominal manifest bitrates.
+                        val exactTotal = when {
                             first > 0L && second > 0L -> first + second
-                            first == 0L && second == 0L && single > 0L -> single
-                            first > 0L -> first
-                            second > 0L -> second
-                            approxFromTbr > 0L -> approxFromTbr
+                            single > 0L -> single
                             else -> 0L
                         }
-                        if (expected > 0L) tracker.expectedTotal = expected
+                        val isMulti = tbr1 > 0.0 || approxSecond > 0L || (first > 0L && second > 0L)
+                        val secondEst = when {
+                            second > 0L -> second
+                            approxSecond > 0L -> approxSecond
+                            duration > 0.0 && tbr1 > 0.0 -> ((tbr1 * 1000.0 / 8.0) * duration).toLong()
+                            isMulti && duration > 0.0 -> (16_000.0 * duration).toLong() // 128 kbps audio fallback
+                            else -> 0L
+                        }
+
+                        if (exactTotal > 0L) tracker.exactTotal = exactTotal
+                        tracker.isMultiStream = isMulti
+                        tracker.secondStreamEstimate = secondEst
                         // YouTube has answered with the video metadata. Mark started so the
                         // startup watchdog stops and never kills the ongoing download.
                         started.set(true)
@@ -1062,7 +1081,7 @@ class DownloadService : Service() {
         request.addOption("--no-quiet")
         request.addOption(
             "--print",
-            "before_dl:ASGHAR_INFO:%(filesize,filesize_approx)s|%(requested_formats.0.filesize,requested_formats.0.filesize_approx)s|%(requested_formats.1.filesize,requested_formats.1.filesize_approx)s|%(duration)s|%(tbr)s|%(requested_formats.0.tbr)s|%(requested_formats.1.tbr)s|%(thumbnail)s|%(title)s"
+            "before_dl:ASGHAR_INFO:%(filesize)s|%(requested_formats.0.filesize)s|%(requested_formats.1.filesize)s|%(duration)s|%(tbr)s|%(requested_formats.0.tbr)s|%(requested_formats.1.tbr)s|%(requested_formats.1.filesize_approx)s|%(thumbnail)s|%(title)s"
         )
         // Emit exact byte counters so the UI never fabricates MB values from %.
         request.addOption(

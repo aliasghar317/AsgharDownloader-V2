@@ -316,7 +316,7 @@ class DownloadService : Service() {
             outer@ for ((index, mode) in plan.withIndex()) {
                 if (!current()) return
                 runCatching { modeFile.writeText(mode) }
-                val cookieAttempts = if (mode == "fast") fastAttemptsFinal else fullAttemptsFinal
+                val cookieAttempts = if (platform != "YouTube") listOf("") else if (mode == "fast") fastAttemptsFinal else fullAttemptsFinal
                 // Every cookie set of this route is known to be dead. Waiting for
                 // requests that YouTube will refuse only delays the answer, so the
                 // download is stopped right away with the reason.
@@ -470,15 +470,9 @@ class DownloadService : Service() {
         val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
 
         // Start watchdog: a download must never sit on "Starting…" forever.
-        //  - fast route: 45 s, then the full route takes over. The fast route now uses real,
-        //    JS-free YouTube clients and normally answers within a few seconds; 45 s leaves room
-        //    for a slow mobile network without giving up on the quick route too early. When
-        //    YouTube refuses the quick route, it says so at once, and the full route is entered
-        //    right away - waiting the whole time out only made the start slower.
-        //  - full route: after 25 s a helpful note appears, after 95 s it stops with a clear reason.
-        //    The full route was previously allowed 240 s, which meant a stuck download looked like
-        //    it was "Starting" for four or five minutes with nothing to show for it.
-        val limitMs = if (mode == "fast") 25_000L else 75_000L
+        //  - fast route: 20 s, then the full route takes over.
+        //  - full route: after 15 s a helpful note appears, after 50 s it stops with a clear reason.
+        val limitMs = if (mode == "fast") 20_000L else 50_000L
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -489,13 +483,16 @@ class DownloadService : Service() {
                     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
                     break
                 }
-                if (!noted && waited > 25_000L) {
+                if (!noted && waited > 15_000L) {
                     noted = true
                     if (DownloadStore.get(this@DownloadService, id)?.error.isNullOrBlank()) {
                         updateTask(id, error = startNote(url))
                     }
                 }
                 try { Thread.sleep(1000) } catch (_: InterruptedException) { break }
+            }
+            if (started.get() && current()) {
+                updateTask(id, error = "")
             }
         }
 
@@ -549,7 +546,8 @@ class DownloadService : Service() {
                         updateTask(
                             id,
                             title = infoTitle.takeIf { it.isNotBlank() && !DownloadStore.isPlaceholderTitle(it) },
-                            thumbnailUrl = smallThumbnail(thumb)
+                            thumbnailUrl = smallThumbnail(thumb),
+                            error = ""
                         )
                     }
                     DESTINATION_RE.find(text)?.groupValues?.getOrNull(1)?.let { dest ->
@@ -557,6 +555,7 @@ class DownloadService : Service() {
                         tracker.startStream(file.name)
                         DownloadStore.titleFromFileName(file.name).takeIf { it.isNotBlank() }?.let { titleFromLine = it }
                         started.set(true)
+                        updateTask(id, error = "")
                         interesting = true
                     }
                     MERGE_RE.find(text)?.groupValues?.getOrNull(1)?.let { merged ->
@@ -566,6 +565,7 @@ class DownloadService : Service() {
                         val file = File(done.trim().trim('"').let { if (it.startsWith("/")) it else File(workDir, it).absolutePath })
                         tracker.markComplete(file.name, file.length())
                         started.set(true)
+                        updateTask(id, error = "")
                         interesting = true
                     }
                     if (text.contains("ASGHAR_PROGRESS:")) {
@@ -585,6 +585,7 @@ class DownloadService : Service() {
                                 tracker.update(fileName, downloaded, total)
                                 speedStr = if (rate > 0.0) "${DownloadStore.formatBytes(rate.toLong())}/s" else ""
                                 started.set(true)
+                                updateTask(id, error = "")
                                 interesting = true
                             }
                         }
@@ -663,8 +664,8 @@ class DownloadService : Service() {
     private fun startNote(url: String): String =
         if (LinkParser.detectPlatform(url) == "YouTube") {
             if (isVpnActive()) "A VPN is connected and can slow YouTube down. Turn it off for a faster start."
-            else "Getting your YouTube video ready. This can take 1-2 minutes, please wait."
-        } else "The site is responding slowly. Please check your internet connection."
+            else "Preparing video streams, please wait…"
+        } else "Connecting to server, please wait…"
 
     /** Shown while the full route is running after the quick route was not accepted. */
     private fun fallbackNote(raw: String?): String {
@@ -889,6 +890,11 @@ class DownloadService : Service() {
         // The engine is kept current by the in-app update button instead.
         request.addOption("--no-update")
         request.addOption("--cache-dir", File(filesDir, "ytdlp-cache").apply { mkdirs() }.absolutePath)
+        request.addOption(
+            "--user-agent",
+            "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
+        )
+        request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
         request.addOption("--newline")
         request.addOption("--no-colors")
         request.addOption("--continue")
@@ -897,9 +903,9 @@ class DownloadService : Service() {
         if (platform != "YouTube") {
             request.addOption("--no-warnings")
             // Fast responsive timeouts for social networks
-            request.addOption("--retries", "5")
-            request.addOption("--fragment-retries", "5")
-            request.addOption("--socket-timeout", "12")
+            request.addOption("--retries", "3")
+            request.addOption("--fragment-retries", "3")
+            request.addOption("--socket-timeout", "10")
         } else if (fast) {
             // The fast route must answer quickly, so it does not retry inside
             // yt-dlp. When it is refused the app itself moves on to the next
@@ -916,9 +922,9 @@ class DownloadService : Service() {
             // "YouTube did not accept it" and a download that starts.
             request.addOption("--extractor-retries", "1")
         } else {
-            request.addOption("--retries", "5")
-            request.addOption("--fragment-retries", "5")
-            request.addOption("--socket-timeout", "15")
+            request.addOption("--retries", "3")
+            request.addOption("--fragment-retries", "3")
+            request.addOption("--socket-timeout", "12")
         }
         request.addOption("--concurrent-fragments", "4")
         if (quality != "mp3") {
@@ -1050,6 +1056,23 @@ class DownloadService : Service() {
         return request
     }
 
+    /** Extracts the real, clean error message from yt-dlp output, stripping internal paths and tags. */
+    private fun extractRealDetail(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        val line = raw.lines()
+            .map { it.trim() }
+            .filter { it.startsWith("ERROR:", ignoreCase = true) || it.contains("error:", ignoreCase = true) }
+            .lastOrNull() ?: raw.lines().map { it.trim() }.firstOrNull { it.isNotBlank() }.orEmpty()
+        return line
+            .replace(Regex("^ERROR:\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\[[a-zA-Z0-9_:-]+\\]\\s*"), "")
+            .replace(Regex("/data/(?:app|user)/[^\\s]+"), "")
+            .replace(Regex("\\(caused by[^)]+\\)", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""[\r\n]"""), " ")
+            .trim()
+            .take(160)
+    }
+
     /** Turns raw yt-dlp errors into a short message that tells the person what to do. */
     private fun friendlyError(raw: String?, url: String): String {
         val msg = raw?.replace('\n', ' ')?.replace('\r', ' ')?.trim().orEmpty()
@@ -1059,19 +1082,22 @@ class DownloadService : Service() {
         val ownCookies = CookieStore.hasUserSavedCookies(this)
         // The name of the custom set that is in use, so the message can be specific.
         val setName = CookieStore.activeCustomNamePublic(this)
-        val vpnHint = if (isVpnActive()) " A VPN is connected - turn it off and retry." else ""
+        val vpnActive = isVpnActive()
+        val vpnHint = if (vpnActive) " A VPN is connected - turn it off and retry." else ""
+        val realDetail = extractRealDetail(raw)
         return when {
             l.contains("unable to download webpage") && (l.contains("302") || l.contains("redirect loop")) ->
-                "The site sent a redirect that never ends (HTTP 302). This happens with Facebook and " +
-                    "Instagram when the connection comes from a data centre address. Turn the VPN off " +
-                    "and retry, or use a residential connection."
+                if (vpnActive) "The site sent a redirect that never ends (HTTP 302). Turn the VPN off and retry."
+                else "The site sent a redirect loop (HTTP 302). The link may be private or restricted."
             l.contains("unable to download webpage") && l.contains("403") ->
-                "The site refused the request (HTTP 403). This usually means the connection is from a " +
-                    "data centre address. Turn the VPN off and retry."
+                if (vpnActive) "The site refused the request (HTTP 403). Turn the VPN off and retry."
+                else "The site refused the request (HTTP 403). The video may be restricted or private."
             l.contains("unable to download webpage") && l.contains("404") ->
                 "The page was not found (HTTP 404). The link may be wrong or the post may be private."
             l.contains("unable to download webpage") ->
-                "The page could not be opened. Check the link, and turn the VPN off if one is connected."
+                if (vpnActive) "The page could not be opened. Check the link, or turn the VPN off and retry."
+                else if (realDetail.isNotBlank()) "Could not open page: $realDetail"
+                else "The page could not be opened. Check the link or try again."
             l.contains("asghar_dead_builtin") ->
                 "The built-in cookies are no longer accepted by YouTube - that sign-in session has ended." +
                     "$vpnHint Add your own cookies in YouTube Sign-in (fresh export), then retry."
@@ -1092,7 +1118,7 @@ class DownloadService : Service() {
                     "Could not start: YouTube did not respond in time.$vpnHint Your cookies \"$setName\" may be blocked - try another set or refresh them in YouTube Sign-in."
                 else if (youtube)
                     "Could not start: YouTube did not respond in time.$vpnHint The built-in cookies may be blocked - add your own cookies in YouTube Sign-in, then retry."
-                else "Could not start: the site did not respond in time. Check your internet connection and tap Retry."
+                else "Could not start: the site did not respond in time. Tap Retry."
             youtube && (l.contains("cookies are no longer valid") || l.contains("cookies have expired") ||
                 l.contains("account cookies")) ->
                 if (ownCookies) "Your cookies \"$setName\" are expired (YouTube rotated them). Export fresh cookies from a private/incognito window, close it, then save them again."
@@ -1136,13 +1162,19 @@ class DownloadService : Service() {
                 "The video and audio streams could not be combined. Try another quality and retry."
             l.contains("http error 403") || l.contains("forbidden") ->
                 if (youtube && ownCookies) "The site refused the download (403). Your cookies \"$setName\" may be blocked - add a fresh set in YouTube Sign-in and retry."
-                else "The site refused the download (403). Update yt-dlp or refresh cookies, then retry."
+                else if (vpnActive) "The site refused the download (403). Turn the VPN off or refresh cookies, then retry."
+                else if (realDetail.isNotBlank()) "Server refused request: $realDetail"
+                else "The site refused the download (403). The link may be private or expired."
             l.contains("http error 429") || l.contains("too many requests") ->
-                "Too many requests. Wait a little and retry."
+                "Too many requests from this site. Wait a moment and retry."
             l.contains("no space left") -> "Not enough storage space on the phone."
-            l.contains("unable to resolve host") || l.contains("name resolution") || l.contains("timed out") ||
+            l.contains("unable to resolve host") || l.contains("name resolution") ||
                 l.contains("network is unreachable") || l.contains("connection reset") || l.contains("urlopen error") ->
-                "Network problem. Check your internet connection and retry."
+                if (realDetail.isNotBlank()) "Connection error: $realDetail"
+                else "Connection problem. Check your internet connection and retry."
+            l.contains("timed out") ->
+                "Connection timed out. Tap Retry to try again."
+            realDetail.isNotBlank() -> realDetail
             msg.isBlank() -> "Download failed. Please try again."
             else -> msg.replace(Regex("/data/(?:app|user)/[^\\s]+"), "app runtime")
                 .removePrefix("ERROR:").trim().take(150)

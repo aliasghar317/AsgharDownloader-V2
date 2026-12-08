@@ -60,6 +60,7 @@ class MyDownloadsActivity : AppCompatActivity() {
         binding.rvMain.setItemViewCacheSize(6)
         showAppBuild()
         binding.btnBack.setOnClickListener { finish() }
+        binding.tvTitle.typeface = com.asghar.downloader.views.BrandTypefaces.bold(this)
         // The words and the parts of this screen come from the settings
         // file, so that they can be changed without a new APK.
         applyRemoteDownloadsSettings()

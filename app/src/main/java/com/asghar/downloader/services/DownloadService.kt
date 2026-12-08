@@ -890,11 +890,6 @@ class DownloadService : Service() {
         // The engine is kept current by the in-app update button instead.
         request.addOption("--no-update")
         request.addOption("--cache-dir", File(filesDir, "ytdlp-cache").apply { mkdirs() }.absolutePath)
-        request.addOption(
-            "--user-agent",
-            "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
-        )
-        request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
         request.addOption("--newline")
         request.addOption("--no-colors")
         request.addOption("--continue")

@@ -104,14 +104,14 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.4210" />
+        app:layout_constraintGuide_percent="0.4212" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glTitleRight"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.7630" />
+        app:layout_constraintGuide_percent="0.7631" />
 
     <!-- Line 1: Title Pill -->
     <androidx.constraintlayout.widget.Guideline
@@ -119,25 +119,24 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.2117" />
+        app:layout_constraintGuide_percent="0.2114" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glTitleBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.3288" />
+        app:layout_constraintGuide_percent="0.3290" />
 
     <TextView
         android:id="@+id/tvFileName"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:gravity="center_vertical|start"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:fontFamily="serif"
         android:textColor="#FFFFFF"
         android:textSize="11sp"
         android:textStyle="bold"
@@ -159,24 +158,23 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.3649" />
+        app:layout_constraintGuide_percent="0.3640" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glSizeBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.4730" />
+        app:layout_constraintGuide_percent="0.4724" />
 
     <TextView
         android:id="@+id/tvMeta"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:gravity="center_vertical|start"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
         android:maxLines="1"
-        android:fontFamily="serif"
         android:textColor="#FFE599"
         android:textSize="10sp"
         android:textStyle="bold"
@@ -198,14 +196,14 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.5270" />
+        app:layout_constraintGuide_percent="0.5276" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glProgressBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.6351" />
+        app:layout_constraintGuide_percent="0.6360" />
 
     <com.asghar.downloader.views.AnimatedProgressBar
         android:id="@+id/progress"
@@ -216,7 +214,7 @@
         app:layout_constraintTop_toTopOf="@id/glProgressTop"
         app:layout_constraintBottom_toBottomOf="@id/glProgressBottom" />
 
-    <!-- Line 4 & 5: Live Speed + ETA and Status / Error Note -->
+    <!-- Line 4: Live Speed + ETA between Progress Bar and thin line -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glStatusTop"
         android:layout_width="wrap_content"
@@ -229,7 +227,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.8800" />
+        app:layout_constraintGuide_percent="0.7380" />
 
     <TextView
         android:id="@+id/tvStatus"
@@ -238,43 +236,94 @@
         android:gravity="center_vertical|start"
         android:paddingStart="4dp"
         android:paddingEnd="4dp"
+        android:singleLine="true"
         android:ellipsize="end"
-        android:maxLines="2"
         android:textColor="#E0C068"
-        android:textSize="9sp"
+        android:textSize="9.5sp"
         app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
         app:layout_constraintRight_toRightOf="@id/glProgressRight"
         app:layout_constraintTop_toTopOf="@id/glStatusTop"
         app:layout_constraintBottom_toBottomOf="@id/glStatusBottom" />
 
-    <!-- Right: Gold Circular Button (Pause / Resume / Retry) -->
+    <!-- Line 5: Bottom Error Runway (under thumbnail to Retry button) with marquee slide -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glErrorLeft"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.0800" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glErrorRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.7900" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glErrorTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.7480" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glErrorBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.8860" />
+
+    <TextView
+        android:id="@+id/tvError"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:gravity="center_vertical|start"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:singleLine="true"
+        android:ellipsize="marquee"
+        android:marqueeRepeatLimit="marquee_forever"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:freezesText="true"
+        android:scrollHorizontally="true"
+        android:textColor="#FF8A80"
+        android:textSize="9sp"
+        android:visibility="gone"
+        app:layout_constraintLeft_toLeftOf="@id/glErrorLeft"
+        app:layout_constraintRight_toRightOf="@id/glErrorRight"
+        app:layout_constraintTop_toTopOf="@id/glErrorTop"
+        app:layout_constraintBottom_toBottomOf="@id/glErrorBottom" />
+
+    <!-- Right: Gold Circular Button perfectly centered in smaller inner gold circle -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glPauseLeft"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.8012" />
+        app:layout_constraintGuide_percent="0.8121" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glPauseRight"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.9880" />
+        app:layout_constraintGuide_percent="0.9497" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glPauseTop"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.2184" />
+        app:layout_constraintGuide_percent="0.2840" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glPauseBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.7680" />
+        app:layout_constraintGuide_percent="0.7252" />
 
     <Button
         android:id="@+id/btnPause"
@@ -288,9 +337,12 @@
         android:text="Pause"
         android:textAllCaps="false"
         android:textColor="#FFFFFF"
-        android:textSize="10sp"
+        android:textSize="10.5sp"
         android:textStyle="bold"
-        android:fontFamily="serif"
+        android:shadowColor="#000000"
+        android:shadowRadius="4"
+        android:shadowDx="0"
+        android:shadowDy="1"
         app:layout_constraintLeft_toLeftOf="@id/glPauseLeft"
         app:layout_constraintRight_toRightOf="@id/glPauseRight"
         app:layout_constraintTop_toTopOf="@id/glPauseTop"

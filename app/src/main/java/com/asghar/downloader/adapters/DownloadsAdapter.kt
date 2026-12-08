@@ -186,21 +186,27 @@ class DownloadsAdapter(
     private fun bindHeader(holder: HeaderHolder, item: ListItem.SectionHeader) {
         holder.title.text = item.title
         holder.action.text = item.actionText
+        val boldFace = com.asghar.downloader.views.BrandTypefaces.bold(context)
         val isDownloading = item.title.equals(word("downloading", "Downloading"), ignoreCase = true) ||
             item.title.contains("downloading", ignoreCase = true)
         if (isDownloading) {
             holder.downloadingContainer?.visibility = View.VISIBLE
             holder.downloadedContainer?.visibility = View.GONE
+            holder.titleDownloading?.typeface = boldFace
             holder.titleDownloading?.text = item.title
+            holder.countDownloading?.typeface = boldFace
             holder.countDownloading?.text = item.actionText
         } else {
             holder.downloadingContainer?.visibility = View.GONE
             holder.downloadedContainer?.visibility = View.VISIBLE
+            holder.titleDownloaded?.typeface = boldFace
             holder.titleDownloaded?.text = item.title
             val parts = item.actionText.trim().split(Regex("\\s+"))
             val mem = parts.firstOrNull().orEmpty()
             val avail = if (parts.size > 1) parts.drop(1).joinToString(" ") else word("available", "available")
+            holder.memoryDownloaded?.typeface = boldFace
             holder.memoryDownloaded?.text = mem
+            holder.availableDownloaded?.typeface = boldFace
             holder.availableDownloaded?.text = avail
         }
     }
@@ -293,11 +299,18 @@ class DownloadsAdapter(
             else -> ""
         }
 
+        val boldFace = com.asghar.downloader.views.BrandTypefaces.bold(context)
+        b.tvFileName.typeface = boldFace
+        b.tvMeta.typeface = boldFace
+        b.btnPause.typeface = boldFace
+        b.tvQualityBadge.typeface = boldFace
+
         when (task.status) {
             "paused" -> {
                 setProgress(b.progress, task.progress)
                 b.tvStatus.text = "${stateWord("paused", "Paused")} · ${task.progress}%"
                 b.tvStatus.setTextColor(0xFFFFD700.toInt())
+                b.tvError.visibility = View.GONE
                 b.btnPause.text = word("resume", "Resume")
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
@@ -305,10 +318,15 @@ class DownloadsAdapter(
             }
             "failed" -> {
                 setProgress(b.progress, task.progress)
-                b.tvStatus.text = if (task.error.isNotBlank())
-                    "${stateWord("failed", "Failed")} · ${task.error}"
-                else stateWord("failed", "Failed")
+                b.tvStatus.text = stateWord("failed", "Failed")
                 b.tvStatus.setTextColor(0xFFFF5B5B.toInt())
+                if (task.error.isNotBlank()) {
+                    b.tvError.visibility = View.VISIBLE
+                    b.tvError.text = task.error
+                    b.tvError.isSelected = true
+                } else {
+                    b.tvError.visibility = View.GONE
+                }
                 b.btnPause.text = word("retry", "Retry")
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
@@ -321,6 +339,7 @@ class DownloadsAdapter(
                     "$watched% ${stateWord("watched", "watched")}"
                 else stateWord("finished", "Finished")
                 b.tvStatus.setTextColor(0xFF20E6A1.toInt())
+                b.tvError.visibility = View.GONE
                 b.btnPause.text = word("play", "Play")
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
@@ -333,19 +352,23 @@ class DownloadsAdapter(
                     val fine = if (hasBytes) (task.downloadedBytes * 100f / task.totalBytes) else task.progress.toFloat()
                     b.progress.setProgress(fine.coerceIn(0f, 99.5f), true)
                 } else {
-                    b.progress.setIndeterminate(true)   // "Starting…": moving light instead of an empty bar
+                    b.progress.setIndeterminate(true)   // "Starting…": moving light inside the groove
                 }
                 val live = mutableListOf<String>()
                 if (task.speed.isNotBlank()) live += task.speed
                 if (task.eta.isNotBlank()) live += task.eta
                 if (task.progress > 0) live += "${task.progress}%"
-                // While nothing is transferring yet, show the reason note under "Starting…".
                 b.tvStatus.text = live.joinToString(" · ").ifBlank {
-                    if (hasBytes) "Downloading…"
-                    else if (task.error.isNotBlank()) task.error
-                    else "Starting…"
+                    if (hasBytes) "Downloading…" else "Starting…"
                 }
-                b.tvStatus.setTextColor(if (!hasBytes && live.isEmpty() && task.error.isNotBlank()) 0xFFFFB020.toInt() else 0xFFE0C068.toInt())
+                b.tvStatus.setTextColor(0xFFE0C068.toInt())
+                if (!hasBytes && live.isEmpty() && task.error.isNotBlank()) {
+                    b.tvError.visibility = View.VISIBLE
+                    b.tvError.text = task.error
+                    b.tvError.isSelected = true
+                } else {
+                    b.tvError.visibility = View.GONE
+                }
                 b.btnPause.text = word("pause", "Pause")
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true

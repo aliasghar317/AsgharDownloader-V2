@@ -176,53 +176,55 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            app:layout_constraintGuide_percent="0.280" />
+            app:layout_constraintGuide_percent="0.300" />
 
         <androidx.constraintlayout.widget.Guideline
             android:id="@+id/glDotGridMid"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            app:layout_constraintGuide_percent="0.490" />
+            app:layout_constraintGuide_percent="0.485" />
 
         <androidx.constraintlayout.widget.Guideline
             android:id="@+id/glDotGridBottom"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            app:layout_constraintGuide_percent="0.680" />
+            app:layout_constraintGuide_percent="0.655" />
 
-        <!-- Available Storage Memory (e.g. 8.6GB) in Gold Premium Color -->
+        <!-- Available Storage Memory (e.g. 8.6GB) in Gold Premium Color (shifted 1dp down) -->
         <TextView
             android:id="@+id/tvDownloadedMemory"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:gravity="center"
+            android:layout_marginTop="1dp"
             android:singleLine="true"
             android:maxLines="1"
             android:ellipsize="none"
             android:includeFontPadding="false"
             android:textColor="#FFD700"
-            android:textSize="10.0sp"
+            android:textSize="10.5sp"
             android:textStyle="bold"
             app:layout_constraintLeft_toRightOf="@id/glDotGridLeft"
             app:layout_constraintRight_toLeftOf="@id/glDotGridRight"
             app:layout_constraintTop_toTopOf="@id/glDotGridTop"
             app:layout_constraintBottom_toTopOf="@id/glDotGridMid" />
 
-        <!-- "available" neatly fitted inside the dot-grid below in champagne gold (reduced by 2sp to 5.0sp to never break) -->
+        <!-- "AVAILABLE" in uppercase, bold, 6.8sp, shifted 2dp up -->
         <TextView
             android:id="@+id/tvDownloadedAvailable"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:gravity="center"
+            android:layout_marginBottom="2dp"
             android:singleLine="true"
             android:maxLines="1"
             android:ellipsize="none"
             android:includeFontPadding="false"
-            android:text="available"
+            android:text="AVAILABLE"
             android:textColor="#E2D4A8"
-            android:textSize="5.0sp"
+            android:textSize="6.8sp"
             android:textStyle="bold"
             app:layout_constraintLeft_toRightOf="@id/glDotGridLeft"
             app:layout_constraintRight_toLeftOf="@id/glDotGridRight"

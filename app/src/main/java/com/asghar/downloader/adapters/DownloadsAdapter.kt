@@ -203,7 +203,7 @@ class DownloadsAdapter(
             holder.titleDownloaded?.text = item.title
             val parts = item.actionText.trim().split(Regex("\\s+"))
             val mem = parts.firstOrNull().orEmpty()
-            val avail = if (parts.size > 1) parts.drop(1).joinToString(" ") else word("available", "available")
+            val avail = if (parts.size > 1) parts.drop(1).joinToString(" ").uppercase() else word("available", "AVAILABLE").uppercase()
             holder.memoryDownloaded?.typeface = boldFace
             holder.memoryDownloaded?.text = mem
             holder.availableDownloaded?.typeface = boldFace

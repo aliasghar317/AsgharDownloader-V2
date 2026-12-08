@@ -22,34 +22,34 @@
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent" />
 
-    <!-- Left Thumbnail guidelines: fitted snugly inside the gold frame -->
+    <!-- Left Thumbnail guidelines: snugly centered inside the inner gold frame -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbLeft"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.0440" />
+        app:layout_constraintGuide_percent="0.0430" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbRight"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.3609" />
+        app:layout_constraintGuide_percent="0.3620" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbTop"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.2404" />
+        app:layout_constraintGuide_percent="0.2200" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.7555" />
+        app:layout_constraintGuide_percent="0.7050" />
 
     <!-- Folder Thumbnail inside rounded FrameLayout with clipToOutline -->
     <FrameLayout
@@ -107,8 +107,8 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:gravity="center_vertical|start"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="6dp"
         android:singleLine="true"
         android:ellipsize="marquee"
         android:marqueeRepeatLimit="marquee_forever"
@@ -117,7 +117,7 @@
         android:freezesText="true"
         android:scrollHorizontally="true"
         android:textColor="#FFE599"
-        android:textSize="11.5sp"
+        android:textSize="10.0sp"
         android:textStyle="bold"
         android:shadowColor="#000000"
         android:shadowRadius="3"
@@ -134,7 +134,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.6950" />
+        app:layout_constraintGuide_percent="0.6920" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glMetaTop"
@@ -156,8 +156,8 @@
         android:layout_height="0dp"
         android:orientation="horizontal"
         android:gravity="center_vertical|start"
-        android:paddingStart="10dp"
-        android:paddingEnd="8dp"
+        android:paddingStart="5dp"
+        android:paddingEnd="3dp"
         app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
         app:layout_constraintRight_toRightOf="@id/glMetaRight"
         app:layout_constraintTop_toTopOf="@id/glMetaTop"
@@ -165,9 +165,9 @@
 
         <ImageView
             android:id="@+id/ivFolderTypeIcon"
-            android:layout_width="13dp"
-            android:layout_height="13dp"
-            android:layout_marginEnd="5dp"
+            android:layout_width="10dp"
+            android:layout_height="10dp"
+            android:layout_marginEnd="3dp"
             android:src="@drawable/ic_sticker_video"
             android:contentDescription="Type icon" />
 
@@ -176,9 +176,9 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:singleLine="true"
-            android:ellipsize="end"
+            android:ellipsize="none"
             android:textColor="#FFEAA7"
-            android:textSize="10sp"
+            android:textSize="8.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -210,8 +210,8 @@
         android:layout_height="0dp"
         android:orientation="horizontal"
         android:gravity="center_vertical|start"
-        android:paddingStart="10dp"
-        android:paddingEnd="8dp"
+        android:paddingStart="5dp"
+        android:paddingEnd="3dp"
         app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
         app:layout_constraintRight_toRightOf="@id/glStatusRight"
         app:layout_constraintTop_toTopOf="@id/glStatusTop"
@@ -219,9 +219,9 @@
 
         <ImageView
             android:id="@+id/ivFolderEyeIcon"
-            android:layout_width="13dp"
-            android:layout_height="13dp"
-            android:layout_marginEnd="5dp"
+            android:layout_width="10dp"
+            android:layout_height="10dp"
+            android:layout_marginEnd="3dp"
             android:src="@drawable/ic_sticker_eye"
             android:contentDescription="Eye icon" />
 
@@ -230,46 +230,46 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:singleLine="true"
-            android:ellipsize="end"
+            android:ellipsize="none"
             android:textColor="#20E6A1"
-            android:textSize="9.5sp"
+            android:textSize="8.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Right: Gold Circular Button perfectly fitted inside the circular ring -->
+    <!-- Right: Gold Circular Button concentric with inner gold circle -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glBtnLeft"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.8528" />
+        app:layout_constraintGuide_percent="0.8650" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glBtnRight"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.9565" />
+        app:layout_constraintGuide_percent="0.9675" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glBtnTop"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.3613" />
+        app:layout_constraintGuide_percent="0.3920" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glBtnBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.6690" />
+        app:layout_constraintGuide_percent="0.6795" />
 
     <Button
         android:id="@+id/btnFolderOpen"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="@drawable/gold_round_open_btn_bg"
+        android:background="@drawable/gold_folder_open_btn_bg"
         app:backgroundTint="@null"
         android:gravity="center"
         android:minWidth="0dp"
@@ -279,9 +279,13 @@
         android:textAllCaps="false"
         android:singleLine="true"
         android:maxLines="1"
-        android:textColor="#000000"
-        android:textSize="9.5sp"
+        android:textColor="#FFFFFF"
+        android:textSize="9.0sp"
         android:textStyle="bold"
+        android:shadowColor="#000000"
+        android:shadowRadius="4"
+        android:shadowDx="0"
+        android:shadowDy="1"
         app:layout_constraintLeft_toLeftOf="@id/glBtnLeft"
         app:layout_constraintRight_toRightOf="@id/glBtnRight"
         app:layout_constraintTop_toTopOf="@id/glBtnTop"

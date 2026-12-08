@@ -208,6 +208,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        binding.btnClearUrl.setOnClickListener {
+            binding.etUrl.setText("")
+            binding.etUrl.requestFocus()
+        }
+
         if (savedInstanceState != null) {
             welcomeShownThisSession = savedInstanceState.getBoolean("welcome_shown", false)
         }
@@ -393,6 +398,15 @@ class MainActivity : AppCompatActivity() {
             HomeBgSpec.LINK_TEXT_L, HomeBgSpec.LINK_TEXT_CENTER_Y - 0.014f,
             HomeBgSpec.LINK_TEXT_R, HomeBgSpec.LINK_TEXT_CENTER_Y + 0.014f,
             alignEnd = false
+        )
+
+        // The round clear button on the right of the link field.
+        placeView(
+            binding.btnClearUrl,
+            HomeBgSpec.LINK_CLEAR_CENTER_X - HomeBgSpec.LINK_CLEAR_RADIUS - 0.015f,
+            HomeBgSpec.LINK_CLEAR_CENTER_Y - HomeBgSpec.LINK_CLEAR_RADIUS - 0.015f,
+            HomeBgSpec.LINK_CLEAR_CENTER_X + HomeBgSpec.LINK_CLEAR_RADIUS + 0.015f,
+            HomeBgSpec.LINK_CLEAR_CENTER_Y + HomeBgSpec.LINK_CLEAR_RADIUS + 0.015f
         )
 
         // The word on the DOWNLOAD pill.

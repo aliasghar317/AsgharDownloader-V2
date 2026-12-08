@@ -93,6 +93,15 @@
                 android:textCursorDrawable="@drawable/cursor_accent"
                 android:textSize="15sp" />
 
+            <View
+                android:id="@+id/btnClearUrl"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="Clear link" />
+
             <!--
                 The button that starts the download. Its pill is in the
                 picture, so the button has no background of its own; it

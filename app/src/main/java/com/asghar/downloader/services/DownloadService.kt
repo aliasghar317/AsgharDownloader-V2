@@ -133,10 +133,8 @@ class DownloadService : Service() {
                 val d = downloaded
                 val streamsTotal = streams.values.sumOf { it[1] }
                 bestTotal = when {
-                    expectedTotal > 0L && streamsTotal in (expectedTotal * 8 / 10)..(expectedTotal * 12 / 10) -> expectedTotal
-                    expectedTotal > 0L && streamsTotal <= 65536L -> expectedTotal
+                    expectedTotal > 0L -> maxOf(expectedTotal, streamsTotal, d)
                     streamsTotal > 65536L -> maxOf(streamsTotal, d)
-                    expectedTotal > 0L -> maxOf(expectedTotal, d)
                     bestTotal > 65536L -> maxOf(bestTotal, d)
                     else -> 0L
                 }

@@ -1,30 +1,173 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#0B0B0B"
-    android:orientation="vertical">
-    <LinearLayout
+    android:layout_marginStart="8dp"
+    android:layout_marginEnd="8dp"
+    android:layout_marginTop="6dp"
+    android:layout_marginBottom="4dp">
+
+    <!-- Compatibility views for HeaderHolder -->
+    <TextView
+        android:id="@+id/tvHeaderTitle"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tvHeaderAction"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
+
+    <!-- 1. DOWNLOADING SECTION HEADER -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/headerDownloadingContainer"
         android:layout_width="match_parent"
-        android:layout_height="62dp"
-        android:gravity="center_vertical"
-        android:paddingStart="24dp"
-        android:paddingEnd="24dp">
-        <TextView
-            android:id="@+id/tvHeaderTitle"
+        android:layout_height="wrap_content"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/ivHeaderDownloadingBg"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:layout_height="0dp"
+            android:scaleType="fitXY"
+            android:src="@drawable/header_downloading"
+            android:contentDescription="Downloading Header"
+            app:layout_constraintDimensionRatio="1600:330"
+            app:layout_constraintLeft_toLeftOf="parent"
+            app:layout_constraintRight_toRightOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent" />
+
+        <TextView
+            android:id="@+id/tvHeaderTitleDownloading"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:fontFamily="serif"
             android:textColor="#FFFFFF"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:shadowColor="#000000"
+            android:shadowRadius="6"
+            android:shadowDx="0"
+            android:shadowDy="2"
+            app:layout_constraintLeft_toLeftOf="parent"
+            app:layout_constraintRight_toRightOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintHorizontal_bias="0.22"
+            app:layout_constraintWidth_percent="0.52"
+            app:layout_constraintHeight_percent="0.80" />
+
+        <!-- Count inside the right badge next to video icon -->
         <TextView
-            android:id="@+id/tvHeaderAction"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#20E6A1"
-            android:textSize="15sp" />
-    </LinearLayout>
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#262626" />
-</LinearLayout>
+            android:id="@+id/tvDownloadingCount"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:gravity="center"
+            android:textColor="#00FF88"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:fontFamily="serif"
+            app:layout_constraintLeft_toLeftOf="parent"
+            app:layout_constraintRight_toRightOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintHorizontal_bias="0.81"
+            app:layout_constraintWidth_percent="0.10"
+            app:layout_constraintHeight_percent="0.55" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- 2. DOWNLOADED SECTION HEADER -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/headerDownloadedContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="visible">
+
+        <ImageView
+            android:id="@+id/ivHeaderDownloadedBg"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:scaleType="fitXY"
+            android:src="@drawable/header_downloaded"
+            android:contentDescription="Downloaded Header"
+            app:layout_constraintDimensionRatio="1600:409"
+            app:layout_constraintLeft_toLeftOf="parent"
+            app:layout_constraintRight_toRightOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent" />
+
+        <TextView
+            android:id="@+id/tvHeaderTitleDownloaded"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:fontFamily="serif"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:shadowColor="#000000"
+            android:shadowRadius="6"
+            android:shadowDx="0"
+            android:shadowDy="2"
+            app:layout_constraintLeft_toLeftOf="parent"
+            app:layout_constraintRight_toRightOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintHorizontal_bias="0.22"
+            app:layout_constraintWidth_percent="0.48"
+            app:layout_constraintHeight_percent="0.75" />
+
+        <!-- Available Storage Memory (e.g. 8.5GB) in Aqua Cyan -->
+        <TextView
+            android:id="@+id/tvDownloadedMemory"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:gravity="center"
+            android:textColor="#00E5FF"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:fontFamily="serif"
+            app:layout_constraintLeft_toLeftOf="parent"
+            app:layout_constraintRight_toRightOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintHorizontal_bias="0.885"
+            app:layout_constraintWidth_percent="0.14"
+            app:layout_constraintHeight_percent="0.32"
+            app:layout_constraintVertical_bias="0.32" />
+
+        <!-- "available" in soft champagne gold -->
+        <TextView
+            android:id="@+id/tvDownloadedAvailable"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:gravity="center"
+            android:text="available"
+            android:textColor="#E2D4A8"
+            android:textSize="9sp"
+            android:textStyle="bold"
+            android:fontFamily="serif"
+            app:layout_constraintLeft_toLeftOf="parent"
+            app:layout_constraintRight_toRightOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintHorizontal_bias="0.885"
+            app:layout_constraintWidth_percent="0.14"
+            app:layout_constraintHeight_percent="0.24"
+            app:layout_constraintVertical_bias="0.66" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</FrameLayout>

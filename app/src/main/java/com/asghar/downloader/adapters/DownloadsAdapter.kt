@@ -186,7 +186,23 @@ class DownloadsAdapter(
     private fun bindHeader(holder: HeaderHolder, item: ListItem.SectionHeader) {
         holder.title.text = item.title
         holder.action.text = item.actionText
-        holder.action.visibility = if (item.actionText.isBlank()) View.GONE else View.VISIBLE
+        val isDownloading = item.title.equals(word("downloading", "Downloading"), ignoreCase = true) ||
+            item.title.contains("downloading", ignoreCase = true)
+        if (isDownloading) {
+            holder.downloadingContainer?.visibility = View.VISIBLE
+            holder.downloadedContainer?.visibility = View.GONE
+            holder.titleDownloading?.text = item.title
+            holder.countDownloading?.text = item.actionText
+        } else {
+            holder.downloadingContainer?.visibility = View.GONE
+            holder.downloadedContainer?.visibility = View.VISIBLE
+            holder.titleDownloaded?.text = item.title
+            val parts = item.actionText.trim().split(Regex("\\s+"))
+            val mem = parts.firstOrNull().orEmpty()
+            val avail = if (parts.size > 1) parts.drop(1).joinToString(" ") else word("available", "available")
+            holder.memoryDownloaded?.text = mem
+            holder.availableDownloaded?.text = avail
+        }
     }
 
     private fun bindFolder(holder: FolderHolder, item: ListItem.FolderItem) {
@@ -281,9 +297,9 @@ class DownloadsAdapter(
             "paused" -> {
                 setProgress(b.progress, task.progress)
                 b.tvStatus.text = "${stateWord("paused", "Paused")} · ${task.progress}%"
-                b.tvStatus.setTextColor(0xFFFFB020.toInt())
+                b.tvStatus.setTextColor(0xFFFFD700.toInt())
                 b.btnPause.text = word("resume", "Resume")
-                b.btnPause.setBackgroundResource(R.drawable.play_button_bg)
+                b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { action(task, "RESUME") }
             }
@@ -294,7 +310,7 @@ class DownloadsAdapter(
                 else stateWord("failed", "Failed")
                 b.tvStatus.setTextColor(0xFFFF5B5B.toInt())
                 b.btnPause.text = word("retry", "Retry")
-                b.btnPause.setBackgroundResource(R.drawable.play_button_bg)
+                b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { action(task, "RESUME") }
             }
@@ -306,7 +322,7 @@ class DownloadsAdapter(
                 else stateWord("finished", "Finished")
                 b.tvStatus.setTextColor(0xFF20E6A1.toInt())
                 b.btnPause.text = word("play", "Play")
-                b.btnPause.setBackgroundResource(R.drawable.play_button_bg)
+                b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { openFile(task) }
             }
@@ -329,9 +345,9 @@ class DownloadsAdapter(
                     else if (task.error.isNotBlank()) task.error
                     else "Starting…"
                 }
-                b.tvStatus.setTextColor(if (!hasBytes && live.isEmpty() && task.error.isNotBlank()) 0xFFFFB020.toInt() else 0xFFAAAAAA.toInt())
+                b.tvStatus.setTextColor(if (!hasBytes && live.isEmpty() && task.error.isNotBlank()) 0xFFFFB020.toInt() else 0xFFE0C068.toInt())
                 b.btnPause.text = word("pause", "Pause")
-                b.btnPause.setBackgroundResource(R.drawable.pause_button_bg)
+                b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { action(task, "PAUSE") }
             }
@@ -402,6 +418,13 @@ class DownloadsAdapter(
     class HeaderHolder(v: View) : RecyclerView.ViewHolder(v) {
         val title: TextView = v.findViewById(R.id.tvHeaderTitle)
         val action: TextView = v.findViewById(R.id.tvHeaderAction)
+        val downloadingContainer: View? = v.findViewById(R.id.headerDownloadingContainer)
+        val downloadedContainer: View? = v.findViewById(R.id.headerDownloadedContainer)
+        val titleDownloading: TextView? = v.findViewById(R.id.tvHeaderTitleDownloading)
+        val countDownloading: TextView? = v.findViewById(R.id.tvDownloadingCount)
+        val titleDownloaded: TextView? = v.findViewById(R.id.tvHeaderTitleDownloaded)
+        val memoryDownloaded: TextView? = v.findViewById(R.id.tvDownloadedMemory)
+        val availableDownloaded: TextView? = v.findViewById(R.id.tvDownloadedAvailable)
     }
     class FolderHolder(v: View) : RecyclerView.ViewHolder(v) {
         val thumb: ImageView = v.findViewById(R.id.ivFolderThumb)

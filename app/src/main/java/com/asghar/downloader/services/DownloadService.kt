@@ -72,20 +72,33 @@ class DownloadService : Service() {
         private var bestDownloaded = seedDownloaded
         private var bestTotal = seedTotal
 
-        private fun slot(name: String) = streams.getOrPut(name) { LongArray(2) }
+        private fun normalizeKey(name: String): String {
+            var k = File(name.trim()).name
+            while (k.endsWith(".part", true) || k.endsWith(".ytdl", true) || k.endsWith(".temp", true)) {
+                k = k.substringBeforeLast(".")
+            }
+            return k.ifBlank { "stream" }
+        }
 
-        fun startStream(name: String) { currentKey = name; slot(name) }
+        private fun slot(name: String) = streams.getOrPut(normalizeKey(name)) { LongArray(2) }
+
+        fun startStream(name: String) {
+            val k = normalizeKey(name)
+            currentKey = k
+            slot(k)
+        }
 
         fun markComplete(name: String, size: Long) {
             if (size <= 0L) return
-            currentKey = name
-            val s = slot(name)
+            val k = normalizeKey(name)
+            currentKey = k
+            val s = slot(k)
             if (size > s[0]) s[0] = size
             if (size > s[1]) s[1] = size
         }
 
         fun update(name: String?, downloaded: Long, total: Long) {
-            val key = name?.takeIf { it.isNotBlank() } ?: currentKey
+            val key = name?.let { normalizeKey(it) }?.takeIf { it.isNotBlank() } ?: currentKey
             currentKey = key
             val s = slot(key)
             if (downloaded > s[0]) s[0] = downloaded
@@ -120,9 +133,10 @@ class DownloadService : Service() {
                 val d = downloaded
                 val streamsTotal = streams.values.sumOf { it[1] }
                 bestTotal = when {
-                    streams.size >= 2 && streamsTotal > 65536L -> maxOf(streamsTotal, d)
-                    expectedTotal > 0L -> maxOf(expectedTotal, streamsTotal, d)
-                    streamsTotal > 65536L -> maxOf(bestTotal, streamsTotal, d)
+                    expectedTotal > 0L && streamsTotal in (expectedTotal * 8 / 10)..(expectedTotal * 12 / 10) -> expectedTotal
+                    expectedTotal > 0L && streamsTotal <= 65536L -> expectedTotal
+                    streamsTotal > 65536L -> maxOf(streamsTotal, d)
+                    expectedTotal > 0L -> maxOf(expectedTotal, d)
                     bestTotal > 65536L -> maxOf(bestTotal, d)
                     else -> 0L
                 }
@@ -830,56 +844,43 @@ class DownloadService : Service() {
             }
             else -> {
                 if (platform == "YouTube" && fast) {
-                    // ROOT CAUSE OF "this quality is not offered on the quick route":
-                    // the old filter asked for a height window, e.g.
-                    //   b[height<=720][height>=600][vcodec!=none][acodec!=none]
-                    // The token-free clients report many of their formats with an
-                    // UNKNOWN height (the combined formats have no height at all),
-                    // so the window rejected every one of them and the fast route
-                    // picked nothing. The download then fell back to the full
-                    // route, which needs the JavaScript player - that is the
-                    // 2-3 minute wait and the few megabytes of wasted data.
-                    //
-                    // The height is now a PREFERENCE (sorting), not a filter, and
-                    // every fallback is a format that really has both a video and
-                    // an audio track - so the download always keeps its sound.
+                    // Strictly cap the resolution at the requested height ($h) so 720p never pulls 1080p or 4K.
                     request.addOption(
                         "-f",
-                        "bv*[vcodec^=avc1]+ba[ext=m4a]/" +
-                            "bv*[vcodec^=avc1]+ba/" +
-                            "bv[vcodec!=none]+ba[acodec!=none]/" +
-                            "b[vcodec!=none][acodec!=none]/" +
-                            "b[vcodec!=none]/b"
+                        "b[height<=$h][ext=mp4][vcodec^=avc1][acodec!=none]/" +
+                            "bv*[height<=$h][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/" +
+                            "bv*[height<=$h][vcodec^=avc1]+ba/" +
+                            "b[height<=$h][ext=mp4][acodec!=none]/" +
+                            "bv*[height<=$h]+ba/" +
+                            "b[height<=$h]/" +
+                            "bv*+ba/b"
                     )
                     request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                 } else if (platform == "YouTube") {
-                    // The full route prefers mp4/avc1 so that the merge is
-                    // reliable, but the fallbacks are formats that really exist:
-                    // the token-free clients report many formats with an
-                    // UNKNOWN height, so a strict height filter would leave
-                    // nothing to pick. The height is a preference instead.
                     request.addOption(
                         "-f",
-                        "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/" +
-                            "b[ext=mp4]/bv*+ba/b"
+                        "bv*[height<=$h][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/" +
+                            "bv*[height<=$h][ext=mp4]+ba[ext=m4a]/" +
+                            "bv*[height<=$h]+ba/" +
+                            "b[height<=$h][ext=mp4]/" +
+                            "b[height<=$h]/" +
+                            "bv*+ba/b"
                     )
                     request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                 } else {
                     // Facebook / Instagram / TikTok / others.
-                    // Standard MP4 (H.264 video + AAC audio) is preferred so that videos are saved
-                    // as clean MP4s with faststart, generating thumbnails in gallery and sending
-                    // on WhatsApp and Telegram without broken-file errors.
+                    // Standard MP4 (H.264 video + AAC audio) capped at height $h.
                     request.addOption(
                         "-f",
-                        "b[ext=mp4][vcodec^=avc1][acodec!=none]/" +
-                            "b[ext=mp4][acodec!=none]/" +
-                            "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/" +
-                            "bv*[ext=mp4]+ba[ext=m4a]/" +
-                            "b[vcodec!=none][acodec!=none]/" +
-                            "bv[vcodec!=none]+ba[acodec!=none]/" +
-                            "b[ext=mp4]/b"
+                        "b[height<=$h][ext=mp4][vcodec^=avc1][acodec!=none]/" +
+                            "b[height<=$h][ext=mp4][acodec!=none]/" +
+                            "bv*[height<=$h][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/" +
+                            "bv*[height<=$h][ext=mp4]+ba[ext=m4a]/" +
+                            "b[height<=$h][vcodec!=none][acodec!=none]/" +
+                            "bv[height<=$h][vcodec!=none]+ba[acodec!=none]/" +
+                            "b[height<=$h]/b"
                     )
-                    request.addOption("-S", "ext:mp4:m4a,vcodec:h264,acodec:aac,res:$h")
+                    request.addOption("-S", "res:$h,ext:mp4:m4a,vcodec:h264,acodec:aac")
                 }
             }
         }

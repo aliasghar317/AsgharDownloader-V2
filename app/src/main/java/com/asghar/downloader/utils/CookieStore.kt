@@ -55,6 +55,7 @@ object CookieStore {
 
     private const val PREFS = "cookie_store_prefs"
     private const val KEY_DEFAULT_RETIRED = "default_cookies_retired"
+    private const val KEY_DEFAULT_COOKIES_HASH = "default_cookies_asset_hash"
     private const val KEY_ACTIVE_CUSTOM = "active_custom_set"
     private const val KEY_CUSTOM_NAMES = "custom_set_names"
 
@@ -310,27 +311,50 @@ object CookieStore {
     /**
      * Copies the bundled default cookies asset into internal storage the
      * first time it is needed, so it has a real file path for --cookies.
+     * When the APK ships an updated asset, the disk file is automatically
+     * updated with the fresh cookies and any dead-session mark is cleared.
      * Returns the file, or null if the asset is missing, unreadable, or
      * has been retired via Clear.
-     *
-     * The file is put through the same repair as a set that the person
-     * pasted. That way the built-in set and a custom set are handed to
-     * yt-dlp in exactly the same shape - a set that was exported by another
-     * tool sometimes has a slightly different layout, and yt-dlp would then
-     * read the wrong values.
      */
     private fun materializeDefaultCookies(ctx: Context): File? {
-        if (isDefaultRetired(ctx)) return null
         val target = defaultCookiesFile(ctx)
+        val p = prefs(ctx)
+        val assetBytes = runCatching {
+            ctx.assets.open(DEFAULT_COOKIES_ASSET).use { it.readBytes() }
+        }.getOrNull()
+
+        if (assetBytes != null && assetBytes.isNotEmpty()) {
+            val assetHash = assetBytes.size.toString() + "_" + assetBytes.fold(0L) { acc, b ->
+                (acc * 31L + (b.toLong() and 0xFFL)) and 0x7FFFFFFFFFFFFFFFL
+            }
+            val savedHash = p.getString(KEY_DEFAULT_COOKIES_HASH, "")
+            if (savedHash != assetHash) {
+                // The APK ships fresh default cookies: replace any existing file,
+                // unretire, clear dead session check cache, and save new hash.
+                runCatching {
+                    target.writeBytes(assetBytes)
+                    repairUserCookiesFile(target)
+                    p.edit()
+                        .putBoolean(KEY_DEFAULT_RETIRED, false)
+                        .putString(KEY_DEFAULT_COOKIES_HASH, assetHash)
+                        .apply()
+                    CookieSessionCheck.clearDead(ctx, target)
+                }
+            }
+        }
+
+        if (isDefaultRetired(ctx)) return null
         if (target.exists() && target.length() > 50) {
-            // The file on disk is repaired as well, so an old copy that was
-            // written by an earlier build is put in the right shape.
             repairUserCookiesFile(target)
             return target
         }
         return runCatching {
-            ctx.assets.open(DEFAULT_COOKIES_ASSET).use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
+            if (assetBytes != null && assetBytes.isNotEmpty()) {
+                target.writeBytes(assetBytes)
+            } else {
+                ctx.assets.open(DEFAULT_COOKIES_ASSET).use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
             }
             if (target.length() > 50) {
                 repairUserCookiesFile(target)
@@ -348,7 +372,7 @@ object CookieStore {
      */
     fun restoreDefaultCookies(ctx: Context): Boolean {
         return runCatching {
-            prefs(ctx).edit().putBoolean(KEY_DEFAULT_RETIRED, false).apply()
+            prefs(ctx).edit().putBoolean(KEY_DEFAULT_RETIRED, false).remove(KEY_DEFAULT_COOKIES_HASH).apply()
             defaultCookiesFile(ctx).delete()
             materializeDefaultCookies(ctx) != null
         }.getOrDefault(false)

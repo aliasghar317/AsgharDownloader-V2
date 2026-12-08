@@ -55,6 +55,37 @@ class DownloadService : Service() {
         private const val STARTING_TITLE = "Starting…"
         private const val TIMEOUT_MARK = "ASGHAR_TIMEOUT"
         private const val MODE_FILE = ".asghar_mode"
+
+        /**
+         * Reliable instant detection of any active VPN connection on Android.
+         * Checks active network capabilities, all network transports, and virtual network interfaces (tun/ppp/tap/vpn).
+         */
+        @Suppress("DEPRECATION")
+        fun isVpnConnected(ctx: Context): Boolean = runCatching {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            if (cm != null) {
+                val active = cm.activeNetwork
+                if (active != null) {
+                    val cap = cm.getNetworkCapabilities(active)
+                    if (cap?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return true
+                }
+                if (cm.allNetworks.any { n -> cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }) {
+                    return true
+                }
+            }
+            val interfaces = java.net.NetworkInterface.getNetworkInterfaces()
+            if (interfaces != null) {
+                for (iface in interfaces) {
+                    if (iface.isUp && !iface.isLoopback) {
+                        val name = iface.name.lowercase()
+                        if (name.startsWith("tun") || name.startsWith("ppp") || name.startsWith("tap") || name.contains("vpn")) {
+                            return true
+                        }
+                    }
+                }
+            }
+            false
+        }.getOrDefault(false)
     }
 
     /** A yt-dlp pass failed. [transferStarted] tells whether any data had begun downloading. */
@@ -145,15 +176,16 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val vpnHint = intent?.getBooleanExtra("VPN_ACTIVE", false) ?: false
         when (intent?.getStringExtra("ACTION")) {
             "PAUSE" -> pause(intent.getStringExtra("TASK_ID").orEmpty())
-            "RESUME" -> resume(intent.getStringExtra("TASK_ID").orEmpty())
-            else -> startNew(intent)
+            "RESUME" -> resume(intent.getStringExtra("TASK_ID").orEmpty(), vpnHint)
+            else -> startNew(intent, vpnHint)
         }
         return START_NOT_STICKY
     }
 
-    private fun startNew(intent: Intent?) {
+    private fun startNew(intent: Intent?, vpnHint: Boolean = false) {
         val url = intent?.getStringExtra("URL") ?: return
         val quality = intent.getStringExtra("QUALITY") ?: "720p"
         val id = "task-${System.currentTimeMillis()}"
@@ -165,10 +197,10 @@ class DownloadService : Service() {
             this,
             DownloadStore.Task(id, url, quality, STARTING_TITLE, 0, "queued", workDir.absolutePath, processId)
         )
-        thread(name = "dl-$id") { executeTask(id, url, quality, workDir, processId, false) }
+        thread(name = "dl-$id") { executeTask(id, url, quality, workDir, processId, false, vpnHint = vpnHint) }
     }
 
-    private fun resume(id: String) {
+    private fun resume(id: String, vpnHint: Boolean = false) {
         val task = DownloadStore.get(this, id) ?: return
         if (task.status != "paused" && task.status != "failed") return
         val dir = File(task.workDir).apply { mkdirs() }
@@ -182,7 +214,7 @@ class DownloadService : Service() {
             )
         )
         thread(name = "resume-$id") {
-            executeTask(id, task.url, task.quality, dir, task.processId, true, task.progress)
+            executeTask(id, task.url, task.quality, dir, task.processId, true, task.progress, vpnHint = vpnHint)
         }
     }
 
@@ -201,7 +233,8 @@ class DownloadService : Service() {
         workDir: File,
         processId: String,
         isResume: Boolean,
-        previousProgress: Int = 0
+        previousProgress: Int = 0,
+        vpnHint: Boolean = false
     ) {
         val gen = generations.merge(id, 1) { a, b -> a + b } ?: 1
         fun current() = generations[id] == gen
@@ -242,9 +275,10 @@ class DownloadService : Service() {
             // YouTube: try the FAST route first (no cookies, no JavaScript challenge: starts in seconds and
             // uses very little data). If YouTube refuses it before any data is received, fall back to the
             // full cookie route automatically. A resumed task keeps using the route it started with.
-            // When VPN is connected or custom cookies are active, run the full authenticated route directly
-            // so we don't waste 40-60 seconds on doomed cookie-less / 20-second attempts.
-            val vpn = isVpnActive()
+            // When VPN is connected, transfer the call immediately to the authenticated cookie route
+            // so YouTube's datacenter-IP bot block is passed without delay.
+            // When VPN is NOT connected, run faster mode first and do not jump to cookies.
+            val vpn = vpnHint || isVpnActive()
             val activeSet = CookieStore.activeCustomNamePublic(this@DownloadService)
             val hasCustomCookies = activeSet.isNotEmpty()
             val otherSets = CookieStore.listCustomNames(this@DownloadService).filter { it != activeSet }
@@ -254,7 +288,7 @@ class DownloadService : Service() {
             val plan = when {
                 platform != "YouTube" -> listOf("normal")
                 savedMode == "full" -> listOf("full")
-                vpn || hasCustomCookies -> listOf("full")
+                vpn -> listOf("full")
                 // The fast route can be switched off from the settings file.
                 !com.asghar.downloader.utils.RemoteConfig.feature(this, "fast_youtube", true) ->
                     listOf("full")
@@ -263,13 +297,9 @@ class DownloadService : Service() {
 
             var finished = false
             // The cookie sets that are tried for this download.
-            // When custom cookies are active, they are tried first.
-            // When on a VPN or with custom cookies, the full route runs directly to avoid wasting time.
-            val fastAttempts = when {
-                hasCustomCookies -> (listOf(activeSet, "")).distinct()
-                vpn -> (listOf("", NO_COOKIES)).distinct()
-                else -> (listOf(NO_COOKIES, "")).distinct()
-            }
+            // When VPN is connected: transfer call immediately to cookies (active set or default).
+            // When VPN is NOT connected: faster mode runs first without cookies (NO_COOKIES).
+            val fastAttempts = if (vpn) (listOf(activeSet, "")).distinct() else listOf(NO_COOKIES)
             val fullAttempts = when {
                 hasCustomCookies -> (listOf(activeSet) + otherSets + "" + NO_COOKIES).distinct()
                 vpn -> (listOf("") + otherSets + NO_COOKIES).distinct()
@@ -650,11 +680,7 @@ class DownloadService : Service() {
     }
 
     /** True only while a VPN connection is really active on this phone. */
-    @Suppress("DEPRECATION")
-    private fun isVpnActive(): Boolean = runCatching {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        cm.allNetworks.any { n -> cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
-    }.getOrDefault(false)
+    private fun isVpnActive(): Boolean = isVpnConnected(this)
 
     /** Note shown under "Starting…" when the start is slower than normal. VPN is mentioned ONLY if one is connected. */
     private fun startNote(url: String): String =

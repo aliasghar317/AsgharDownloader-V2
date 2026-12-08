@@ -1709,10 +1709,12 @@ class MainActivity : AppCompatActivity() {
             binding.rbMp3.id -> "mp3"
             else -> findViewById<RadioButton>(selectedId)?.tag?.toString()?.lowercase() ?: "720p"
         }
+        val vpnActive = DownloadService.isVpnConnected(this)
         val intent = Intent(this, DownloadService::class.java).apply {
             putExtra("ACTION", "START")
             putExtra("URL", url)
             putExtra("QUALITY", quality)
+            putExtra("VPN_ACTIVE", vpnActive)
         }
         startService(intent)
         binding.etUrl.setText("")

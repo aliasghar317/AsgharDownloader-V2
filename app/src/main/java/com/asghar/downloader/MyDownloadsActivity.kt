@@ -65,9 +65,11 @@ class MyDownloadsActivity : AppCompatActivity() {
         androidx.core.view.ViewCompat.requestApplyInsets(binding.llContent)
 
         val action: (DownloadStore.Task, String) -> Unit = { task, command ->
+            val vpnActive = DownloadService.isVpnConnected(this)
             val intent = Intent(this, DownloadService::class.java).apply {
                 putExtra("ACTION", command)
                 putExtra("TASK_ID", task.id)
+                putExtra("VPN_ACTIVE", vpnActive)
             }
             startService(intent)
         }

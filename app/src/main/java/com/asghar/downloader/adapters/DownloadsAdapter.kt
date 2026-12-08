@@ -289,6 +289,8 @@ class DownloadsAdapter(
         }
         b.tvFileName.text = DownloadStore.cleanTitle(task.title)
             .ifBlank { word("starting", "Starting") }
+        b.tvFileName.isSelected = true
+        b.tvFileName.typeface = android.graphics.Typeface.DEFAULT
         holder.itemView.setOnLongClickListener { showDeleteDialog(task); true }
 
         b.tvMeta.text = when {
@@ -300,7 +302,6 @@ class DownloadsAdapter(
         }
 
         val boldFace = com.asghar.downloader.views.BrandTypefaces.bold(context)
-        b.tvFileName.typeface = boldFace
         b.tvMeta.typeface = boldFace
         b.btnPause.typeface = boldFace
         b.tvQualityBadge.typeface = boldFace
@@ -312,6 +313,7 @@ class DownloadsAdapter(
                 b.tvStatus.setTextColor(0xFFFFD700.toInt())
                 b.tvError.visibility = View.GONE
                 b.btnPause.text = word("resume", "Resume")
+                b.btnPause.textSize = 9.0f
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { action(task, "RESUME") }
@@ -328,6 +330,7 @@ class DownloadsAdapter(
                     b.tvError.visibility = View.GONE
                 }
                 b.btnPause.text = word("retry", "Retry")
+                b.btnPause.textSize = 9.5f
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { action(task, "RESUME") }
@@ -341,6 +344,7 @@ class DownloadsAdapter(
                 b.tvStatus.setTextColor(0xFF20E6A1.toInt())
                 b.tvError.visibility = View.GONE
                 b.btnPause.text = word("play", "Play")
+                b.btnPause.textSize = 9.5f
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { openFile(task) }
@@ -370,6 +374,7 @@ class DownloadsAdapter(
                     b.tvError.visibility = View.GONE
                 }
                 b.btnPause.text = word("pause", "Pause")
+                b.btnPause.textSize = 9.5f
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
                 b.btnPause.setOnClickListener { action(task, "PAUSE") }

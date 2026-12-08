@@ -1,78 +1,290 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="86dp"
-    android:background="@drawable/folder_card_bg"
+    android:layout_height="wrap_content"
     android:layout_marginStart="8dp"
     android:layout_marginEnd="8dp"
-    android:layout_marginTop="4dp"
-    android:layout_marginBottom="4dp"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingStart="12dp"
-    android:paddingEnd="12dp"
-    android:paddingTop="5dp"
-    android:paddingBottom="5dp">
+    android:layout_marginTop="5dp"
+    android:layout_marginBottom="5dp">
 
+    <!-- Card Background maintaining exact luxury frame aspect ratio 2161:728 -->
+    <ImageView
+        android:id="@+id/ivCardBg"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:scaleType="fitXY"
+        android:src="@drawable/item_folder_bg"
+        android:contentDescription="Folder Background"
+        app:layout_constraintDimensionRatio="2161:728"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent" />
+
+    <!-- Left Thumbnail guidelines: fitted snugly inside the gold frame -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glThumbLeft"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.0440" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glThumbRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.3609" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glThumbTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.2404" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glThumbBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.7555" />
+
+    <!-- Folder Thumbnail inside rounded FrameLayout with clipToOutline -->
     <FrameLayout
-        android:layout_width="104dp"
-        android:layout_height="62dp">
+        android:id="@+id/flThumbContainer"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@drawable/thumb_rounded_bg"
+        android:clipToOutline="true"
+        app:layout_constraintLeft_toLeftOf="@id/glThumbLeft"
+        app:layout_constraintRight_toRightOf="@id/glThumbRight"
+        app:layout_constraintTop_toTopOf="@id/glThumbTop"
+        app:layout_constraintBottom_toBottomOf="@id/glThumbBottom">
+
         <ImageView
             android:id="@+id/ivFolderThumb"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="#202A40"
             android:scaleType="centerCrop"
             android:src="@drawable/thumb_placeholder"
             android:contentDescription="Folder thumbnail" />
     </FrameLayout>
 
-    <LinearLayout
-        android:layout_width="0dp"
+    <!-- Center content horizontal bounds -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glPillLeft"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:layout_marginStart="10dp"
-        android:orientation="vertical">
-        <TextView
-            android:id="@+id/tvFolderName"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:fontFamily="serif"
-            android:textColor="#FFFFFF"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.4220" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glTitleRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.7850" />
+
+    <!-- Line 1: Folder Name Pill (Embossed Gold) -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glTitleTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.2450" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glTitleBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.3750" />
+
+    <TextView
+        android:id="@+id/tvFolderName"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:gravity="center_vertical|start"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:singleLine="true"
+        android:ellipsize="marquee"
+        android:marqueeRepeatLimit="marquee_forever"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:freezesText="true"
+        android:scrollHorizontally="true"
+        android:textColor="#FFE599"
+        android:textSize="11.5sp"
+        android:textStyle="bold"
+        android:shadowColor="#000000"
+        android:shadowRadius="3"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
+        app:layout_constraintRight_toRightOf="@id/glTitleRight"
+        app:layout_constraintTop_toTopOf="@id/glTitleTop"
+        app:layout_constraintBottom_toBottomOf="@id/glTitleBottom" />
+
+    <!-- Line 2: Count & Size Pill with Sticker Icon (Videos/Audios) -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glMetaRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.6950" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glMetaTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.4000" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glMetaBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.5350" />
+
+    <LinearLayout
+        android:id="@+id/llFolderMeta"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical|start"
+        android:paddingStart="10dp"
+        android:paddingEnd="8dp"
+        app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
+        app:layout_constraintRight_toRightOf="@id/glMetaRight"
+        app:layout_constraintTop_toTopOf="@id/glMetaTop"
+        app:layout_constraintBottom_toBottomOf="@id/glMetaBottom">
+
+        <ImageView
+            android:id="@+id/ivFolderTypeIcon"
+            android:layout_width="13dp"
+            android:layout_height="13dp"
+            android:layout_marginEnd="5dp"
+            android:src="@drawable/ic_sticker_video"
+            android:contentDescription="Type icon" />
+
         <TextView
             android:id="@+id/tvFolderMeta"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:textColor="#E5C158"
-            android:textSize="11sp" />
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textColor="#FFEAA7"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Line 3: Watch Percentage Pill with Eye Icon -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glStatusRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.6850" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glStatusTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.5600" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glStatusBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.6950" />
+
+    <LinearLayout
+        android:id="@+id/llFolderStatus"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical|start"
+        android:paddingStart="10dp"
+        android:paddingEnd="8dp"
+        app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
+        app:layout_constraintRight_toRightOf="@id/glStatusRight"
+        app:layout_constraintTop_toTopOf="@id/glStatusTop"
+        app:layout_constraintBottom_toBottomOf="@id/glStatusBottom">
+
+        <ImageView
+            android:id="@+id/ivFolderEyeIcon"
+            android:layout_width="13dp"
+            android:layout_height="13dp"
+            android:layout_marginEnd="5dp"
+            android:src="@drawable/ic_sticker_eye"
+            android:contentDescription="Eye icon" />
+
         <TextView
             android:id="@+id/tvFolderStatus"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:textColor="#BDBDBD"
-            android:textSize="10sp" />
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textColor="#20E6A1"
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
     </LinearLayout>
+
+    <!-- Right: Gold Circular Button perfectly fitted inside the circular ring -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glBtnLeft"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.8528" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glBtnRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.9565" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glBtnTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.3613" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glBtnBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.6690" />
 
     <Button
         android:id="@+id/btnFolderOpen"
-        android:layout_width="70dp"
-        android:layout_height="34dp"
-        android:layout_marginStart="8dp"
-        android:background="@drawable/gold_open_btn_bg"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@drawable/gold_round_open_btn_bg"
         app:backgroundTint="@null"
+        android:gravity="center"
         android:minWidth="0dp"
         android:minHeight="0dp"
         android:padding="0dp"
         android:text="Open"
         android:textAllCaps="false"
+        android:singleLine="true"
+        android:maxLines="1"
         android:textColor="#000000"
-        android:textSize="12sp"
-        android:textStyle="bold" />
-</LinearLayout>
+        android:textSize="9.5sp"
+        android:textStyle="bold"
+        app:layout_constraintLeft_toLeftOf="@id/glBtnLeft"
+        app:layout_constraintRight_toRightOf="@id/glBtnRight"
+        app:layout_constraintTop_toTopOf="@id/glBtnTop"
+        app:layout_constraintBottom_toBottomOf="@id/glBtnBottom" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

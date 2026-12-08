@@ -156,20 +156,20 @@
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent" />
 
-        <!-- Right badge dot-grid boundaries (strictly inside the black dot-grid, clear of disk and right border) -->
+        <!-- Right badge dot-grid boundaries (strictly inside the black dot-grid, shifted 1dp right) -->
         <androidx.constraintlayout.widget.Guideline
             android:id="@+id/glDotGridLeft"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            app:layout_constraintGuide_percent="0.812" />
+            app:layout_constraintGuide_percent="0.816" />
 
         <androidx.constraintlayout.widget.Guideline
             android:id="@+id/glDotGridRight"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            app:layout_constraintGuide_percent="0.925" />
+            app:layout_constraintGuide_percent="0.930" />
 
         <androidx.constraintlayout.widget.Guideline
             android:id="@+id/glDotGridTop"
@@ -198,23 +198,31 @@
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:gravity="center"
+            android:singleLine="true"
+            android:maxLines="1"
+            android:ellipsize="none"
+            android:includeFontPadding="false"
             android:textColor="#FFD700"
-            android:textSize="10.5sp"
+            android:textSize="10.0sp"
             android:textStyle="bold"
             app:layout_constraintLeft_toRightOf="@id/glDotGridLeft"
             app:layout_constraintRight_toLeftOf="@id/glDotGridRight"
             app:layout_constraintTop_toTopOf="@id/glDotGridTop"
             app:layout_constraintBottom_toTopOf="@id/glDotGridMid" />
 
-        <!-- "available" neatly fitted inside the dot-grid below in champagne gold -->
+        <!-- "available" neatly fitted inside the dot-grid below in champagne gold (reduced by 2sp to 5.0sp to never break) -->
         <TextView
             android:id="@+id/tvDownloadedAvailable"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:gravity="center"
+            android:singleLine="true"
+            android:maxLines="1"
+            android:ellipsize="none"
+            android:includeFontPadding="false"
             android:text="available"
             android:textColor="#E2D4A8"
-            android:textSize="7.0sp"
+            android:textSize="5.0sp"
             android:textStyle="bold"
             app:layout_constraintLeft_toRightOf="@id/glDotGridLeft"
             app:layout_constraintRight_toLeftOf="@id/glDotGridRight"

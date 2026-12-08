@@ -42,7 +42,27 @@ class MyDownloadsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMyDownloadsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        EdgeToEdge.apply(binding.root)
+
+        // Make window completely edge-to-edge transparent so background image extends to top and bottom
+        val win = window
+        if (win != null) {
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
+            val controller = androidx.core.view.WindowInsetsControllerCompat(win, win.decorView)
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+            @Suppress("DEPRECATION")
+            win.statusBarColor = android.graphics.Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            win.navigationBarColor = android.graphics.Color.TRANSPARENT
+        }
+
+        // Apply insets only to content so ivDownloadsBg extends edge-to-edge under status & navigation bars
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.llContent) { target, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            target.setPadding(0, bars.top, 0, bars.bottom)
+            insets
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(binding.llContent)
 
         val action: (DownloadStore.Task, String) -> Unit = { task, command ->
             val intent = Intent(this, DownloadService::class.java).apply {

@@ -41,14 +41,14 @@ class AnimatedProgressBar @JvmOverloads constructor(
     private var animator: ValueAnimator? = null
     private var animatedOn = true       // false = static drawing (paused / failed / finished rows)
 
-    private val skyBlue = 0xFF38BDF8.toInt()
-    private val violet = 0xFF6D28D9.toInt()
-    private val pink = 0xFFEC4899.toInt()
-    private val yellow = 0xFFFACC15.toInt()
+    private val goldLight = 0xFFFFE57F.toInt()
+    private val goldMain = 0xFFFFD700.toInt()
+    private val goldDeep = 0xFFF59E0B.toInt()
+    private val goldGlow = 0xFFFFC107.toInt()
 
     init {
         isFocusable = false
-        bgPaint.color = 0xFF2A2A33.toInt()
+        bgPaint.color = 0xAA0A0A0A.toInt()
     }
 
     /** [value] 0..100. Values only move forward unless [allowBackward] is true (e.g. a new download). */
@@ -148,33 +148,33 @@ class AnimatedProgressBar @JvmOverloads constructor(
         val fillWidth = right - left
         rect.set(left, 0f, right, h)
 
-        // Flowing sky-blue / violet / pink gradient (same colours as the title).
+        // Flowing rich golden-yellow gradient (pure gold aesthetic).
         val gw = fillWidth.coerceAtLeast(1f) * 0.9f + 1f
         val off = phaseSlow * (fillWidth + gw) - gw
         fillPaint.shader = LinearGradient(
             left + off, 0f, left + off + gw, 0f,
-            intArrayOf(skyBlue, violet, pink, violet, skyBlue),
-            floatArrayOf(0f, 0.3f, 0.5f, 0.7f, 1f),
+            intArrayOf(goldLight, goldMain, goldDeep, goldMain, goldLight),
+            floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f),
             Shader.TileMode.MIRROR
         )
         canvas.drawRoundRect(rect, radius, radius, fillPaint)
         fillPaint.shader = null
 
-        // Soft pink glow that pulses like the title's glow.
-        glowPaint.color = pink
-        glowPaint.alpha = (70f * (0.4f + 0.6f * kotlin.math.abs(kotlin.math.sin(phaseSlow * 6.28f)))).toInt()
+        // Soft golden glow.
+        glowPaint.color = goldGlow
+        glowPaint.alpha = (75f * (0.4f + 0.6f * kotlin.math.abs(kotlin.math.sin(phaseSlow * 6.28f)))).toInt()
         canvas.drawRoundRect(rect, radius, radius, glowPaint)
 
-        // Fast white/yellow light streak.
-        val sw = fillWidth * 0.4f + 1f
+        // Fast liquid white water-shine streak across the golden bar.
+        val sw = fillWidth * 0.45f + 1f
         val so = phaseFast * (fillWidth + sw) - sw
         boltPaint.shader = LinearGradient(
             left + so, 0f, left + so + sw, 0f,
-            intArrayOf(Color.TRANSPARENT, yellow, Color.WHITE, yellow, Color.TRANSPARENT),
+            intArrayOf(Color.TRANSPARENT, 0x40FFFFFF.toInt(), Color.WHITE, 0x40FFFFFF.toInt(), Color.TRANSPARENT),
             floatArrayOf(0f, 0.3f, 0.5f, 0.7f, 1f),
             Shader.TileMode.CLAMP
         )
-        boltPaint.alpha = (200f * boltAlpha).toInt()
+        boltPaint.alpha = (230f * boltAlpha).toInt()
         canvas.save()
         canvas.clipRect(rect)
         canvas.drawRoundRect(rect, radius, radius, boltPaint)

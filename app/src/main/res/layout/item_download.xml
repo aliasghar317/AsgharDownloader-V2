@@ -51,61 +51,54 @@
         android:orientation="horizontal"
         app:layout_constraintGuide_percent="0.6960" />
 
-    <!-- Video Thumbnail inside rounded card to prevent rectangular corners sticking out -->
-    <androidx.cardview.widget.CardView
+    <!-- Video Thumbnail inside rounded FrameLayout with clipToOutline to prevent rectangular corners sticking out -->
+    <FrameLayout
         android:id="@+id/flThumbContainer"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        app:cardCornerRadius="12dp"
-        app:cardElevation="0dp"
-        app:cardBackgroundColor="@android:color/transparent"
-        app:cardPreventCornerOverlap="false"
+        android:background="@drawable/thumb_rounded_bg"
+        android:clipToOutline="true"
         app:layout_constraintLeft_toLeftOf="@id/glThumbLeft"
         app:layout_constraintRight_toRightOf="@id/glThumbRight"
         app:layout_constraintTop_toTopOf="@id/glThumbTop"
         app:layout_constraintBottom_toBottomOf="@id/glThumbBottom">
 
-        <FrameLayout
+        <ImageView
+            android:id="@+id/ivThumb"
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:src="@drawable/thumb_placeholder"
+            android:contentDescription="Video thumbnail" />
 
-            <ImageView
-                android:id="@+id/ivThumb"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:scaleType="centerCrop"
-                android:src="@drawable/thumb_placeholder"
-                android:contentDescription="Video thumbnail" />
+        <TextView
+            android:id="@+id/tvQualityBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_margin="3dp"
+            android:background="#D9000000"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
+            android:text="720P"
+            android:textColor="#FFD700"
+            android:textSize="8sp"
+            android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/tvQualityBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top|start"
-                android:layout_margin="3dp"
-                android:background="#D9000000"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:paddingTop="1dp"
-                android:paddingBottom="1dp"
-                android:text="720P"
-                android:textColor="#FFD700"
-                android:textSize="8sp"
-                android:textStyle="bold" />
-
-            <ProgressBar
-                android:id="@+id/watchProgress"
-                style="@android:style/Widget.ProgressBar.Horizontal"
-                android:layout_width="match_parent"
-                android:layout_height="3dp"
-                android:layout_gravity="bottom"
-                android:max="100"
-                android:progress="0"
-                android:progressBackgroundTint="#4A4A4A"
-                android:progressTint="#20E6A1"
-                android:visibility="gone" />
-        </FrameLayout>
-    </androidx.cardview.widget.CardView>
+        <ProgressBar
+            android:id="@+id/watchProgress"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_gravity="bottom"
+            android:max="100"
+            android:progress="0"
+            android:progressBackgroundTint="#4A4A4A"
+            android:progressTint="#20E6A1"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <!-- Center content horizontal bounds -->
     <androidx.constraintlayout.widget.Guideline

@@ -27,8 +27,8 @@ android {
         applicationId "com.asghar.downloader"
         minSdk 24
         targetSdk 34
-        versionCode 12
-        versionName "1.11"
+        versionCode 13
+        versionName "1.12"
 
         // The commit of the build is shown in the app, so that it is easy to
         // see which APK is on the phone. Without it an old APK looks like a

@@ -58,7 +58,8 @@ class DownloadService : Service() {
 
         /**
          * Reliable instant detection of any active VPN connection on Android.
-         * Checks active network capabilities, all network transports, and virtual network interfaces (tun/ppp/tap/vpn).
+         * Checks the active network capabilities for TRANSPORT_VPN, ensuring no false positives
+         * from cellular kernel interfaces (tunl0/ppp0) or inactive background networks.
          */
         @Suppress("DEPRECATION")
         fun isVpnConnected(ctx: Context): Boolean = runCatching {
@@ -68,20 +69,6 @@ class DownloadService : Service() {
                 if (active != null) {
                     val cap = cm.getNetworkCapabilities(active)
                     if (cap?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return true
-                }
-                if (cm.allNetworks.any { n -> cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }) {
-                    return true
-                }
-            }
-            val interfaces = java.net.NetworkInterface.getNetworkInterfaces()
-            if (interfaces != null) {
-                for (iface in interfaces) {
-                    if (iface.isUp && !iface.isLoopback) {
-                        val name = iface.name.lowercase()
-                        if (name.startsWith("tun") || name.startsWith("ppp") || name.startsWith("tap") || name.contains("vpn")) {
-                            return true
-                        }
-                    }
                 }
             }
             false
@@ -305,7 +292,6 @@ class DownloadService : Service() {
             val plan = when {
                 platform != "YouTube" -> listOf("normal")
                 savedMode == "full" -> listOf("full")
-                vpn -> listOf("full")
                 // The fast route can be switched off from the settings file.
                 !com.asghar.downloader.utils.RemoteConfig.feature(this, "fast_youtube", true) ->
                     listOf("full")

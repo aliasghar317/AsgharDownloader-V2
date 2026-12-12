@@ -1,7 +1,11 @@
 package com.asghar.downloader
 
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -9,33 +13,72 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.DownloadStorage
+import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.ThumbnailCache
+import com.asghar.downloader.views.BrandTypefaces
+import java.io.File
 import java.util.concurrent.Executors
 
 class PlatformVideosActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_platform_videos)
-        findViewById<android.widget.ImageButton>(R.id.btnBack).setOnClickListener { finish() }
+
+        // Make window completely edge-to-edge transparent so background extends under system bars
+        val win = window
+        if (win != null) {
+            WindowCompat.setDecorFitsSystemWindows(win, false)
+            val controller = WindowInsetsControllerCompat(win, win.decorView)
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+            @Suppress("DEPRECATION")
+            win.statusBarColor = Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            win.navigationBarColor = Color.TRANSPARENT
+        }
+
+        findViewById<View>(R.id.llContent)?.let { content ->
+            ViewCompat.setOnApplyWindowInsetsListener(content) { target, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                target.setPadding(0, bars.top, 0, bars.bottom)
+                insets
+            }
+            ViewCompat.requestApplyInsets(content)
+        }
+
+        findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
 
         val platform = intent.getStringExtra("PLATFORM")
             ?: (com.asghar.downloader.utils.RemoteConfig.downloadsLabel(this, "videos_title") ?: "Videos")
-        findViewById<TextView>(R.id.tvTitle).text = platform
+
+        // Set matching background based on platform (Facebook vs YouTube/Other)
+        val isFacebook = platform.contains("Facebook", ignoreCase = true) || platform.contains("fb", ignoreCase = true)
+        val bgRes = if (isFacebook) R.drawable.bg_platform_facebook else R.drawable.bg_platform_youtube
+        findViewById<ImageView>(R.id.ivPlatformBg)?.setImageResource(bgRes)
+
+        val tvTitle = findViewById<TextView>(R.id.tvTitle)
+        tvTitle.text = platform
+        tvTitle.isSelected = true
+
         val ids = intent.getStringArrayListExtra("TASK_IDS") ?: arrayListOf()
         val recycler = findViewById<RecyclerView>(R.id.rvVideos)
         recycler.layoutManager = LinearLayoutManager(this)
         recycler.itemAnimator = null
         recycler.setHasFixedSize(true)
         recycler.setItemViewCacheSize(6)
-        recycler.adapter = VideoListAdapter(ids)
+        recycler.adapter = VideoListAdapter(ids, platform)
     }
 
     override fun onResume() {
@@ -43,7 +86,10 @@ class PlatformVideosActivity : AppCompatActivity() {
         (findViewById<RecyclerView>(R.id.rvVideos).adapter as? VideoListAdapter)?.refreshTasks()
     }
 
-    private inner class VideoListAdapter(private val ids: List<String>) : RecyclerView.Adapter<VideoListAdapter.Holder>() {
+    private inner class VideoListAdapter(
+        private val ids: List<String>,
+        private val platformName: String
+    ) : RecyclerView.Adapter<VideoListAdapter.Holder>() {
         private var tasks: List<DownloadStore.Task> = loadTasks()
 
         private fun loadTasks(): List<DownloadStore.Task> = ids.mapNotNull { id ->
@@ -62,29 +108,103 @@ class PlatformVideosActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val task = tasks[position]
-            holder.title.text = DownloadStore.cleanTitle(task.title)
-                .takeIf { !DownloadStore.isPlaceholderTitle(it) }
-                ?: DownloadStore.titleFromFileName(DownloadStorage.displayName(this@PlatformVideosActivity, task.outputPath))
-                    .ifBlank { "Video ${position + 1}" }
-            holder.size.text = when {
-                task.totalBytes > 0 -> DownloadStore.formatBytes(task.totalBytes)
-                task.sizeLabel.isNotBlank() -> task.sizeLabel
+            holder.itemView.tag = task.id
+            val boldFace = BrandTypefaces.bold(this@PlatformVideosActivity)
+
+            // Line 1: Marquee Title
+            holder.title.typeface = boldFace
+            holder.title.text = displayTitle(task, position)
+            holder.title.isSelected = true
+
+            // Line 2: File Size with "File Size/" prefix in gold
+            val rawBytes = when {
+                task.totalBytes > 0L -> task.totalBytes
                 DownloadStorage.fileSize(this@PlatformVideosActivity, task.outputPath) > 0L ->
-                    DownloadStore.formatBytes(DownloadStorage.fileSize(this@PlatformVideosActivity, task.outputPath))
+                    DownloadStorage.fileSize(this@PlatformVideosActivity, task.outputPath)
                 else -> {
-                    // Fallback: try work directory file size if totalBytes was never stored.
                     val fromDisk = runCatching {
-                        val dir = java.io.File(task.workDir)
+                        val dir = File(task.workDir)
                         dir.listFiles()?.filter {
                             it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl")
                         }?.maxByOrNull { it.length() }?.length() ?: 0L
                     }.getOrDefault(0L)
-                    if (fromDisk > 0L) DownloadStore.formatBytes(fromDisk) else ""
+                    if (fromDisk > 0L) fromDisk else 0L
                 }
             }
-            holder.status.text = if (task.watchedPercent > 0) "${task.watchedPercent}% watched" else "Finished"
-            holder.watchProgress.visibility = if (task.watchedPercent > 0) View.VISIBLE else View.GONE
-            if (task.watchedPercent > 0) holder.watchProgress.progress = task.watchedPercent
+            val formattedSize = if (rawBytes > 0L) {
+                DownloadStore.formatBytes(rawBytes)
+            } else if (task.sizeLabel.isNotBlank()) {
+                task.sizeLabel.replace(" ", "")
+            } else ""
+            holder.size.typeface = boldFace
+            holder.size.text = if (formattedSize.isNotBlank()) "File Size/$formattedSize" else "File Size/--"
+
+            // Line 3: Watch % with dynamic color coding (Red <= 10%, Orange <= 40%, Gold <= 70%, Green > 70%)
+            val watched = task.watchedPercent.coerceIn(0, 100)
+            val (watchColor, watchText) = when {
+                watched == 0 -> Pair(0xFFD4AF37.toInt(), "Not open")
+                watched <= 10 -> Pair(0xFFFF5252.toInt(), "$watched% watched")
+                watched <= 40 -> Pair(0xFFFF9800.toInt(), "$watched% watched")
+                watched <= 70 -> Pair(0xFFFFD700.toInt(), "$watched% watched")
+                else -> Pair(0xFF20E6A1.toInt(), "$watched% watched")
+            }
+            holder.status.typeface = boldFace
+            holder.status.text = watchText
+            holder.status.setTextColor(watchColor)
+
+            // Thumbnail watch line with matching color
+            holder.watchProgress.visibility = if (watched > 0) View.VISIBLE else View.GONE
+            if (watched > 0) {
+                holder.watchProgress.progress = watched
+                holder.watchProgress.progressTintList = ColorStateList.valueOf(watchColor)
+            }
+
+            // Line 4: Duration with "Duration " prefix
+            holder.duration.typeface = boldFace
+            val durMs = task.durationMs
+            if (durMs > 0L) {
+                holder.duration.text = "Duration " + formatDuration(durMs)
+            } else {
+                holder.duration.text = "Duration --:--"
+                val currentTaskId = task.id
+                val currentPath = task.outputPath
+                if (currentPath.isNotBlank()) {
+                    executor.execute {
+                        val resolved = resolveDurationMs(currentPath)
+                        if (resolved > 0L) {
+                            DownloadStore.get(this@PlatformVideosActivity, currentTaskId)?.let { fresh ->
+                                DownloadStore.upsert(this@PlatformVideosActivity, fresh.copy(durationMs = resolved))
+                            }
+                            main.post {
+                                if (holder.itemView.tag == currentTaskId) {
+                                    holder.duration.text = "Duration " + formatDuration(resolved)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Quality Badge: Visible only for videos, hidden for audios
+            val isAudio = task.quality.equals("mp3", ignoreCase = true) ||
+                          task.kind.equals("audio", ignoreCase = true) ||
+                          platformName.contains("Audios", ignoreCase = true)
+            if (isAudio) {
+                holder.qualityBadge.visibility = View.GONE
+            } else {
+                holder.qualityBadge.visibility = View.VISIBLE
+                holder.qualityBadge.typeface = boldFace
+                holder.qualityBadge.text = when (task.quality.lowercase()) {
+                    "4k" -> "4K"
+                    "1080p" -> "1080P"
+                    "720p" -> "720P"
+                    "480p" -> "480P"
+                    "360p" -> "360P"
+                    "240p" -> "240P"
+                    else -> task.quality.uppercase().ifBlank { "HD" }
+                }
+            }
+
             loadThumb(holder.thumb, task.thumbnailUrl, task.outputPath)
             holder.play.setOnClickListener { play(task) }
             holder.itemView.setOnClickListener { play(task) }
@@ -104,7 +224,7 @@ class PlatformVideosActivity : AppCompatActivity() {
                             ?: "Delete"
                     ) { _, _ ->
                         DownloadStorage.deletePublishedFile(this@PlatformVideosActivity, task.outputPath)
-                        java.io.File(task.workDir).deleteRecursively()
+                        File(task.workDir).deleteRecursively()
                         DownloadStore.remove(this@PlatformVideosActivity, task.id)
                         refreshTasks()
                     }.show()
@@ -123,9 +243,25 @@ class PlatformVideosActivity : AppCompatActivity() {
                 ?: DownloadStore.titleFromFileName(DownloadStorage.displayName(this@PlatformVideosActivity, task.outputPath))
                     .ifBlank { "Video ${position + 1}" }
 
+        private fun formatDuration(ms: Long): String {
+            val total = (ms / 1000L).coerceAtLeast(0L)
+            val h = total / 3600
+            val m = (total % 3600) / 60
+            val s = total % 60
+            return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
+        }
+
+        private fun resolveDurationMs(outputPath: String): Long = runCatching {
+            val retriever = MediaMetadataRetriever()
+            val uri = if (outputPath.contains("://")) Uri.parse(outputPath) else Uri.fromFile(File(outputPath))
+            retriever.setDataSource(this@PlatformVideosActivity, uri)
+            val timeStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            retriever.release()
+            timeStr?.toLongOrNull() ?: 0L
+        }.getOrDefault(0L)
+
         private fun play(task: DownloadStore.Task) {
             if (task.outputPath.isBlank()) return
-            // Hand the whole folder to the player so the next / previous buttons can move between videos.
             val playable = tasks.filter { it.outputPath.isNotBlank() }
             val index = playable.indexOfFirst { it.id == task.id }.coerceAtLeast(0)
             startActivity(Intent(this@PlatformVideosActivity, VideoPlayerActivity::class.java).apply {
@@ -162,8 +298,10 @@ class PlatformVideosActivity : AppCompatActivity() {
             val title: TextView = v.findViewById(R.id.tvTitle)
             val size: TextView = v.findViewById(R.id.tvSize)
             val status: TextView = v.findViewById(R.id.tvStatus)
+            val duration: TextView = v.findViewById(R.id.tvDuration)
+            val qualityBadge: TextView = v.findViewById(R.id.tvQualityBadge)
             val play: Button = v.findViewById(R.id.btnPlay)
-            val watchProgress: android.widget.ProgressBar = v.findViewById(R.id.watchProgress)
+            val watchProgress: ProgressBar = v.findViewById(R.id.watchProgress)
         }
     }
 }

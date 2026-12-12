@@ -1,25 +1,92 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="88dp"
-    android:background="#0B0B0B"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingStart="16dp"
-    android:paddingEnd="12dp"
-    android:paddingTop="5dp"
-    android:paddingBottom="5dp">
+    android:layout_height="wrap_content"
+    android:layout_marginStart="8dp"
+    android:layout_marginEnd="8dp"
+    android:layout_marginTop="5dp"
+    android:layout_marginBottom="5dp">
+
+    <!-- Card Background maintaining exact luxury frame aspect ratio 1294:381 -->
+    <ImageView
+        android:id="@+id/ivCardBg"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:scaleType="fitXY"
+        android:src="@drawable/item_video_bg"
+        android:contentDescription="Card Background"
+        app:layout_constraintDimensionRatio="1294:381"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent" />
+
+    <!-- Thumbnail guidelines: fitted snugly inside the gold frame -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glThumbLeft"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.0456" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glThumbRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.3624" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glThumbTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.1444" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glThumbBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.8530" />
+
+    <!-- Video Thumbnail inside rounded FrameLayout with clipToOutline -->
     <FrameLayout
-        android:layout_width="108dp"
-        android:layout_height="64dp">
+        android:id="@+id/flThumbContainer"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@drawable/thumb_rounded_bg"
+        android:clipToOutline="true"
+        app:layout_constraintLeft_toLeftOf="@id/glThumbLeft"
+        app:layout_constraintRight_toRightOf="@id/glThumbRight"
+        app:layout_constraintTop_toTopOf="@id/glThumbTop"
+        app:layout_constraintBottom_toBottomOf="@id/glThumbBottom">
+
         <ImageView
             android:id="@+id/ivThumb"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="#202A40"
             android:scaleType="centerCrop"
             android:src="@drawable/thumb_placeholder"
             android:contentDescription="Video thumbnail" />
+
+        <TextView
+            android:id="@+id/tvQualityBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_margin="3dp"
+            android:background="#D9000000"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
+            android:text="720P"
+            android:textColor="#FFD700"
+            android:textSize="8sp"
+            android:textStyle="bold" />
+
         <ProgressBar
             android:id="@+id/watchProgress"
             style="@android:style/Widget.ProgressBar.Horizontal"
@@ -32,15 +99,220 @@
             android:progressTint="#20E6A1"
             android:visibility="gone" />
     </FrameLayout>
-    <LinearLayout
-        android:layout_width="0dp"
+
+    <!-- Center content horizontal bounds -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glPillLeft"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:layout_marginStart="9dp"
-        android:orientation="vertical">
-        <TextView android:id="@+id/tvTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:fontFamily="serif" android:textColor="#FFFFFF" android:textSize="15sp" />
-        <TextView android:id="@+id/tvSize" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:textColor="#A5A5A5" android:textSize="10sp" />
-        <TextView android:id="@+id/tvStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="#BDBDBD" android:textSize="10sp" />
-    </LinearLayout>
-    <Button android:id="@+id/btnPlay" android:layout_width="70dp" android:layout_height="34dp" android:layout_marginStart="9dp" android:background="@drawable/play_button_bg" android:minWidth="0dp" android:minHeight="0dp" android:padding="0dp" android:text="Play" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
-</LinearLayout>
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.4250" />
+
+    <!-- Line 1: Title (Marquee) -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glTitleRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.7728" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glTitleTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.1470" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glTitleBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.3097" />
+
+    <TextView
+        android:id="@+id/tvTitle"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:gravity="center_vertical|start"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:singleLine="true"
+        android:ellipsize="marquee"
+        android:marqueeRepeatLimit="marquee_forever"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:freezesText="true"
+        android:scrollHorizontally="true"
+        android:textColor="#FFE599"
+        android:textSize="9.5sp"
+        android:textStyle="bold"
+        app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
+        app:layout_constraintRight_toRightOf="@id/glTitleRight"
+        app:layout_constraintTop_toTopOf="@id/glTitleTop"
+        app:layout_constraintBottom_toBottomOf="@id/glTitleBottom" />
+
+    <!-- Line 2: File Size -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glSizeRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.6800" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glSizeTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.3622" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glSizeBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.5092" />
+
+    <TextView
+        android:id="@+id/tvSize"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:gravity="center_vertical|start"
+        android:paddingStart="8dp"
+        android:paddingEnd="6dp"
+        android:singleLine="true"
+        android:ellipsize="none"
+        android:textColor="#FFEAA7"
+        android:textSize="8.5sp"
+        android:textStyle="bold"
+        app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
+        app:layout_constraintRight_toRightOf="@id/glSizeRight"
+        app:layout_constraintTop_toTopOf="@id/glSizeTop"
+        app:layout_constraintBottom_toBottomOf="@id/glSizeBottom" />
+
+    <!-- Line 3: Watch % -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glStatusRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.6491" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glStatusTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.5564" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glStatusBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.6877" />
+
+    <TextView
+        android:id="@+id/tvStatus"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:gravity="center_vertical|start"
+        android:paddingStart="8dp"
+        android:paddingEnd="6dp"
+        android:singleLine="true"
+        android:ellipsize="none"
+        android:textColor="#20E6A1"
+        android:textSize="8.5sp"
+        android:textStyle="bold"
+        app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
+        app:layout_constraintRight_toRightOf="@id/glStatusRight"
+        app:layout_constraintTop_toTopOf="@id/glStatusTop"
+        app:layout_constraintBottom_toBottomOf="@id/glStatusBottom" />
+
+    <!-- Line 4: Duration -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glDurationRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.5796" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glDurationTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.7349" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glDurationBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.8609" />
+
+    <TextView
+        android:id="@+id/tvDuration"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:gravity="center_vertical|start"
+        android:paddingStart="8dp"
+        android:paddingEnd="6dp"
+        android:singleLine="true"
+        android:ellipsize="none"
+        android:textColor="#FFEAA7"
+        android:textSize="8.5sp"
+        android:textStyle="bold"
+        app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
+        app:layout_constraintRight_toRightOf="@id/glDurationRight"
+        app:layout_constraintTop_toTopOf="@id/glDurationTop"
+        app:layout_constraintBottom_toBottomOf="@id/glDurationBottom" />
+
+    <!-- Right: Circular Play Touch Target over Gold Button -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glPlayLeft"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.8346" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glPlayRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.9428" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glPlayTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.3150" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glPlayBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.6824" />
+
+    <Button
+        android:id="@+id/btnPlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        app:backgroundTint="@null"
+        android:gravity="center"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:padding="0dp"
+        android:text=""
+        android:contentDescription="Play"
+        app:layout_constraintLeft_toLeftOf="@id/glPlayLeft"
+        app:layout_constraintRight_toRightOf="@id/glPlayRight"
+        app:layout_constraintTop_toTopOf="@id/glPlayTop"
+        app:layout_constraintBottom_toBottomOf="@id/glPlayBottom" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

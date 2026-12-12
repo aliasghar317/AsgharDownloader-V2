@@ -8,21 +8,7 @@
     android:layout_marginTop="5dp"
     android:layout_marginBottom="5dp">
 
-    <!-- Card Background maintaining exact luxury frame aspect ratio 1294:381 -->
-    <ImageView
-        android:id="@+id/ivCardBg"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:scaleType="fitXY"
-        android:src="@drawable/item_video_bg"
-        android:contentDescription="Card Background"
-        app:layout_constraintDimensionRatio="1294:381"
-        app:layout_constraintLeft_toLeftOf="parent"
-        app:layout_constraintRight_toRightOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent" />
-
-    <!-- Thumbnail guidelines: fitted snugly to the inner gold border on all 4 sides -->
+    <!-- Thumbnail guidelines: fitted behind the inner gold cutout frame window -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbLeft"
         android:layout_width="wrap_content"
@@ -51,7 +37,7 @@
         android:orientation="horizontal"
         app:layout_constraintGuide_percent="0.8635" />
 
-    <!-- Video Thumbnail inside rounded FrameLayout with clipToOutline -->
+    <!-- Video Thumbnail inside rounded FrameLayout: placed BEHIND the luxury card frame -->
     <FrameLayout
         android:id="@+id/flThumbContainer"
         android:layout_width="0dp"
@@ -93,12 +79,29 @@
             android:layout_width="match_parent"
             android:layout_height="3dp"
             android:layout_gravity="bottom"
+            android:layout_marginBottom="2dp"
             android:max="100"
             android:progress="0"
             android:progressBackgroundTint="#4A4A4A"
             android:progressTint="#20E6A1"
             android:visibility="gone" />
     </FrameLayout>
+
+    <!-- Card Background maintaining exact luxury frame aspect ratio 1294:381 (overlays thumbnail edges) -->
+    <ImageView
+        android:id="@+id/ivCardBg"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:scaleType="fitXY"
+        android:src="@drawable/item_video_bg"
+        android:contentDescription="Card Background"
+        android:clickable="false"
+        android:focusable="false"
+        app:layout_constraintDimensionRatio="1294:381"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent" />
 
     <!-- Center content horizontal bounds -->
     <androidx.constraintlayout.widget.Guideline
@@ -257,12 +260,12 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:gravity="center_vertical|start"
-        android:paddingStart="6dp"
-        android:paddingEnd="2dp"
+        android:paddingStart="2.5dp"
+        android:paddingEnd="1dp"
         android:singleLine="true"
         android:ellipsize="none"
         android:textColor="#FFEAA7"
-        android:textSize="7.5sp"
+        android:textSize="6.8sp"
         android:textStyle="bold"
         app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
         app:layout_constraintRight_toRightOf="@id/glDurationRight"

@@ -290,7 +290,7 @@ class DownloadService : Service() {
             val modeFile = File(workDir, MODE_FILE)
             val savedMode = if (isResume) runCatching { modeFile.readText().trim() }.getOrDefault("") else ""
             val plan = when {
-                platform != "YouTube" -> listOf("normal")
+                platform != "YouTube" -> if (isResume) listOf("normal") else listOf("normal", "retry")
                 savedMode == "full" -> listOf("full")
                 // The fast route can be switched off from the settings file.
                 !com.asghar.downloader.utils.RemoteConfig.feature(this, "fast_youtube", true) ->
@@ -409,15 +409,19 @@ class DownloadService : Service() {
                         }
                         val canFallBack = index < plan.lastIndex && !f.transferStarted
                         if (!canFallBack) throw (f.cause as? Exception ?: f)
-                        // Fast route was refused before any data arrived: start the full route from a clean folder.
+                        // Fast route or transient pass failure before any data arrived: start from a clean folder.
                         if (!isResume) {
                             workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
                         }
+                        val fallbackMsg = if (platform == "YouTube") fallbackNote(f.message) else "Reconnecting to server, please wait…"
                         updateTask(
                             id, progress = 0, status = "downloading", downloadedBytes = 0L, totalBytes = 0L,
                             speed = "", eta = "", sizeLabel = "",
-                            error = fallbackNote(f.message)
+                            error = fallbackMsg
                         )
+                        if (platform != "YouTube") {
+                            try { Thread.sleep(1000) } catch (_: InterruptedException) {}
+                        }
                         break
                     }
                 }
@@ -927,7 +931,8 @@ class DownloadService : Service() {
             // Fast responsive timeouts for social networks
             request.addOption("--retries", "3")
             request.addOption("--fragment-retries", "3")
-            request.addOption("--socket-timeout", "10")
+            request.addOption("--extractor-retries", "3")
+            request.addOption("--socket-timeout", "15")
         } else if (fast) {
             // The fast route must answer quickly, so it does not retry inside
             // yt-dlp. When it is refused the app itself moves on to the next
@@ -1126,7 +1131,7 @@ class DownloadService : Service() {
             l.contains("asghar_dead_custom") ->
                 "Your cookie set \"$setName\" is no longer accepted by YouTube - that sign-in session has ended." +
                     "$vpnHint Export fresh cookies in YouTube Sign-in, then retry."
-            l.contains("__main__") || l.contains("libpython.so") ->
+            (l.contains("can't find '__main__'") || l.contains("no module named '__main__'") || l.contains("cannot find '__main__'")) || l.contains("libpython.so") ->
                 "Downloader engine setup failed. Update the engine and try again."
             l.contains("yt-dlp version") && l.contains("warning") && !l.contains("error") ->
                 "The download engine is outdated. Open Downloads and tap the update button, then retry."

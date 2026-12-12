@@ -43,9 +43,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_vertical|start"
-                android:layout_marginStart="102dp"
+                android:layout_marginStart="101dp"
                 android:layout_marginEnd="65dp"
-                android:layout_marginBottom="4dp"
+                android:layout_marginBottom="3dp"
                 android:singleLine="true"
                 android:ellipsize="marquee"
                 android:marqueeRepeatLimit="marquee_forever"
@@ -55,7 +55,7 @@
                 android:scrollHorizontally="true"
                 android:text="YouTube Videos"
                 android:textColor="#FFE894"
-                android:textSize="17.5sp"
+                android:textSize="16.5sp"
                 android:textStyle="bold" />
         </FrameLayout>
 

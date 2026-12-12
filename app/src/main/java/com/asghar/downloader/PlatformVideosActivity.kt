@@ -69,6 +69,7 @@ class PlatformVideosActivity : AppCompatActivity() {
         findViewById<ImageView>(R.id.ivPlatformBg)?.setImageResource(bgRes)
 
         val tvTitle = findViewById<TextView>(R.id.tvTitle)
+        tvTitle.typeface = BrandTypefaces.bold(this)
         tvTitle.text = platform
         tvTitle.isSelected = true
 
@@ -194,13 +195,15 @@ class PlatformVideosActivity : AppCompatActivity() {
             } else {
                 holder.qualityBadge.visibility = View.VISIBLE
                 holder.qualityBadge.typeface = boldFace
-                holder.qualityBadge.text = when (task.quality.lowercase()) {
-                    "4k" -> "4K"
-                    "1080p" -> "1080P"
-                    "720p" -> "720P"
-                    "480p" -> "480P"
-                    "360p" -> "360P"
-                    "240p" -> "240P"
+                val q = task.quality.lowercase().trim()
+                holder.qualityBadge.text = when {
+                    q == "4k" -> "4K"
+                    q == "1080p" || q == "1080" -> "1080P"
+                    q == "720p" || q == "720" -> "720P"
+                    q == "480p" || q == "480" -> "480P"
+                    q == "360p" || q == "360" -> "360P"
+                    q == "240p" || q == "240" -> "240P"
+                    q.isNotBlank() && q.all { it.isDigit() } -> "${q}P"
                     else -> task.quality.uppercase().ifBlank { "HD" }
                 }
             }
@@ -253,8 +256,11 @@ class PlatformVideosActivity : AppCompatActivity() {
 
         private fun resolveDurationMs(outputPath: String): Long = runCatching {
             val retriever = MediaMetadataRetriever()
-            val uri = if (outputPath.contains("://")) Uri.parse(outputPath) else Uri.fromFile(File(outputPath))
-            retriever.setDataSource(this@PlatformVideosActivity, uri)
+            if (outputPath.startsWith("content://")) {
+                retriever.setDataSource(this@PlatformVideosActivity, Uri.parse(outputPath))
+            } else {
+                retriever.setDataSource(outputPath)
+            }
             val timeStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
             retriever.release()
             timeStr?.toLongOrNull() ?: 0L

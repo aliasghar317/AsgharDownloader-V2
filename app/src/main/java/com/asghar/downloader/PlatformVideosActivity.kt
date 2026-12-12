@@ -209,7 +209,22 @@ class PlatformVideosActivity : AppCompatActivity() {
             }
 
             loadThumb(holder.thumb, task.thumbnailUrl, task.outputPath)
-            holder.play.setOnClickListener { play(task) }
+            holder.play.setOnTouchListener { v, event ->
+                when (event.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        v.animate().scaleX(0.82f).scaleY(0.82f).setDuration(80).start()
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        v.animate().scaleX(1.0f).scaleY(1.0f).setDuration(120).withEndAction {
+                            play(task)
+                        }.start()
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        v.animate().scaleX(1.0f).scaleY(1.0f).setDuration(120).start()
+                    }
+                }
+                true
+            }
             holder.itemView.setOnClickListener { play(task) }
             holder.itemView.setOnLongClickListener {
                 androidx.appcompat.app.AlertDialog.Builder(this@PlatformVideosActivity)
@@ -255,15 +270,27 @@ class PlatformVideosActivity : AppCompatActivity() {
         }
 
         private fun resolveDurationMs(outputPath: String): Long = runCatching {
+            if (outputPath.isBlank()) return@runCatching 0L
             val retriever = MediaMetadataRetriever()
-            if (outputPath.startsWith("content://")) {
-                retriever.setDataSource(this@PlatformVideosActivity, Uri.parse(outputPath))
-            } else {
-                retriever.setDataSource(outputPath)
+            try {
+                if (outputPath.startsWith("content://")) {
+                    val uri = Uri.parse(outputPath)
+                    contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                        retriever.setDataSource(pfd.fileDescriptor)
+                    } ?: retriever.setDataSource(this@PlatformVideosActivity, uri)
+                } else {
+                    val file = File(outputPath)
+                    if (file.exists()) {
+                        retriever.setDataSource(file.absolutePath)
+                    } else {
+                        retriever.setDataSource(outputPath)
+                    }
+                }
+                val timeStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                timeStr?.toLongOrNull() ?: 0L
+            } finally {
+                retriever.release()
             }
-            val timeStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-            retriever.release()
-            timeStr?.toLongOrNull() ?: 0L
         }.getOrDefault(0L)
 
         private fun play(task: DownloadStore.Task) {
@@ -306,7 +333,7 @@ class PlatformVideosActivity : AppCompatActivity() {
             val status: TextView = v.findViewById(R.id.tvStatus)
             val duration: TextView = v.findViewById(R.id.tvDuration)
             val qualityBadge: TextView = v.findViewById(R.id.tvQualityBadge)
-            val play: Button = v.findViewById(R.id.btnPlay)
+            val play: View = v.findViewById(R.id.btnPlay)
             val watchProgress: ProgressBar = v.findViewById(R.id.watchProgress)
         }
     }

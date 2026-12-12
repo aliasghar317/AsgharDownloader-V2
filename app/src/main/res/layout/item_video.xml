@@ -22,34 +22,34 @@
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent" />
 
-    <!-- Thumbnail guidelines: fitted snugly inside the gold frame -->
+    <!-- Thumbnail guidelines: fitted snugly to the inner gold border on all 4 sides -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbLeft"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.0456" />
+        app:layout_constraintGuide_percent="0.0450" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbRight"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.3624" />
+        app:layout_constraintGuide_percent="0.3632" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbTop"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.1444" />
+        app:layout_constraintGuide_percent="0.1425" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.8530" />
+        app:layout_constraintGuide_percent="0.8635" />
 
     <!-- Video Thumbnail inside rounded FrameLayout with clipToOutline -->
     <FrameLayout
@@ -230,13 +230,13 @@
         app:layout_constraintTop_toTopOf="@id/glStatusTop"
         app:layout_constraintBottom_toBottomOf="@id/glStatusBottom" />
 
-    <!-- Line 4: Duration -->
+    <!-- Line 4: Duration (Extended for full duration time display) -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glDurationRight"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.5796" />
+        app:layout_constraintGuide_percent="0.6650" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glDurationTop"
@@ -269,47 +269,44 @@
         app:layout_constraintTop_toTopOf="@id/glDurationTop"
         app:layout_constraintBottom_toBottomOf="@id/glDurationBottom" />
 
-    <!-- Right: Circular Play Touch Target over Gold Button -->
+    <!-- Right: Circular Play Button with golden graphic and press animation -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glPlayLeft"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.8346" />
+        app:layout_constraintGuide_percent="0.8307" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glPlayRight"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.9428" />
+        app:layout_constraintGuide_percent="0.9467" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glPlayTop"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.3150" />
+        app:layout_constraintGuide_percent="0.3045" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glPlayBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.6824" />
+        app:layout_constraintGuide_percent="0.6982" />
 
-    <Button
+    <ImageView
         android:id="@+id/btnPlay"
         android:layout_width="0dp"
         android:layout_height="0dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/btn_play_gold"
         android:background="?attr/selectableItemBackgroundBorderless"
-        app:backgroundTint="@null"
-        android:gravity="center"
-        android:minWidth="0dp"
-        android:minHeight="0dp"
-        android:padding="0dp"
-        android:text=""
         android:contentDescription="Play"
+        app:layout_constraintDimensionRatio="1:1"
         app:layout_constraintLeft_toLeftOf="@id/glPlayLeft"
         app:layout_constraintRight_toRightOf="@id/glPlayRight"
         app:layout_constraintTop_toTopOf="@id/glPlayTop"

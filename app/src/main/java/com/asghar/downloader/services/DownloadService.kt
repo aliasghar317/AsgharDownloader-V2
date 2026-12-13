@@ -312,10 +312,10 @@ class DownloadService : Service() {
             // When custom cookies are saved: try active custom set first, then fallback to token-free (NO_COOKIES).
             // When on normal connection or VPN without custom cookies: NO_COOKIES with token-free clients (visionos)
             // starts in 1-2 seconds with zero challenge or login overhead.
-            val fastAttempts = (if (hasCustomCookies) listOf(activeSet, NO_COOKIES) else listOf(NO_COOKIES, "")).distinct()
+            val fastAttempts = (if (hasCustomCookies) listOf(activeSet, "", NO_COOKIES) else listOf("", NO_COOKIES)).distinct()
             val fullAttempts = when {
-                hasCustomCookies -> (listOf(activeSet, NO_COOKIES) + otherSets + "").distinct()
-                else -> (listOf(NO_COOKIES, "") + otherSets).distinct()
+                hasCustomCookies -> (listOf(activeSet, "") + otherSets + NO_COOKIES).distinct()
+                else -> (listOf("", NO_COOKIES) + otherSets).distinct()
             }
             // A set whose session YouTube no longer accepts is skipped, but only
             // when that is already known. An unknown set is still used, so the

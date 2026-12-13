@@ -262,17 +262,20 @@ class DownloadService : Service() {
                 error = ""
             )
 
-            // Thumbnail/title preview for social sites only; YouTube gets both from yt-dlp itself,
-            // so no extra page is downloaded in the background before the real download begins.
+            var targetUrl = url
+            // Thumbnail/title preview for social sites only; YouTube gets both from yt-dlp itself.
+            // Also resolves short/share redirects (e.g. fb.watch or facebook.com/share/)
+            // into canonical direct video/reel URLs before yt-dlp runs.
             if (platform != "YouTube" && !isResume) {
-                thread(name = "meta-$id", isDaemon = true) {
-                    val meta = LinkMetadataFetcher.fetch(url)
-                    val cleaned = DownloadStore.cleanTitle(meta.title)
-                    val generic = cleaned.equals("facebook", true) || cleaned.equals("instagram", true) ||
-                        cleaned.equals("youtube", true) || cleaned.equals("video", true)
-                    if (meta.thumbnailUrl.isNotBlank() || (cleaned.isNotBlank() && !generic)) {
-                        updateTask(id, title = cleaned.takeIf { it.isNotBlank() && !generic }, thumbnailUrl = meta.thumbnailUrl)
-                    }
+                val meta = LinkMetadataFetcher.fetch(url)
+                val cleaned = DownloadStore.cleanTitle(meta.title)
+                val generic = cleaned.equals("facebook", true) || cleaned.equals("instagram", true) ||
+                    cleaned.equals("youtube", true) || cleaned.equals("video", true)
+                if (meta.thumbnailUrl.isNotBlank() || (cleaned.isNotBlank() && !generic)) {
+                    updateTask(id, title = cleaned.takeIf { it.isNotBlank() && !generic }, thumbnailUrl = meta.thumbnailUrl)
+                }
+                if (meta.canonicalUrl.isNotBlank() && meta.canonicalUrl.startsWith("http")) {
+                    targetUrl = meta.canonicalUrl
                 }
             }
 
@@ -290,7 +293,7 @@ class DownloadService : Service() {
             val modeFile = File(workDir, MODE_FILE)
             val savedMode = if (isResume) runCatching { modeFile.readText().trim() }.getOrDefault("") else ""
             val plan = when {
-                platform != "YouTube" -> if (isResume) listOf("normal") else listOf("normal", "retry")
+                platform != "YouTube" -> listOf("normal")
                 savedMode == "full" -> listOf("full")
                 // The fast route can be switched off from the settings file.
                 !com.asghar.downloader.utils.RemoteConfig.feature(this, "fast_youtube", true) ->
@@ -365,7 +368,7 @@ class DownloadService : Service() {
                     val setToUse = cookieSet
                     try {
                         runPass(
-                            id, url, quality, workDir, processId, mode,
+                            id, targetUrl, quality, workDir, processId, mode,
                             prev?.downloadedBytes ?: 0L, prev?.totalBytes ?: 0L,
                             { current() }, setToUse
                         )
@@ -470,7 +473,7 @@ class DownloadService : Service() {
             if (current()) {
                 val cur = DownloadStore.get(this, id)
                 if (cur != null && cur.status != "paused") {
-                    updateTask(id, status = "failed", speed = "", eta = "", error = friendlyError(e.message, url))
+                    updateTask(id, status = "failed", speed = "", eta = "", error = friendlyError(e.message, targetUrl))
                 }
                 runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
             }
@@ -929,10 +932,10 @@ class DownloadService : Service() {
         if (platform != "YouTube") {
             request.addOption("--no-warnings")
             // Fast responsive timeouts for social networks
-            request.addOption("--retries", "3")
+            request.addOption("--retries", "2")
             request.addOption("--fragment-retries", "3")
-            request.addOption("--extractor-retries", "3")
-            request.addOption("--socket-timeout", "15")
+            request.addOption("--socket-timeout", "10")
+            request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
         } else if (fast) {
             // The fast route must answer quickly, so it does not retry inside
             // yt-dlp. When it is refused the app itself moves on to the next
@@ -1094,7 +1097,7 @@ class DownloadService : Service() {
             .replace(Regex("^ERROR:\\s*", RegexOption.IGNORE_CASE), "")
             .replace(Regex("\\[[a-zA-Z0-9_:-]+\\]\\s*"), "")
             .replace(Regex("/data/(?:app|user)/[^\\s]+"), "")
-            .replace(Regex("\\(caused by[^)]+\\)", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\(caused by.*", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""[\r\n]"""), " ")
             .trim()
             .take(160)
@@ -1114,16 +1117,19 @@ class DownloadService : Service() {
         val realDetail = extractRealDetail(raw)
         return when {
             l.contains("unable to download webpage") && (l.contains("302") || l.contains("redirect loop")) ->
-                if (vpnActive) "The site sent a redirect that never ends (HTTP 302). Turn the VPN off and retry."
+                if (youtube && vpnActive) "The site sent a redirect that never ends (HTTP 302). Turn the VPN off and retry."
+                else if (realDetail.isNotBlank()) realDetail
                 else "The site sent a redirect loop (HTTP 302). The link may be private or restricted."
             l.contains("unable to download webpage") && l.contains("403") ->
-                if (vpnActive) "The site refused the request (HTTP 403). Turn the VPN off and retry."
+                if (youtube && vpnActive) "The site refused the request (HTTP 403). Turn the VPN off and retry."
+                else if (realDetail.isNotBlank()) realDetail
                 else "The site refused the request (HTTP 403). The video may be restricted or private."
             l.contains("unable to download webpage") && l.contains("404") ->
-                "The page was not found (HTTP 404). The link may be wrong or the post may be private."
+                if (realDetail.isNotBlank()) realDetail
+                else "The page was not found (HTTP 404). The link may be wrong or the post may be private."
             l.contains("unable to download webpage") ->
-                if (vpnActive) "The page could not be opened. Check the link, or turn the VPN off and retry."
-                else if (realDetail.isNotBlank()) "Could not open page: $realDetail"
+                if (realDetail.isNotBlank()) realDetail
+                else if (youtube && vpnActive) "The page could not be opened. Check the link, or turn the VPN off and retry."
                 else "The page could not be opened. Check the link or try again."
             l.contains("asghar_dead_builtin") ->
                 "The built-in cookies are no longer accepted by YouTube - that sign-in session has ended." +
@@ -1189,18 +1195,20 @@ class DownloadService : Service() {
                 "The video and audio streams could not be combined. Try another quality and retry."
             l.contains("http error 403") || l.contains("forbidden") ->
                 if (youtube && ownCookies) "The site refused the download (403). Your cookies \"$setName\" may be blocked - add a fresh set in YouTube Sign-in and retry."
-                else if (vpnActive) "The site refused the download (403). Turn the VPN off or refresh cookies, then retry."
-                else if (realDetail.isNotBlank()) "Server refused request: $realDetail"
+                else if (youtube && vpnActive) "The site refused the download (403). Turn the VPN off or refresh cookies, then retry."
+                else if (realDetail.isNotBlank()) realDetail
                 else "The site refused the download (403). The link may be private or expired."
             l.contains("http error 429") || l.contains("too many requests") ->
-                "Too many requests from this site. Wait a moment and retry."
+                if (realDetail.isNotBlank()) realDetail
+                else "Too many requests from this site. Wait a moment and retry."
             l.contains("no space left") -> "Not enough storage space on the phone."
             l.contains("unable to resolve host") || l.contains("name resolution") ||
                 l.contains("network is unreachable") || l.contains("connection reset") || l.contains("urlopen error") ->
-                if (realDetail.isNotBlank()) "Connection error: $realDetail"
+                if (realDetail.isNotBlank()) realDetail
                 else "Connection problem. Check your internet connection and retry."
             l.contains("timed out") ->
-                "Connection timed out. Tap Retry to try again."
+                if (realDetail.isNotBlank()) "$realDetail. Tap Retry."
+                else "Connection timed out. Tap Retry to try again."
             realDetail.isNotBlank() -> realDetail
             msg.isBlank() -> "Download failed. Please try again."
             else -> msg.replace(Regex("/data/(?:app|user)/[^\\s]+"), "app runtime")

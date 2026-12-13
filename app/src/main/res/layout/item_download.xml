@@ -8,27 +8,13 @@
     android:layout_marginTop="5dp"
     android:layout_marginBottom="5dp">
 
-    <!-- Card Background maintaining exact luxury frame aspect ratio 1600:544 -->
-    <ImageView
-        android:id="@+id/ivCardBg"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:scaleType="fitXY"
-        android:src="@drawable/item_download_bg"
-        android:contentDescription="Card Background"
-        app:layout_constraintDimensionRatio="1600:544"
-        app:layout_constraintLeft_toLeftOf="parent"
-        app:layout_constraintRight_toRightOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent" />
-
-    <!-- Thumbnail guidelines: fitted snugly inside the gold frame -->
+    <!-- Thumbnail guidelines: fitted behind the inner gold cutout frame window with zero gaps -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbLeft"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.0630" />
+        app:layout_constraintGuide_percent="0.0475" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbRight"
@@ -42,22 +28,21 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.2000" />
+        app:layout_constraintGuide_percent="0.0940" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.6960" />
+        app:layout_constraintGuide_percent="0.9040" />
 
-    <!-- Video Thumbnail inside rounded FrameLayout with clipToOutline to prevent rectangular corners sticking out -->
+    <!-- Video Thumbnail inside FrameLayout: placed BEHIND the luxury card frame -->
     <FrameLayout
         android:id="@+id/flThumbContainer"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="@drawable/thumb_rounded_bg"
-        android:clipToOutline="true"
+        android:background="#000000"
         app:layout_constraintLeft_toLeftOf="@id/glThumbLeft"
         app:layout_constraintRight_toRightOf="@id/glThumbRight"
         app:layout_constraintTop_toTopOf="@id/glThumbTop"
@@ -70,35 +55,86 @@
             android:scaleType="centerCrop"
             android:src="@drawable/thumb_placeholder"
             android:contentDescription="Video thumbnail" />
-
-        <TextView
-            android:id="@+id/tvQualityBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|start"
-            android:layout_margin="3dp"
-            android:background="#D9000000"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:paddingTop="1dp"
-            android:paddingBottom="1dp"
-            android:text="720P"
-            android:textColor="#FFD700"
-            android:textSize="8sp"
-            android:textStyle="bold" />
-
-        <ProgressBar
-            android:id="@+id/watchProgress"
-            style="@android:style/Widget.ProgressBar.Horizontal"
-            android:layout_width="match_parent"
-            android:layout_height="3dp"
-            android:layout_gravity="bottom"
-            android:max="100"
-            android:progress="0"
-            android:progressBackgroundTint="#4A4A4A"
-            android:progressTint="#20E6A1"
-            android:visibility="gone" />
     </FrameLayout>
+
+    <!-- Card Background maintaining exact luxury frame aspect ratio 1600:544 (drawn ON TOP of thumbnail) -->
+    <ImageView
+        android:id="@+id/ivCardBg"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:scaleType="fitXY"
+        android:src="@drawable/item_download_bg"
+        android:contentDescription="Card Background"
+        android:clickable="false"
+        android:focusable="false"
+        app:layout_constraintDimensionRatio="H,1600:544"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent" />
+
+    <!-- Inner frame window guidelines: for elements sitting cleanly inside the visible cutout window -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glWindowLeft"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.0520" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glWindowRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.3700" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glWindowTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.1050" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glWindowBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.8930" />
+
+    <!-- Quality Badge in top-left corner of visible window -->
+    <TextView
+        android:id="@+id/tvQualityBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="3dp"
+        android:layout_marginTop="3dp"
+        android:background="#D9000000"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:text="720P"
+        android:textColor="#FFD700"
+        android:textSize="8sp"
+        android:textStyle="bold"
+        app:layout_constraintLeft_toLeftOf="@id/glWindowLeft"
+        app:layout_constraintTop_toTopOf="@id/glWindowTop" />
+
+    <!-- Watch Progress Bar: fitted precisely inside the bottom of the visible frame window -->
+    <ProgressBar
+        android:id="@+id/watchProgress"
+        style="@android:style/Widget.ProgressBar.Horizontal"
+        android:layout_width="0dp"
+        android:layout_height="3.5dp"
+        android:max="100"
+        android:progress="0"
+        android:progressBackgroundTint="#4A4A4A"
+        android:progressTint="#20E6A1"
+        android:visibility="gone"
+        app:layout_constraintLeft_toLeftOf="@id/glWindowLeft"
+        app:layout_constraintRight_toRightOf="@id/glWindowRight"
+        app:layout_constraintBottom_toBottomOf="@id/glWindowBottom" />
 
     <!-- Center content horizontal bounds -->
     <androidx.constraintlayout.widget.Guideline

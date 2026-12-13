@@ -127,6 +127,7 @@
         style="@android:style/Widget.ProgressBar.Horizontal"
         android:layout_width="0dp"
         android:layout_height="3.5dp"
+        android:layout_marginBottom="1dp"
         android:max="100"
         android:progress="0"
         android:progressBackgroundTint="#4A4A4A"
@@ -272,7 +273,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.5788" />
+        app:layout_constraintGuide_percent="0.5950" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glDurationTop"
@@ -293,12 +294,14 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:gravity="center_vertical|start"
+        android:layout_marginTop="1dp"
+        android:layout_marginStart="1dp"
         android:paddingStart="2dp"
         android:paddingEnd="2dp"
         android:singleLine="true"
         android:ellipsize="none"
         android:textColor="#FFEAA7"
-        android:textSize="5.8sp"
+        android:textSize="6.8sp"
         android:textStyle="bold"
         app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
         app:layout_constraintRight_toRightOf="@id/glDurationRight"

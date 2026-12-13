@@ -8,42 +8,41 @@
     android:layout_marginTop="5dp"
     android:layout_marginBottom="5dp">
 
-    <!-- Thumbnail guidelines: fitted behind the inner gold cutout frame window -->
+    <!-- Thumbnail guidelines: fitted behind the inner gold cutout frame window with zero gaps -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbLeft"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.0450" />
+        app:layout_constraintGuide_percent="0.0425" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbRight"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.3632" />
+        app:layout_constraintGuide_percent="0.3660" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbTop"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.1425" />
+        app:layout_constraintGuide_percent="0.1410" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.8635" />
+        app:layout_constraintGuide_percent="0.8640" />
 
-    <!-- Video Thumbnail inside rounded FrameLayout: placed BEHIND the luxury card frame -->
+    <!-- Video Thumbnail inside FrameLayout: placed BEHIND the luxury card frame -->
     <FrameLayout
         android:id="@+id/flThumbContainer"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="@drawable/thumb_rounded_bg"
-        android:clipToOutline="true"
+        android:background="#000000"
         app:layout_constraintLeft_toLeftOf="@id/glThumbLeft"
         app:layout_constraintRight_toRightOf="@id/glThumbRight"
         app:layout_constraintTop_toTopOf="@id/glThumbTop"
@@ -62,7 +61,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
-            android:layout_margin="3dp"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="4dp"
             android:background="#D9000000"
             android:paddingStart="4dp"
             android:paddingEnd="4dp"
@@ -77,9 +77,8 @@
             android:id="@+id/watchProgress"
             style="@android:style/Widget.ProgressBar.Horizontal"
             android:layout_width="match_parent"
-            android:layout_height="3dp"
+            android:layout_height="3.5dp"
             android:layout_gravity="bottom"
-            android:layout_marginBottom="2dp"
             android:max="100"
             android:progress="0"
             android:progressBackgroundTint="#4A4A4A"
@@ -97,7 +96,7 @@
         android:contentDescription="Card Background"
         android:clickable="false"
         android:focusable="false"
-        app:layout_constraintDimensionRatio="1294:381"
+        app:layout_constraintDimensionRatio="H,1294:381"
         app:layout_constraintLeft_toLeftOf="parent"
         app:layout_constraintRight_toRightOf="parent"
         app:layout_constraintTop_toTopOf="parent"
@@ -260,12 +259,12 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:gravity="center_vertical|start"
-        android:paddingStart="2.5dp"
-        android:paddingEnd="1dp"
+        android:paddingStart="2dp"
+        android:paddingEnd="2dp"
         android:singleLine="true"
         android:ellipsize="none"
         android:textColor="#FFEAA7"
-        android:textSize="6.8sp"
+        android:textSize="5.8sp"
         android:textStyle="bold"
         app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
         app:layout_constraintRight_toRightOf="@id/glDurationRight"

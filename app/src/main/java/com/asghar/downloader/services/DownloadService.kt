@@ -382,6 +382,25 @@ class DownloadService : Service() {
                     } catch (f: PassFailure) {
                         if (!current() || paused()) return
                         val msg = f.message.orEmpty().lowercase()
+                        val isRuntimeCorruption = !f.transferStarted && (
+                            msg.contains("zipimport") || msg.contains("bad local file header") ||
+                            msg.contains("zipimporterror") || msg.contains("can't find '__main__'")
+                        )
+                        if (isRuntimeCorruption) {
+                            Log.w(TAG, "Runtime archive corrupted ($msg); auto-restoring bundled engine and retrying pass immediately")
+                            YoutubeDLManager.forceRestoreBundled(this@DownloadService)
+                            try {
+                                runPass(
+                                    id, targetUrl, quality, workDir, processId, mode,
+                                    prev?.downloadedBytes ?: 0L, prev?.totalBytes ?: 0L,
+                                    { current() }, setToUse
+                                )
+                                finished = true
+                                break@outer
+                            } catch (retryF: PassFailure) {
+                                throw (retryF.cause as? Exception ?: retryF)
+                            }
+                        }
                         val isSessionRefusal = msg.contains("sign in") || msg.contains("not a bot") ||
                             msg.contains("account cookies") || msg.contains("cookies have expired") ||
                             msg.contains("cookies are no longer valid")
@@ -507,6 +526,16 @@ class DownloadService : Service() {
         val started = java.util.concurrent.atomic.AtomicBoolean(false)
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        // Ensure runtime archive is complete and valid before launching yt-dlp.
+        synchronized(YoutubeDLManager.RUNTIME_LOCK) {
+            val runtimeDir = File(File(noBackupFilesDir, "youtubedl-android"), "yt-dlp")
+            val runtimeFile = File(runtimeDir, "yt-dlp")
+            if (runtimeFile.exists() && !YoutubeDLManager.isUsableRuntime(runtimeFile)) {
+                Log.w(TAG, "Runtime on disk looks incomplete before pass; restoring bundled yt-dlp")
+                YoutubeDLManager.forceRestoreBundled(this)
+            }
+        }
 
         // Start watchdog: a download must never sit on "Starting…" forever.
         //  - fast route: 35 s probe for token-free clients.
@@ -1137,7 +1166,7 @@ class DownloadService : Service() {
             l.contains("asghar_dead_custom") ->
                 "Your cookie set \"$setName\" is no longer accepted by YouTube - that sign-in session has ended." +
                     "$vpnHint Export fresh cookies in YouTube Sign-in, then retry."
-            (l.contains("can't find '__main__'") || l.contains("no module named '__main__'") || l.contains("cannot find '__main__'")) || l.contains("libpython.so") ->
+            (l.contains("can't find '__main__'") || l.contains("no module named '__main__'") || l.contains("cannot find '__main__'")) || l.contains("libpython.so") || l.contains("zipimport") || l.contains("bad local file header") || l.contains("zipimporterror") ->
                 "Downloader engine setup failed. Update the engine and try again."
             l.contains("yt-dlp version") && l.contains("warning") && !l.contains("error") ->
                 "The download engine is outdated. Open Downloads and tap the update button, then retry."

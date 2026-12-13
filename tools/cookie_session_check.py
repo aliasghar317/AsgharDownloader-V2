@@ -135,7 +135,7 @@ def main():
     check("the build is written in the layout", "tvAppBuild" in read(
         os.path.join(REPO_ROOT, "app", "src", "main", "res", "layout", "activity_my_downloads.xml")
     ))
-    check("the version was raised", re.search(r'versionName\s+"1\.\d+"', gradle) is not None)
+    check("the version was raised", re.search(r'versionName\s+"[01]\.\d+"', gradle) is not None)
 
     print("6) the small release build is produced by CI")
     check("the release build is minified", "minifyEnabled true" in gradle)

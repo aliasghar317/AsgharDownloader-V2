@@ -459,6 +459,7 @@ object CookieStore {
         dir.mkdirs()
         val file = customFilePath(ctx, finalName)
         file.writeText(buildFile(lines))
+        CookieSessionCheck.clearDead(ctx, file)
         if (!names.contains(finalName)) names.add(finalName)
         saveCustomNames(ctx, names)
         setActiveCustomName(ctx, finalName)
@@ -485,7 +486,9 @@ object CookieStore {
             setActiveCustomName(ctx, "")
             return true
         }
-        if (!customFilePath(ctx, name).exists()) return false
+        val file = customFilePath(ctx, name)
+        if (!file.exists()) return false
+        CookieSessionCheck.clearDead(ctx, file)
         setActiveCustomName(ctx, name)
         return true
     }

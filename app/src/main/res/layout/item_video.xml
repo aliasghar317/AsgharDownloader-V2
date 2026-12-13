@@ -55,35 +55,6 @@
             android:scaleType="centerCrop"
             android:src="@drawable/thumb_placeholder"
             android:contentDescription="Video thumbnail" />
-
-        <TextView
-            android:id="@+id/tvQualityBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|start"
-            android:layout_marginStart="4dp"
-            android:layout_marginTop="4dp"
-            android:background="#D9000000"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:paddingTop="1dp"
-            android:paddingBottom="1dp"
-            android:text="720P"
-            android:textColor="#FFD700"
-            android:textSize="8sp"
-            android:textStyle="bold" />
-
-        <ProgressBar
-            android:id="@+id/watchProgress"
-            style="@android:style/Widget.ProgressBar.Horizontal"
-            android:layout_width="match_parent"
-            android:layout_height="3.5dp"
-            android:layout_gravity="bottom"
-            android:max="100"
-            android:progress="0"
-            android:progressBackgroundTint="#4A4A4A"
-            android:progressTint="#20E6A1"
-            android:visibility="gone" />
     </FrameLayout>
 
     <!-- Card Background maintaining exact luxury frame aspect ratio 1294:381 (overlays thumbnail edges) -->
@@ -101,6 +72,69 @@
         app:layout_constraintRight_toRightOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent" />
+
+    <!-- Inner frame window guidelines: for elements sitting cleanly inside the visible cutout window -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glWindowLeft"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.0470" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glWindowRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.3620" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glWindowTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.1460" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/glWindowBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.8580" />
+
+    <!-- Quality Badge in top-left corner of visible window -->
+    <TextView
+        android:id="@+id/tvQualityBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="3dp"
+        android:layout_marginTop="3dp"
+        android:background="#D9000000"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:text="720P"
+        android:textColor="#FFD700"
+        android:textSize="8sp"
+        android:textStyle="bold"
+        app:layout_constraintLeft_toLeftOf="@id/glWindowLeft"
+        app:layout_constraintTop_toTopOf="@id/glWindowTop" />
+
+    <!-- Watch Progress Bar: fitted precisely inside the bottom of the visible frame window -->
+    <ProgressBar
+        android:id="@+id/watchProgress"
+        style="@android:style/Widget.ProgressBar.Horizontal"
+        android:layout_width="0dp"
+        android:layout_height="3.5dp"
+        android:max="100"
+        android:progress="0"
+        android:progressBackgroundTint="#4A4A4A"
+        android:progressTint="#20E6A1"
+        android:visibility="gone"
+        app:layout_constraintLeft_toLeftOf="@id/glWindowLeft"
+        app:layout_constraintRight_toRightOf="@id/glWindowRight"
+        app:layout_constraintBottom_toBottomOf="@id/glWindowBottom" />
 
     <!-- Center content horizontal bounds -->
     <androidx.constraintlayout.widget.Guideline

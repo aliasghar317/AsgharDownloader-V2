@@ -14,28 +14,28 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.0475" />
+        app:layout_constraintGuide_percent="0.0630" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbRight"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.3760" />
+        app:layout_constraintGuide_percent="0.3750" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbTop"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.0940" />
+        app:layout_constraintGuide_percent="0.2000" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glThumbBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.9040" />
+        app:layout_constraintGuide_percent="0.6960" />
 
     <!-- Video Thumbnail inside FrameLayout: placed BEHIND the luxury card frame -->
     <FrameLayout
@@ -79,28 +79,28 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.0520" />
+        app:layout_constraintGuide_percent="0.0680" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glWindowRight"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.3700" />
+        app:layout_constraintGuide_percent="0.3720" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glWindowTop"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.1050" />
+        app:layout_constraintGuide_percent="0.2060" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glWindowBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.8930" />
+        app:layout_constraintGuide_percent="0.6890" />
 
     <!-- Quality Badge in top-left corner of visible window -->
     <TextView

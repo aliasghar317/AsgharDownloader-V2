@@ -266,19 +266,18 @@ class DownloadService : Service() {
                 error = ""
             )
 
-            // Thumbnail/title preview for social sites only; YouTube gets both from yt-dlp itself.
-            // Also resolves short/share redirects (e.g. fb.watch or facebook.com/share/)
-            // into canonical direct video/reel URLs before yt-dlp runs.
+            // Thumbnail/title preview for social sites in background daemon thread;
+            // YouTube gets both from yt-dlp itself.
+            // Runs asynchronously so the download worker thread launches yt-dlp instantly without delay.
             if (platform != "YouTube" && !isResume) {
-                val meta = LinkMetadataFetcher.fetch(url)
-                val cleaned = DownloadStore.cleanTitle(meta.title)
-                val generic = cleaned.equals("facebook", true) || cleaned.equals("instagram", true) ||
-                    cleaned.equals("youtube", true) || cleaned.equals("video", true)
-                if (meta.thumbnailUrl.isNotBlank() || (cleaned.isNotBlank() && !generic)) {
-                    updateTask(id, title = cleaned.takeIf { it.isNotBlank() && !generic }, thumbnailUrl = meta.thumbnailUrl)
-                }
-                if (meta.canonicalUrl.isNotBlank() && meta.canonicalUrl.startsWith("http")) {
-                    targetUrl = meta.canonicalUrl
+                thread(name = "meta-$id", isDaemon = true) {
+                    val meta = LinkMetadataFetcher.fetch(url)
+                    val cleaned = DownloadStore.cleanTitle(meta.title)
+                    val generic = cleaned.equals("facebook", true) || cleaned.equals("instagram", true) ||
+                        cleaned.equals("youtube", true) || cleaned.equals("video", true)
+                    if (meta.thumbnailUrl.isNotBlank() || (cleaned.isNotBlank() && !generic)) {
+                        updateTask(id, title = cleaned.takeIf { it.isNotBlank() && !generic }, thumbnailUrl = meta.thumbnailUrl)
+                    }
                 }
             }
 
@@ -963,10 +962,10 @@ class DownloadService : Service() {
         request.addOption("--no-mtime")
         if (platform != "YouTube") {
             request.addOption("--no-warnings")
-            // Fast responsive timeouts for social networks
-            request.addOption("--retries", "2")
+            // Fast responsive timeouts for social networks (stable over mobile/VPN)
+            request.addOption("--retries", "3")
             request.addOption("--fragment-retries", "3")
-            request.addOption("--socket-timeout", "10")
+            request.addOption("--socket-timeout", "15")
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
         } else if (fast) {
             // The fast route must answer quickly, so it does not retry inside

@@ -123,10 +123,14 @@ class DownloadService : Service() {
             currentKey = key
             val s = slot(key)
             if (downloaded > s[0]) s[0] = downloaded
-            if (total > 65536L && total > s[1]) {
-                s[1] = total
-            } else if (s[1] == 0L && total > 0L) {
-                s[1] = total
+            if (exactTotal <= 0L) {
+                if (s[1] == 0L && total > 0L) {
+                    s[1] = total
+                } else if (total > 65536L && s[1] in 1L until total && (total - s[1]) > s[1] / 3) {
+                    s[1] = total
+                }
+            } else {
+                s[1] = exactTotal
             }
             if (s[1] in 1L until s[0]) {
                 s[1] = s[0]
@@ -305,13 +309,13 @@ class DownloadService : Service() {
 
             var finished = false
             // The cookie sets that are tried for this download.
-            // When VPN is connected: transfer call immediately to cookies (active set or default).
-            // When VPN is NOT connected: try signed-in cookies first to prevent bot verification stalls, falling back to NO_COOKIES.
-            val fastAttempts = (listOf(activeSet, "") + NO_COOKIES).distinct()
+            // When custom cookies are saved: try active custom set first, then fallback to token-free (NO_COOKIES).
+            // When on normal connection or VPN without custom cookies: NO_COOKIES with token-free clients (visionos)
+            // starts in 1-2 seconds with zero challenge or login overhead.
+            val fastAttempts = (if (hasCustomCookies) listOf(activeSet, NO_COOKIES) else listOf(NO_COOKIES, "")).distinct()
             val fullAttempts = when {
-                hasCustomCookies -> (listOf(activeSet) + otherSets + "" + NO_COOKIES).distinct()
-                vpn -> (listOf("") + otherSets + NO_COOKIES).distinct()
-                else -> (listOf(activeSet, "") + otherSets + NO_COOKIES).distinct()
+                hasCustomCookies -> (listOf(activeSet, NO_COOKIES) + otherSets + "").distinct()
+                else -> (listOf(NO_COOKIES, "") + otherSets).distinct()
             }
             // A set whose session YouTube no longer accepts is skipped, but only
             // when that is already known. An unknown set is still used, so the
@@ -541,9 +545,8 @@ class DownloadService : Service() {
 
         // Start watchdog: a download must never sit on "Starting…" forever.
         //  - fast route: 15 s probe for token-free clients.
-        //  - full route: after 15 s a helpful note appears, with up to 120 s allowed for
-        //    QuickJS JavaScript challenge execution over mobile/VPN connections.
-        val limitMs = if (mode == "fast") 15_000L else 120_000L
+        //  - full route: 35 s allowed for QuickJS JavaScript challenge execution over mobile/VPN connections.
+        val limitMs = if (mode == "fast") 15_000L else 35_000L
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -695,7 +698,7 @@ class DownloadService : Service() {
                 updateTask(
                     id,
                     title = titleFromLine,
-                    progress = maxOf(cur.progress, pct),
+                    progress = if (total > 0L) pct else cur.progress,
                     status = "downloading",
                     downloadedBytes = downloaded,
                     totalBytes = total,
@@ -813,10 +816,10 @@ class DownloadService : Service() {
             clients.add("web_creator")
             clients.add("web_embedded")
         } else {
-            clients.add("web_embedded")
             if (hasVisionOs) {
                 clients.add("visionos")
             }
+            clients.add("web_embedded")
         }
         return clients.joinToString(",")
     }
@@ -907,26 +910,17 @@ class DownloadService : Service() {
                 // track is removed by the extract-audio post-processor itself ("-vn").
             }
             else -> {
-                if (platform == "YouTube" && fast) {
+                if (platform == "YouTube") {
                     // Strictly cap the resolution at the requested height ($h) so 720p never pulls 1080p or 4K.
+                    // Prefer clean single-stream MP4 when available (fastest, consistent standard size, no merge delay).
                     request.addOption(
                         "-f",
                         "b[height<=$h][ext=mp4][vcodec^=avc1][acodec!=none]/" +
                             "bv*[height<=$h][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/" +
+                            "bv*[height<=$h][ext=mp4]+ba[ext=m4a]/" +
                             "bv*[height<=$h][vcodec^=avc1]+ba/" +
                             "b[height<=$h][ext=mp4][acodec!=none]/" +
                             "bv*[height<=$h]+ba/" +
-                            "b[height<=$h]/" +
-                            "bv*+ba/b"
-                    )
-                    request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
-                } else if (platform == "YouTube") {
-                    request.addOption(
-                        "-f",
-                        "bv*[height<=$h][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/" +
-                            "bv*[height<=$h][ext=mp4]+ba[ext=m4a]/" +
-                            "bv*[height<=$h]+ba/" +
-                            "b[height<=$h][ext=mp4]/" +
                             "b[height<=$h]/" +
                             "bv*+ba/b"
                     )
@@ -1106,7 +1100,7 @@ class DownloadService : Service() {
         request.addOption("--no-quiet")
         request.addOption(
             "--print",
-            "before_dl:ASGHAR_INFO:%(filesize)s|%(requested_formats.0.filesize)s|%(requested_formats.1.filesize)s|%(duration)s|%(tbr)s|%(requested_formats.0.tbr)s|%(requested_formats.1.tbr)s|%(requested_formats.1.filesize_approx)s|%(thumbnail)s|%(title)s"
+            "before_dl:ASGHAR_INFO:%(filesize,filesize_approx)s|%(requested_formats.0.filesize,requested_formats.0.filesize_approx)s|%(requested_formats.1.filesize,requested_formats.1.filesize_approx)s|%(duration)s|%(tbr)s|%(requested_formats.0.tbr)s|%(requested_formats.1.tbr)s|%(requested_formats.1.filesize_approx)s|%(thumbnail)s|%(title)s"
         )
         // Emit exact byte counters so the UI never fabricates MB values from %.
         request.addOption(

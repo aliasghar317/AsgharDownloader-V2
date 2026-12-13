@@ -407,9 +407,9 @@ class DownloadService : Service() {
                                 throw (retryF.cause as? Exception ?: retryF)
                             }
                         }
-                        val isSessionRefusal = msg.contains("sign in") || msg.contains("not a bot") ||
-                            msg.contains("account cookies") || msg.contains("cookies have expired") ||
-                            msg.contains("cookies are no longer valid")
+                        val isSessionRefusal = (msg.contains("sign in to confirm you're not a bot") ||
+                            msg.contains("cookies have expired") ||
+                            msg.contains("cookies are no longer valid")) && !msg.contains("account cookies")
                         if (!f.transferStarted && isSessionRefusal && setToUse.isNotEmpty() && setToUse != NO_COOKIES) {
                             CookieStore.cookiesFileFor(this@DownloadService, setToUse)?.let {
                                 CookieSessionCheck.recordDead(this@DownloadService, it)
@@ -544,9 +544,9 @@ class DownloadService : Service() {
         }
 
         // Start watchdog: a download must never sit on "Starting…" forever.
-        //  - fast route: 15 s probe for token-free clients.
-        //  - full route: 35 s allowed for QuickJS JavaScript challenge execution over mobile/VPN connections.
-        val limitMs = if (mode == "fast") 15_000L else 35_000L
+        //  - fast route: 45 s probe for token-free clients.
+        //  - full route: 90 s allowed for QuickJS JavaScript challenge execution over mobile/VPN connections.
+        val limitMs = if (mode == "fast") 45_000L else 90_000L
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -815,10 +815,13 @@ class DownloadService : Service() {
             // The signed-in session needs a client that supports cookies.
             clients.add("web_creator")
             clients.add("web_embedded")
+            clients.add("web")
         } else {
             if (hasVisionOs) {
                 clients.add("visionos")
             }
+            clients.add("android")
+            clients.add("web")
             clients.add("web_embedded")
         }
         return clients.joinToString(",")
@@ -967,19 +970,19 @@ class DownloadService : Service() {
             // cookie set and then to the full route, which is far more useful
             // than yt-dlp silently retrying the same refused request (that was
             // the wasted data and the long wait).
-            request.addOption("--retries", "2")
-            request.addOption("--fragment-retries", "3")
-            request.addOption("--socket-timeout", "10")
+            request.addOption("--retries", "3")
+            request.addOption("--fragment-retries", "5")
+            request.addOption("--socket-timeout", "20")
             // One extractor retry. With none, a single slow answer from
             // YouTube (which happens on a mobile connection or behind a VPN)
             // ends the quick route at once. One retry is still well inside the
             // 60 s the quick route is given, and it is the difference between
             // "YouTube did not accept it" and a download that starts.
-            request.addOption("--extractor-retries", "1")
+            request.addOption("--extractor-retries", "2")
         } else {
             request.addOption("--retries", "3")
-            request.addOption("--fragment-retries", "3")
-            request.addOption("--socket-timeout", "12")
+            request.addOption("--fragment-retries", "5")
+            request.addOption("--socket-timeout", "25")
         }
         request.addOption("--concurrent-fragments", "4")
         if (quality != "mp3") {
@@ -1042,7 +1045,7 @@ class DownloadService : Service() {
             val playerSkip = "configs,initial_data"
             request.addOption(
                 "--extractor-args",
-                "youtube:player_client=${fastPlayerClients(cookieFile != null)};player_skip=$playerSkip"
+                "youtube:player_client=${fastPlayerClients(cookieFile != null)};player_skip=$playerSkip;formats=missing_pot"
             )
         } else if (platform == "YouTube") {
             // THE FULL ROUTE (the fallback when the fast route was refused).
@@ -1064,7 +1067,7 @@ class DownloadService : Service() {
             }
             request.addOption(
                 "--extractor-args",
-                "youtube:player_client=$fullClients;player_skip=initial_data"
+                "youtube:player_client=$fullClients;player_skip=initial_data;formats=missing_pot"
             )
         }
         if (platform == "YouTube") {
@@ -1083,12 +1086,7 @@ class DownloadService : Service() {
                 request.addOption("--cookies", file.absolutePath)
             }
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
-            // "--geo-bypass" tells yt-dlp to ignore the country restriction of
-            // the site behind a VPN (the country of the exit node is not the country of the video).
-            // When NOT on a VPN, fake X-Forwarded-For IPs can trigger false geo-blocks on YouTube.
-            if (platform == "YouTube" && isVpnActive()) {
-                request.addOption("--geo-bypass")
-            }
+            request.addOption("--no-check-certificates")
             // NOTE: "--js-runtimes quickjs" is NOT added here on purpose.
             // youtubedl-android's executeImpl() already appends
             //   --js-runtimes quickjs:<path-to-libqjs.so>

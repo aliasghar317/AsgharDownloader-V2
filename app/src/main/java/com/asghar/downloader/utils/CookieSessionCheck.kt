@@ -100,11 +100,14 @@ object CookieSessionCheck {
         if (file.name == "default_youtube_cookies.txt") return
         val k = key(file)
         val now = System.currentTimeMillis()
-        cache[k] = Entry(State.DEAD, now, FAILURES_BEFORE_DEAD)
-        prefs(ctx).edit()
+        val stored = prefs(ctx)
+        val fails = stored.getInt("$k.fail", 0) + 1
+        val state = if (fails >= FAILURES_BEFORE_DEAD) State.DEAD else State.UNKNOWN
+        cache[k] = Entry(state, now, fails)
+        stored.edit()
             .putLong("$k.at", now)
-            .putString("$k.st", State.DEAD.name)
-            .putInt("$k.fail", FAILURES_BEFORE_DEAD)
+            .putString("$k.st", state.name)
+            .putInt("$k.fail", fails)
             .apply()
     }
 

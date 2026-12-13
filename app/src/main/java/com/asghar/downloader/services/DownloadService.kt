@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.IBinder
+import android.util.Log
 
 import com.asghar.downloader.utils.CookieSessionCheck
 import com.asghar.downloader.utils.CookieStore
@@ -28,6 +29,8 @@ class DownloadService : Service() {
     private val generations = ConcurrentHashMap<String, Int>()
 
     companion object {
+        private const val TAG = "DownloadService"
+
         /**
          * Marker for a download attempt that is made WITHOUT any cookies.
          *

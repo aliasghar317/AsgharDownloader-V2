@@ -306,12 +306,12 @@ class DownloadService : Service() {
             var finished = false
             // The cookie sets that are tried for this download.
             // When VPN is connected: transfer call immediately to cookies (active set or default).
-            // When VPN is NOT connected: faster mode runs first without cookies (NO_COOKIES).
-            val fastAttempts = if (vpn) (listOf(activeSet, "")).distinct() else listOf(NO_COOKIES)
+            // When VPN is NOT connected: try signed-in cookies first to prevent bot verification stalls, falling back to NO_COOKIES.
+            val fastAttempts = (listOf(activeSet, "") + NO_COOKIES).distinct()
             val fullAttempts = when {
                 hasCustomCookies -> (listOf(activeSet) + otherSets + "" + NO_COOKIES).distinct()
                 vpn -> (listOf("") + otherSets + NO_COOKIES).distinct()
-                else -> (listOf(NO_COOKIES, "") + otherSets).distinct()
+                else -> (listOf(activeSet, "") + otherSets + NO_COOKIES).distinct()
             }
             // A set whose session YouTube no longer accepts is skipped, but only
             // when that is already known. An unknown set is still used, so the
@@ -540,10 +540,10 @@ class DownloadService : Service() {
         }
 
         // Start watchdog: a download must never sit on "Starting…" forever.
-        //  - fast route: 35 s probe for token-free clients.
+        //  - fast route: 15 s probe for token-free clients.
         //  - full route: after 15 s a helpful note appears, with up to 120 s allowed for
         //    QuickJS JavaScript challenge execution over mobile/VPN connections.
-        val limitMs = if (mode == "fast") 35_000L else 120_000L
+        val limitMs = if (mode == "fast") 15_000L else 120_000L
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -813,10 +813,10 @@ class DownloadService : Service() {
             clients.add("web_creator")
             clients.add("web_embedded")
         } else {
+            clients.add("web_embedded")
             if (hasVisionOs) {
                 clients.add("visionos")
             }
-            clients.add("web_embedded")
         }
         return clients.joinToString(",")
     }

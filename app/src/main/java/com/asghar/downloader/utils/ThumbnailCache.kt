@@ -32,7 +32,8 @@ object ThumbnailCache {
         val f = file(context, key)
         if (!f.isFile || f.length() == 0L) return null
         runCatching { f.setLastModified(System.currentTimeMillis()) }
-        return runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()
+        val raw = runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull() ?: return null
+        return cropBlackBorders(raw)
     }
 
     fun put(context: Context, key: String, bitmap: Bitmap) {
@@ -101,7 +102,7 @@ object ThumbnailCache {
             if (!isMostlyBlack(b)) break
         }
         r.release()
-        best?.let { scale(it) }
+        best?.let { cropBlackBorders(scale(it)) }
     }.getOrNull()
 
     private fun decodeSampled(bytes: ByteArray): Bitmap? {
@@ -109,7 +110,91 @@ object ThumbnailCache {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight) }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+        return cropBlackBorders(raw)
+    }
+
+    /**
+     * Strips solid black letterbox (top/bottom) and pillarbox (left/right) bars
+     * that frequently exist in YouTube's 4:3 hqdefault thumbnails or windowboxed videos.
+     * Trimming the bars allows ImageView centerCrop to fill the entire luxury frame
+     * with the real video artwork instead of displaying an ugly shrunken box.
+     */
+    fun cropBlackBorders(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        if (w < 40 || h < 40) return src
+
+        fun isDark(color: Int): Boolean {
+            val r = (color shr 16) and 0xff
+            val g = (color shr 8) and 0xff
+            val b = color and 0xff
+            return r < 35 && g < 35 && b < 35
+        }
+
+        val stepX = (w / 40).coerceAtLeast(1)
+        val stepY = (h / 40).coerceAtLeast(1)
+        val maxCropY = h / 4 // never crop more than 25% from top or bottom
+        val maxCropX = w / 4 // never crop more than 25% from left or right
+
+        var top = 0
+        while (top < maxCropY) {
+            var darkCount = 0
+            var total = 0
+            for (x in 0 until w step stepX) {
+                total++
+                if (isDark(src.getPixel(x, top))) darkCount++
+            }
+            if (darkCount < total * 0.90) break
+            top++
+        }
+
+        var bottom = h - 1
+        while (bottom > h - 1 - maxCropY) {
+            var darkCount = 0
+            var total = 0
+            for (x in 0 until w step stepX) {
+                total++
+                if (isDark(src.getPixel(x, bottom))) darkCount++
+            }
+            if (darkCount < total * 0.90) break
+            bottom--
+        }
+
+        var left = 0
+        while (left < maxCropX) {
+            var darkCount = 0
+            var total = 0
+            for (y in top..bottom step stepY) {
+                total++
+                if (isDark(src.getPixel(left, y))) darkCount++
+            }
+            if (darkCount < total * 0.90) break
+            left++
+        }
+
+        var right = w - 1
+        while (right > w - 1 - maxCropX) {
+            var darkCount = 0
+            var total = 0
+            for (y in top..bottom step stepY) {
+                total++
+                if (isDark(src.getPixel(right, y))) darkCount++
+            }
+            if (darkCount < total * 0.90) break
+            right--
+        }
+
+        if (top >= 4 || (h - 1 - bottom) >= 4 || left >= 4 || (w - 1 - right) >= 4) {
+            val cropW = (right - left + 1).coerceAtLeast(1)
+            val cropH = (bottom - top + 1).coerceAtLeast(1)
+            if (cropW < w || cropH < h) {
+                return runCatching {
+                    Bitmap.createBitmap(src, left, top, cropW, cropH)
+                }.getOrDefault(src)
+            }
+        }
+        return src
     }
 
     private fun scale(bitmap: Bitmap): Bitmap {

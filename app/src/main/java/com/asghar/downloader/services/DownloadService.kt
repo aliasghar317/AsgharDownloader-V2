@@ -243,6 +243,7 @@ class DownloadService : Service() {
         val gen = generations.merge(id, 1) { a, b -> a + b } ?: 1
         fun current() = generations[id] == gen
         fun paused() = DownloadStore.get(this, id)?.status == "paused"
+        var targetUrl = url
         try {
             running[id] = processId
             if (paused()) return
@@ -262,7 +263,6 @@ class DownloadService : Service() {
                 error = ""
             )
 
-            var targetUrl = url
             // Thumbnail/title preview for social sites only; YouTube gets both from yt-dlp itself.
             // Also resolves short/share redirects (e.g. fb.watch or facebook.com/share/)
             // into canonical direct video/reel URLs before yt-dlp runs.

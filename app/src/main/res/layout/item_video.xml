@@ -57,6 +57,21 @@
             android:contentDescription="Video thumbnail" />
     </FrameLayout>
 
+    <!-- Watch Progress Bar: placed BEHIND ivCardBg so the luxury gold frame smoothly overlays the corners -->
+    <ProgressBar
+        android:id="@+id/watchProgress"
+        style="@android:style/Widget.ProgressBar.Horizontal"
+        android:layout_width="0dp"
+        android:layout_height="3.5dp"
+        android:max="100"
+        android:progress="0"
+        android:progressBackgroundTint="#4A4A4A"
+        android:progressTint="#20E6A1"
+        android:visibility="gone"
+        app:layout_constraintLeft_toLeftOf="@id/glThumbLeft"
+        app:layout_constraintRight_toRightOf="@id/glThumbRight"
+        app:layout_constraintBottom_toBottomOf="@id/glWindowBottom" />
+
     <!-- Card Background maintaining exact luxury frame aspect ratio 1294:381 (overlays thumbnail edges) -->
     <ImageView
         android:id="@+id/ivCardBg"
@@ -120,22 +135,6 @@
         android:textStyle="bold"
         app:layout_constraintLeft_toLeftOf="@id/glWindowLeft"
         app:layout_constraintTop_toTopOf="@id/glWindowTop" />
-
-    <!-- Watch Progress Bar: fitted precisely inside the bottom of the visible frame window -->
-    <ProgressBar
-        android:id="@+id/watchProgress"
-        style="@android:style/Widget.ProgressBar.Horizontal"
-        android:layout_width="0dp"
-        android:layout_height="3.5dp"
-        android:layout_marginBottom="1dp"
-        android:max="100"
-        android:progress="0"
-        android:progressBackgroundTint="#4A4A4A"
-        android:progressTint="#20E6A1"
-        android:visibility="gone"
-        app:layout_constraintLeft_toLeftOf="@id/glWindowLeft"
-        app:layout_constraintRight_toRightOf="@id/glWindowRight"
-        app:layout_constraintBottom_toBottomOf="@id/glWindowBottom" />
 
     <!-- Center content horizontal bounds -->
     <androidx.constraintlayout.widget.Guideline

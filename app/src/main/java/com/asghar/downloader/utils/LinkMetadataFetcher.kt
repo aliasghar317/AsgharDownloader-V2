@@ -6,24 +6,26 @@ import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.regex.Pattern
 
-/** Lightweight OpenGraph metadata reader used for title/thumbnail previews. */
+/** Lightweight OpenGraph metadata reader used for title/thumbnail previews and resolving share/canonical URLs. */
 object LinkMetadataFetcher {
-    data class Metadata(val title: String = "", val thumbnailUrl: String = "")
+    data class Metadata(
+        val title: String = "",
+        val thumbnailUrl: String = "",
+        val canonicalUrl: String = ""
+    )
 
     private const val USER_AGENT =
         "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36"
 
     fun fetch(url: String): Metadata {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 8_000
-            readTimeout = 8_000
+            connectTimeout = 6_000
+            readTimeout = 6_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", USER_AGENT)
             setRequestProperty("Accept-Language", "en-US,en;q=0.9")
         }
         return try {
-            // Only the <head> is needed for title/thumbnail. Reading the whole page (often several MB
-            // on social sites) wasted mobile data before the real download even started.
             val html = connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
                 val sb = StringBuilder()
                 val buf = CharArray(8 * 1024)
@@ -35,18 +37,34 @@ object LinkMetadataFetcher {
                 }
                 sb.toString()
             }
+            val destinationUrl = connection.url?.toString().orEmpty()
+            val ogUrl = findMeta(html, "og:url").ifBlank { findCanonical(html) }
+            val canonical = when {
+                ogUrl.isNotBlank() && (ogUrl.contains("/reel/") || ogUrl.contains("/watch") || ogUrl.contains("/videos/")) -> ogUrl
+                destinationUrl.isNotBlank() && (destinationUrl.contains("/reel/") || destinationUrl.contains("/watch") || destinationUrl.contains("/videos/")) -> destinationUrl
+                ogUrl.isNotBlank() -> ogUrl
+                destinationUrl.isNotBlank() && destinationUrl != url -> destinationUrl
+                else -> ""
+            }
             Metadata(
                 title = findMeta(html, "og:title")
                     .ifBlank { findMeta(html, "twitter:title") }
                     .ifBlank { findHtmlTitle(html) },
                 thumbnailUrl = findMeta(html, "og:image")
-                    .ifBlank { findMeta(html, "twitter:image") }
+                    .ifBlank { findMeta(html, "twitter:image") },
+                canonicalUrl = canonical
             ).let { it.copy(title = clean(it.title)) }
         } catch (_: Exception) {
             Metadata()
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun findCanonical(html: String): String {
+        val pattern = Pattern.compile("<link[^>]+rel=[\\\"']canonical[\\\"'][^>]+href=[\\\"']([^\\\"']*)[\\\"']", Pattern.CASE_INSENSITIVE)
+        val match = pattern.matcher(html)
+        return if (match.find()) match.group(1) else ""
     }
 
     private fun findMeta(html: String, property: String): String {

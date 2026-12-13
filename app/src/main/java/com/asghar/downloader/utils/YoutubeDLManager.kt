@@ -314,6 +314,7 @@ object YoutubeDLManager {
             false
         }
     }
+}
 
     /**
      * Reads the yt-dlp release date straight out of an installed runtime by looking at

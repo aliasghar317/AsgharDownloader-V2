@@ -267,42 +267,42 @@
         app:layout_constraintTop_toTopOf="@id/glStatusTop"
         app:layout_constraintBottom_toBottomOf="@id/glStatusBottom" />
 
-    <!-- Line 4: Duration (Original length matching luxury frame) -->
+    <!-- Line 4: Duration (Strictly inside Pill 4 luxury frame) -->
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glDurationRight"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.6350" />
+        app:layout_constraintGuide_percent="0.5750" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glDurationTop"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.7349" />
+        app:layout_constraintGuide_percent="0.7420" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/glDurationBottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.8609" />
+        app:layout_constraintGuide_percent="0.8530" />
 
     <TextView
         android:id="@+id/tvDuration"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:gravity="center_vertical|start"
-        android:layout_marginTop="1dp"
-        android:layout_marginStart="1dp"
-        android:paddingStart="4dp"
-        android:paddingEnd="2dp"
+        android:gravity="center"
         android:singleLine="true"
         android:ellipsize="none"
         android:textColor="#FFEAA7"
-        android:textSize="6.8sp"
+        android:textSize="5.5sp"
         android:textStyle="bold"
+        app:autoSizeTextType="uniform"
+        app:autoSizeMinTextSize="3.5sp"
+        app:autoSizeMaxTextSize="5.6sp"
+        app:autoSizeStepGranularity="0.2sp"
         app:layout_constraintLeft_toLeftOf="@id/glPillLeft"
         app:layout_constraintRight_toRightOf="@id/glDurationRight"
         app:layout_constraintTop_toTopOf="@id/glDurationTop"

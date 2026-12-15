@@ -76,6 +76,27 @@ class DownloadService : Service() {
             }
             false
         }.getOrDefault(false)
+
+        /**
+         * Finds the underlying physical internet network (Wi-Fi or Cellular) when a VPN is active.
+         * Binding YouTube requests directly to this network bypasses the VPN tunnel's datacenter IP,
+         * completely eliminating YouTube's bot-verification challenges without needing cookies.
+         */
+        fun findPhysicalNetwork(ctx: Context): android.net.Network? = runCatching {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
+            for (network in cm.allNetworks) {
+                val cap = cm.getNetworkCapabilities(network) ?: continue
+                if (cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    !cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                    (cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                     cap.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                     cap.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+                ) {
+                    return network
+                }
+            }
+            null
+        }.getOrNull()
     }
 
     /** A yt-dlp pass failed. [transferStarted] tells whether any data had begun downloading. */
@@ -251,10 +272,21 @@ class DownloadService : Service() {
         fun current() = generations[id] == gen
         fun paused() = DownloadStore.get(this, id)?.status == "paused"
         var targetUrl = url
+        val connMgr = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        var boundPhysicalNet = false
         try {
             running[id] = processId
             if (paused()) return
             val platform = LinkParser.detectPlatform(url)
+            if (platform == "YouTube" && isVpnActive()) {
+                val physNet = findPhysicalNetwork(this@DownloadService)
+                if (physNet != null && connMgr != null) {
+                    runCatching {
+                        connMgr.bindProcessToNetwork(physNet)
+                        boundPhysicalNet = true
+                    }
+                }
+            }
             if (!YoutubeDLManager.ready && !YoutubeDLManager.init(this))
                 throw IllegalStateException("Downloader engine could not be initialized")
 
@@ -309,13 +341,12 @@ class DownloadService : Service() {
 
             var finished = false
             // The cookie sets that are tried for this download.
-            // When custom cookies are saved: try active custom set first, then fallback to token-free (NO_COOKIES).
-            // When on normal connection or VPN without custom cookies: NO_COOKIES with token-free clients (visionos)
-            // starts in 1-2 seconds with zero challenge or login overhead.
-            val fastAttempts = (if (hasCustomCookies) listOf(activeSet, "", NO_COOKIES) else listOf("", NO_COOKIES)).distinct()
+            // NO_COOKIES is prioritized first so downloads start instantly without cookies both on normal connections
+            // and on VPNs (via direct physical network routing).
+            val fastAttempts = (listOf(NO_COOKIES) + (if (hasCustomCookies) listOf(activeSet, "") else listOf(""))).distinct()
             val fullAttempts = when {
-                hasCustomCookies -> (listOf(activeSet, "") + otherSets + NO_COOKIES).distinct()
-                else -> (listOf("", NO_COOKIES) + otherSets).distinct()
+                hasCustomCookies -> (listOf(NO_COOKIES, activeSet, "") + otherSets).distinct()
+                else -> (listOf(NO_COOKIES, "") + otherSets).distinct()
             }
             // A set whose session YouTube no longer accepts is skipped, but only
             // when that is already known. An unknown set is still used, so the
@@ -503,6 +534,9 @@ class DownloadService : Service() {
                 runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
             }
         } finally {
+            if (boundPhysicalNet && connMgr != null) {
+                runCatching { connMgr.bindProcessToNetwork(null) }
+            }
             if (current()) {
                 running.remove(id)
                 if (DownloadStore.get(this, id)?.status == "completed") {

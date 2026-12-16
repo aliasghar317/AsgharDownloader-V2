@@ -82,6 +82,8 @@ def main():
     check('the cache is per task, bounded and validates ID, route and age',
           'MAX_AGE_MS = 2 * 60 * 60 * 1000L' in cache and 'infoRoute(workDir) != route' in cache and
           'info.optString("id") != videoId' in cache and 'MAX_INFO_BYTES' in cache)
+    check('the route-file reader does not conflict with the public directory reader',
+          'fun readRoute(workDir: File)' in cache and 'private fun readRouteFile(file: File)' in cache)
     check('private cookies and authorization headers are rejected defensively',
           '"cookies", "cookie", "authorization", "proxy-authorization", "set-cookie"' in cache and
           'hasPrivateData(info)' in cache)

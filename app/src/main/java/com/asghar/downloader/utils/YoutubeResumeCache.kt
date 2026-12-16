@@ -36,8 +36,8 @@ object YoutubeResumeCache {
         writeRoute(File(workDir, ROUTE_FILE), route, anonymous)
     }
 
-    fun readRoute(workDir: File): String? = readRoute(File(workDir, ROUTE_FILE))
-    fun infoRoute(workDir: File): String? = readRoute(File(workDir, INFO_ROUTE_FILE))
+    fun readRoute(workDir: File): String? = readRouteFile(File(workDir, ROUTE_FILE))
+    fun infoRoute(workDir: File): String? = readRouteFile(File(workDir, INFO_ROUTE_FILE))
 
     private fun writeRoute(target: File, route: String, anonymous: Boolean) {
         val value = when {
@@ -56,7 +56,7 @@ object YoutubeResumeCache {
         }
     }
 
-    private fun readRoute(file: File): String? = runCatching {
+    private fun readRouteFile(file: File): String? = runCatching {
         val value = file.readText().trim()
         when {
             value == "default" -> ""

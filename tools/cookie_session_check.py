@@ -122,9 +122,10 @@ def main():
         "defaultSessionDead" in service,
     )
     check(
-        "VPN detection is optional and does not replace the timeout reason",
+        "VPN detection is optional and never bypasses a timeout on the default route",
         "isVpnActive()" in service and "No physical network is available" not in service and
-        "YouTube did not respond. Tap Retry to try again." in service,
+        "YouTube did not respond. Tap Retry to try again." in service and
+        "bypass it for DNS/timeout errors" in service,
     )
     check(
         "the downloads screen shows the cookie state",

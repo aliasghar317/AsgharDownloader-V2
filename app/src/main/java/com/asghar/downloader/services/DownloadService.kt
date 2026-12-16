@@ -66,19 +66,12 @@ class DownloadService : Service() {
             return HTTP_403_RE.containsMatchIn(message) || message.contains("forbidden")
         }
 
-        private fun isRouteFailure(raw: String?): Boolean {
+        /** A direct fallback is appropriate only for an explicit YouTube refusal, never DNS/timeout. */
+        private fun isExplicitYoutubeRefusal(raw: String?): Boolean {
             val message = raw.orEmpty().lowercase()
-            return isYoutube403(message) || message.contains(TIMEOUT_MARK, true) ||
-                message.contains("unable to resolve") || message.contains("name resolution") ||
-                message.contains("network is unreachable") || message.contains("connection reset") ||
-                message.contains("connection refused") || message.contains("timed out") ||
-                message.contains("urlopen error") || message.contains("unable to download webpage") ||
-                message.contains("unable to download video data") || (!message.contains("confirm your age") &&
-                    (message.contains("sign in to confirm") || message.contains("not a bot") ||
-                        message.contains("captcha") || message.contains("login_required"))) ||
-                message.contains("requested format is not available") || message.contains("no video formats") ||
-                message.contains("no formats found") || message.contains("no playable formats") ||
-                message.contains("no formats available") || message.contains("failed to extract any player response")
+            return isYoutube403(message) || (!message.contains("confirm your age") &&
+                (message.contains("sign in to confirm") || message.contains("not a bot") ||
+                    message.contains("captcha") || message.contains("login_required")))
         }
 
         private val PROGRESS_RE = Pattern.compile(
@@ -309,7 +302,7 @@ class DownloadService : Service() {
         fun paused() = DownloadStore.get(this, id)?.status == "paused"
         var targetUrl = url
         val vpn = vpnHint || isVpnActive()
-        val physicalBypass = java.util.concurrent.atomic.AtomicBoolean(true)
+        val physicalAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
         var lastAttempt: String? = null
         try {
             if (paused()) return
@@ -489,7 +482,7 @@ class DownloadService : Service() {
                         runPass(
                             id, targetUrl, quality, workDir, processId, mode,
                             seed?.downloadedBytes ?: 0L, seed?.totalBytes ?: 0L,
-                            { current() }, setToUse, cachedForAttempt, physicalBypass
+                            { current() }, setToUse, cachedForAttempt, physicalAttempted
                         )
                         if (platform == "YouTube") YoutubeResumeCache.rememberRoute(workDir, setToUse, isNoCookiesAttempt(setToUse))
                         if (platform == "YouTube" && setToUse.isNotEmpty() && !isNoCookiesAttempt(setToUse)) {
@@ -525,7 +518,7 @@ class DownloadService : Service() {
                                 runPass(
                                     id, targetUrl, quality, workDir, processId, mode,
                                     seed?.downloadedBytes ?: 0L, seed?.totalBytes ?: 0L,
-                                    { current() }, setToUse, cachedForAttempt, physicalBypass
+                                    { current() }, setToUse, cachedForAttempt, physicalAttempted
                                 )
                                 if (platform == "YouTube") YoutubeResumeCache.rememberRoute(workDir, setToUse, isNoCookiesAttempt(setToUse))
                                 finished = true
@@ -673,25 +666,24 @@ class DownloadService : Service() {
         current: () -> Boolean,
         cookieSet: String = NO_COOKIES,
         resumeInfo: File? = null,
-        physicalBypass: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean(true)
+        physicalAttempted: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean(false),
+        physicalRoute: YoutubeNetworkRoute.Route? = null
     ) {
         val platform = LinkParser.detectPlatform(url)
-        // Android's default route is what a normal mobile/Wi-Fi download must use. A
-        // physical bypass is optional and is only attempted when a VPN is connected.
-        var network = if (platform == "YouTube" && isVpnActive() && physicalBypass.get())
-            YoutubeNetworkRoute.select(this) else null
+        // Android's default route is primary, including a VPN required by a carrier package.
+        // A physical route is passed only by the bounded, explicit-refusal fallback below.
+        var network = if (platform == "YouTube" && physicalRoute != null && isVpnActive()) physicalRoute else null
         if (platform == "YouTube") {
             if (!YoutubeNetworkRoute.prepare(workDir, network)) {
                 Log.w(TAG, "Could not prepare optional VPN bypass; using Android's default connection")
                 if (network != null) {
-                    physicalBypass.set(false)
                     network = null
                     YoutubeNetworkRoute.prepare(workDir, null)
                 }
             }
             if (resumeInfo == null) YoutubeResumeCache.beginInfo(workDir, cookieSet, isNoCookiesAttempt(cookieSet))
         }
-        val request = buildRequest(url, quality, workDir, mode, cookieSet, resumeInfo)
+        val request = buildRequest(url, quality, workDir, mode, cookieSet, resumeInfo, network != null)
         val tracker = StreamTracker(seedDownloaded, seedTotal, workDir.listFiles()?.toList().orEmpty())
         var lastUiUpdate = 0L
         val transferStarted = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -759,7 +751,7 @@ class DownloadService : Service() {
                         networkConfirmed.set(true)
                         Log.i(TAG, "yt-dlp $routeLine")
                     } else if (routeLine.startsWith("ASGHAR_NETWORK:fallback:") || routeLine.startsWith("ASGHAR_NETWORK:failed:")) {
-                        physicalBypass.set(false)
+                        physicalAttempted.set(true)
                         if (routeLine.startsWith("ASGHAR_NETWORK:failed:")) legacyNetworkFailure.set(true)
                         Log.w(TAG, "Optional VPN bypass unavailable; yt-dlp uses Android's default route: $routeLine")
                     }
@@ -906,19 +898,38 @@ class DownloadService : Service() {
             val detail = lastError.get()
             val failure = if (detail.isNotBlank() && !e.message.orEmpty().contains(detail))
                 IllegalStateException("${e.message.orEmpty()}\n$detail".trim(), e) else e
-            if (legacyNetworkFailure.get() && !transferStarted.get() && current()) {
+            if (network != null && legacyNetworkFailure.get() && !transferStarted.get() && current()) {
                 finished.set(true)
                 Log.w(TAG, "Old optional VPN plugin exited; retrying on Android's default connection")
                 return runPass(id, url, quality, workDir, processId, mode, seedDownloaded, seedTotal,
-                    current, cookieSet, resumeInfo, physicalBypass)
+                    current, cookieSet, resumeInfo, physicalAttempted)
             }
             if (network != null && networkConfirmed.get()) {
-                if (timedOut.get() || isRouteFailure(failure.message) || !transferStarted.get()) physicalBypass.set(false)
-                if (!transferStarted.get() && current()) {
+                Log.w(TAG, "Optional physical fallback did not complete; Android's VPN/default route remains primary")
+            }
+            // A VPN can be the only way to use a carrier's restricted package. Never
+            // bypass it for DNS/timeout errors, or after a transfer has started. Only
+            // try a physical route once, after the full/default route got an explicit
+            // YouTube refusal, and never when Android reports an explicit proxy.
+            if (network == null && platform == "YouTube" && mode == "full" && isVpnActive() &&
+                !transferStarted.get() && seedDownloaded == 0L && !physicalAttempted.get() &&
+                isExplicitYoutubeRefusal(failure.message) && YoutubeNetworkRoute.defaultProxy(this) == null && current()) {
+                val fallback = YoutubeNetworkRoute.select(this)
+                if (fallback != null && physicalAttempted.compareAndSet(false, true)) {
                     finished.set(true)
-                    Log.w(TAG, "Optional VPN bypass failed before transfer; retrying on Android's default connection")
-                    return runPass(id, url, quality, workDir, processId, mode, seedDownloaded, seedTotal,
-                        current, cookieSet, resumeInfo, physicalBypass)
+                    Log.w(TAG, "VPN/default route was explicitly refused by YouTube; trying one optional physical route")
+                    try {
+                        return runPass(id, url, quality, workDir, processId, mode, seedDownloaded, seedTotal,
+                            current, cookieSet, resumeInfo, physicalAttempted, fallback)
+                    } catch (physicalFailure: PassFailure) {
+                        val detail = physicalFailure.message.orEmpty().lowercase()
+                        val runtimeCorruption = detail.contains("zipimport") || detail.contains("bad local file header") ||
+                            detail.contains("can't find '__main__'")
+                        if (physicalFailure.transferStarted || runtimeCorruption) throw physicalFailure
+                        // The VPN/default failure is the relevant one if the carrier's
+                        // physical connection is unavailable without that VPN.
+                        throw PassFailure(false, failure)
+                    }
                 }
             }
             if (timedOut.get()) throw PassFailure(transferStarted.get(), IllegalStateException(TIMEOUT_MARK, failure))
@@ -1010,7 +1021,8 @@ class DownloadService : Service() {
         workDir: File,
         mode: String = "normal",
         cookieSet: String = NO_COOKIES,
-        resumeInfo: File? = null
+        resumeInfo: File? = null,
+        physical: Boolean = false
     ): YoutubeDLRequest {
         val request = if (resumeInfo != null) YoutubeDLRequest(emptyList()) else YoutubeDLRequest(url)
         val fast = mode == "fast"
@@ -1160,9 +1172,10 @@ class DownloadService : Service() {
         }
         if (platform == "YouTube") {
             request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))
-            // The wrapper omits empty separate arguments; --proxy= explicitly disables
-            // inherited environment proxies, not Android's mobile/Wi-Fi or VPN routing.
-            request.addOption("--proxy=")
+            // Honor Android's default route, including a VPN/proxy required by a carrier
+            // package. Clear inherited proxies only for the explicit physical fallback.
+            if (physical) request.addOption("--proxy=")
+            else YoutubeNetworkRoute.defaultProxy(this)?.let { request.addOption("--proxy", it) }
             request.addOption("--no-check-formats")
             cookieFile?.let { file -> request.addOption("--cookies", file.absolutePath) }
             if (isNoCookiesAttempt(cookieSet)) request.addOption("--no-cookies")

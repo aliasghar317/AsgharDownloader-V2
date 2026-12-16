@@ -75,7 +75,7 @@ jobs:
     - name: Check YouTube startup, ad waits and resume
       run: python3 tools/youtube_startup_check.py
 
-    - name: Check YouTube default mobile/Wi-Fi and optional VPN routing
+    - name: Check YouTube VPN-first routing and optional physical fallback
       run: python3 tools/youtube_network_check.py
 
     - name: Check the player layout

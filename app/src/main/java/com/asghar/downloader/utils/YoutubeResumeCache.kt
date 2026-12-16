@@ -78,10 +78,19 @@ object YoutubeResumeCache {
             if (info.optString("id") != videoId || info.optString("webpage_url").isBlank() || hasPrivateData(info)) return null
             if (info.optBoolean("is_live") || info.optString("live_status") in setOf("is_live", "is_upcoming", "post_live")) return null
             val formats = info.optJSONArray("formats")
-            val hasUrl = info.optString("url").startsWith("http") || (formats?.length() ?: 0) > 0
-            if (!hasUrl) return null
+            val playable = playable(info) || (formats?.let { list ->
+                (0 until list.length()).any { playable(list.optJSONObject(it)) }
+            } ?: false)
+            if (!playable) return null
             file
         }.getOrNull()
+    }
+
+    private fun playable(format: JSONObject?): Boolean {
+        if (format == null || !format.optString("url").startsWith("http")) return false
+        if (format.optString("ext") == "mhtml" || format.optString("protocol") == "mhtml" ||
+            format.optString("format_id").startsWith("sb") || format.optString("vcodec") == "images") return false
+        return format.optString("vcodec") != "none" || format.optString("acodec") != "none"
     }
 
     private fun hasPrivateData(value: Any?): Boolean = when (value) {

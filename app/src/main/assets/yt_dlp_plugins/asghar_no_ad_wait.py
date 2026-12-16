@@ -2,8 +2,67 @@
 
 import json
 import os
+import sys
 
 from yt_dlp.postprocessor.common import PostProcessor
+
+
+NETWORK_FILE = '.asghar_network'
+
+
+def output_directory(argv):
+    directory = None
+    for index, value in enumerate(argv):
+        if value in ('-o', '--output') and index + 1 < len(argv):
+            directory = os.path.dirname(argv[index + 1])
+        elif value.startswith('--output='):
+            directory = os.path.dirname(value.split('=', 1)[1])
+        elif value.startswith('-o') and len(value) > 2 and not value.startswith('--'):
+            directory = os.path.dirname(value[2:])
+    return directory
+
+
+def bind_android_network(argv=None, loader=None):
+    """Android's Java process binding is not inherited by a new exec'ed Python process."""
+    directory = output_directory(sys.argv if argv is None else argv)
+    if not directory or not os.path.isdir(directory):
+        return None
+    route = os.path.join(directory, NETWORK_FILE)
+    if not os.path.isfile(route):
+        return None
+    try:
+        import ctypes
+
+        with open(route, encoding='utf-8') as handle:
+            config = json.load(handle)
+        network = int(config['handle'])
+        if not 0 < network < (1 << 63):
+            raise ValueError('invalid network handle')
+        library = (loader or ctypes.CDLL)('libandroid.so', use_errno=True)
+        bind = library.android_setprocnetwork
+        bind.argtypes = [ctypes.c_uint64]
+        bind.restype = ctypes.c_int
+        result = bind(network)
+        if result != 0:
+            error = ctypes.get_errno() if loader is None else 0
+            reason = f'errno:{error or result}'
+        else:
+            transport = config.get('transport')
+            if transport not in ('wifi', 'cellular', 'ethernet'):
+                transport = 'physical'
+            print(f'ASGHAR_NETWORK:physical:{transport}', flush=True)
+            return transport
+    except (AttributeError, ImportError, OSError, TypeError, ValueError, KeyError) as error:
+        reason = type(error).__name__
+    # yt-dlp catches Exception from plugin imports and continues. SystemExit is deliberate:
+    # never silently send an explicitly selected physical route through the VPN/default proxy.
+    print(f'ASGHAR_NETWORK:failed:{reason}', flush=True)
+    raise SystemExit(2)
+
+
+# yt-dlp imports postprocessor plugins before extraction or any downloader socket is opened.
+# The service passes the per-task work directory through -o; no global process state is used.
+bind_android_network()
 
 
 SAFE_HEADERS = {'accept', 'accept-encoding', 'accept-language', 'origin', 'referer', 'user-agent'}
@@ -27,8 +86,18 @@ def safe_headers(headers):
             if isinstance(key, str) and key.lower() in SAFE_HEADERS and isinstance(value, str)}
 
 
-def safe_format(fmt):
+def playable_format(fmt):
     if not isinstance(fmt, dict) or not isinstance(fmt.get('url'), str) or not fmt['url'].startswith(('http://', 'https://')):
+        return False
+    if fmt.get('ext') == 'mhtml' or fmt.get('protocol') == 'mhtml' or str(fmt.get('format_id', '')).startswith('sb'):
+        return False
+    if fmt.get('vcodec') == 'images' or (fmt.get('vcodec') == 'none' and fmt.get('acodec') == 'none'):
+        return False
+    return True
+
+
+def safe_format(fmt):
+    if not playable_format(fmt):
         return None
     data = {key: fmt[key] for key in FORMAT_FIELDS if key in fmt and fmt[key] is not None}
     headers = safe_headers(fmt.get('http_headers'))
@@ -49,7 +118,7 @@ def safe_info(info):
     headers = safe_headers(info.get('http_headers'))
     if headers:
         data['http_headers'] = headers
-    if isinstance(info.get('url'), str) and info['url'].startswith(('http://', 'https://')):
+    if playable_format(info):
         data['url'] = info['url']
     formats = info.get('formats')
     if formats is None and data.get('url'):

@@ -28,7 +28,17 @@ object YoutubeNetworkRoute {
         return Route(network, kind)
     }
 
-    /** A VPN is never selected. Prefer the currently active physical network, then validated Wi-Fi/mobile. */
+    /** An explicit Android proxy is part of the default route (some VPNs use one). */
+    fun defaultProxy(context: Context): String? = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
+        val proxy = cm.activeNetwork?.let { cm.getLinkProperties(it)?.httpProxy } ?: return null
+        val host = proxy.host?.takeIf { it.isNotBlank() } ?: return null
+        if (proxy.port !in 1..65535) return null
+        val address = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
+        "http://$address:${proxy.port}"
+    }.getOrNull()
+
+    /** Optional last resort only; a VPN is never selected. Prefer active physical, then validated Wi-Fi/mobile. */
     fun select(context: Context): Route? = runCatching {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
         cm.activeNetwork?.let { candidate(cm, it) }?.let { return it }

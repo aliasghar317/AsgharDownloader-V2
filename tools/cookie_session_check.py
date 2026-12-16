@@ -5,7 +5,7 @@ reason instead of sitting on "Starting" for minutes:
   1. the built-in cookies are put through the same repair as a pasted set
   2. a set whose session YouTube no longer accepts is detected and skipped
   3. the start watchdog gives up in a reasonable time and always with a reason
-  4. the error message names the reason (built-in vs. own set, VPN, no cookies)
+  4. the error message names the reason without requiring a VPN or Wi-Fi
 
 The script reads the real sources, so a change that breaks one of the rules
 fails the build before an APK is produced.
@@ -122,8 +122,9 @@ def main():
         "defaultSessionDead" in service,
     )
     check(
-        "the timeout message mentions a VPN when one is on",
-        "isVpnActive()" in service,
+        "VPN detection is optional and does not replace the timeout reason",
+        "isVpnActive()" in service and "No physical network is available" not in service and
+        "YouTube did not respond. Tap Retry to try again." in service,
     )
     check(
         "the downloads screen shows the cookie state",

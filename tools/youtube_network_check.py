@@ -1,10 +1,9 @@
-"""Offline tests for physical Android routing in the separate yt-dlp process."""
+"""Offline regressions for default Android routing and optional YouTube VPN bypass."""
 import contextlib
 import ctypes
 import importlib.util
 import io
 import json
-import os
 import sys
 import tempfile
 import types
@@ -37,9 +36,12 @@ def between(source, start, end):
     return source[left:right] if left >= 0 and right >= 0 else ''
 
 
-def route(directory, handle=(100 << 32) | 0xcafed00d, transport='cellular'):
+def route(directory, handle=(100 << 32) | 0xcafed00d, transport='cellular', mode='physical'):
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / '.asghar_network').write_text(json.dumps({'handle': handle, 'transport': transport}), encoding='utf-8')
+    data = {'handle': handle, 'transport': transport}
+    if mode is not None:
+        data['mode'] = mode
+    (directory / '.asghar_network').write_text(json.dumps(data), encoding='utf-8')
 
 
 def fake_library(result=0):
@@ -60,55 +62,70 @@ def main():
     service = read(SOURCE / 'services/DownloadService.kt')
     network = read(SOURCE / 'utils/YoutubeNetworkRoute.kt')
     manifest = read(ROOT / 'app/src/main/AndroidManifest.xml')
+    plugin_source = read(PLUGIN)
     execute = between(service, 'private fun executeTask(', 'private fun titleFromDownloadFile(')
     run_pass = between(service, 'private fun runPass(', 'private fun smallThumbnail(')
     request = between(service, 'private fun buildRequest(', 'private fun extractRealDetail(')
 
-    print('1) Android selects a physical transport and passes the public NDK handle')
+    print('1) Android defaults to mobile/Wi-Fi; VPN bypass is optional and per task')
     check('the VPN transport is explicitly excluded', 'cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> null' in network)
     check('Wi-Fi, cellular and Ethernet are supported', all(f'TRANSPORT_{name}' in network for name in ('WIFI', 'CELLULAR', 'ETHERNET')))
     check('the active physical network wins; validated networks are preferred when a VPN masks it',
           'cm.activeNetwork?.let { candidate(cm, it) }' in network and 'NET_CAPABILITY_VALIDATED' in network and
           'compareByDescending<Triple<Route, Boolean, Int>>' in network)
     check('the public Android NDK handle is sent, not the private net ID',
-          'route.network.getNetworkHandle()' in network and 'JSONObject().put("handle", handle)' in network and
+          'route.network.getNetworkHandle()' in network and 'put("handle", handle)' in network and
           'handle <= 0L' in network and 'netId' not in network)
     check('the route is private and per task', 'const val FILE = ".asghar_network"' in network and
           'File(workDir, FILE)' in network and 'temporary.renameTo(file)' in network)
     check('network state permission already exists', 'android.permission.ACCESS_NETWORK_STATE' in manifest and
           'android.permission.INTERNET' in manifest)
-    check('selection and preparation happen per pass, not process-wide in Java',
-          'YoutubeNetworkRoute.select(this)' in run_pass and 'YoutubeNetworkRoute.prepare(workDir, network)' in run_pass and
-          'bindProcessToNetwork' not in service)
-    check('a selected route that cannot be written is not silently ignored',
-          'if (!YoutubeNetworkRoute.prepare(workDir, network))' in run_pass and
-          'NETWORK_FAILURE_MARK:configuration' in run_pass)
-    check('VPN with no physical route fails explicitly rather than silently tunnelling',
-          'if (network == null && isVpnActive())' in run_pass and 'no-physical-network' in run_pass)
-    check('a failure to bind does not retry through cookies or another default route',
-          'if (msg.contains(NETWORK_FAILURE_MARK, true)) throw' in execute and
-          'networkFailure.set(reason)' in run_pass and 'raise SystemExit(2)' in read(PLUGIN))
-    check('the anonymous request explicitly disables cookies and stale environment proxies',
+    check('VPN is detected on active and other connected networks',
+          'cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }' in service and 'cm.allNetworks.any' in service)
+    check('physical selection is only attempted when a VPN is connected',
+          'platform == "YouTube" && isVpnActive() && physicalBypass.get()' in run_pass and
+          'YoutubeNetworkRoute.select(this)' in run_pass and 'bindProcessToNetwork' not in service)
+    check('stale routes are cleared when the default connection is used',
+          'if (!file.exists() || file.delete())' in network and 'put("mode", "default")' in network and
+          'YoutubeNetworkRoute.prepare(workDir, network)' in run_pass and 'YoutubeNetworkRoute.prepare(workDir, null)' in run_pass)
+    check('preparation failure falls back instead of stopping a download',
+          'if (!YoutubeNetworkRoute.prepare(workDir, network))' in run_pass and 'network = null' in run_pass and
+          'NETWORK_FAILURE_MARK' not in service and 'Could not use the direct mobile/Wi-Fi connection' not in service)
+    check('native failure is not fatal and later attempts use the default route',
+          'ASGHAR_NETWORK:fallback:' in run_pass and 'physicalBypass.set(false)' in run_pass and
+          'NETWORK_FAILURE_MARK' not in service and 'raise SystemExit' not in plugin_source)
+    check('an old plugin failure is retried on the default connection',
+          'ASGHAR_NETWORK:failed:' in run_pass and 'legacyNetworkFailure.get()' in run_pass and
+          'Old optional VPN plugin exited; retrying' in run_pass)
+    check('a selected route that works natively can fall back for any failure before transfer',
+          'networkConfirmed.set(true)' in run_pass and 'if (network != null && networkConfirmed.get())' in run_pass and
+          'isRouteFailure(failure.message)' in run_pass and 'if (!transferStarted.get() && current())' in run_pass and
+          'return runPass(id, url, quality, workDir, processId, mode, seedDownloaded, seedTotal,' in run_pass)
+    check('a missing plugin is never a download failure and 403 recovery is preserved',
+          'Optional YouTube plugin unavailable; continuing' in request and 'else if (network != null)' not in request and
+          'if ((forbidden || verification || noFormats' in execute)
+    check('the network state is per task and survives a runtime retry',
+          'val physicalBypass = java.util.concurrent.atomic.AtomicBoolean(true)' in execute and
+          'setToUse, cachedForAttempt, physicalBypass' in execute)
+    check('anonymous requests disable cookies and stale proxies without binding a source IP',
           'if (isNoCookiesAttempt(cookieSet)) request.addOption("--no-cookies")' in request and
-          'if (network != null || isNoCookiesAttempt(cookieSet)) request.addOption("--proxy=")' in request)
-    check('the plugin must confirm binding before a selected route is accepted',
-          'networkConfirmed.set(true)' in run_pass and 'network != null && !networkConfirmed.get()' in run_pass and
-          'request.addOption("--plugin-dirs", pluginDir.absolutePath)' in request)
+          'request.addOption("--proxy=")' in request and '--source-address' not in service and '--force-ipv4' not in service)
 
     print('2) the real bundled options parse without cookies or an inherited proxy')
     if str(ARCHIVE) not in sys.path:
         sys.path.insert(0, str(ARCHIVE))
     from yt_dlp import parse_options
-    opts = parse_options(['--no-cookies', '--proxy=', '--source-address', '192.0.2.42']).ydl_opts
+    opts = parse_options(['--no-cookies', '--proxy=']).ydl_opts
     check('--no-cookies maps to a missing cookie file', opts.get('cookiefile') is None)
     check('--proxy= is distinct from an absent proxy option', opts.get('proxy') == '' and
           parse_options([]).ydl_opts.get('proxy') is None)
-    check('the physical IPv4 is passed to yt-dlp as a source address', opts.get('source_address') == '192.0.2.42')
+    check('the default request does not force a source address', opts.get('source_address') is None)
 
-    print('3) native binding is tested without Android or external network access')
+    print('3) native binding is optional and never aborts the Python plugin')
     spec = importlib.util.spec_from_file_location('asghar_network_plugin_test', PLUGIN)
     plugin = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(plugin)
+    check('the plugin still registers the VOD postprocessor', hasattr(plugin, 'AsgharNoAdWaitPP'))
     with tempfile.TemporaryDirectory() as tmp:
         parent = Path(tmp)
         work_a, work_b = parent / 'task-a', parent / 'task-b'
@@ -129,44 +146,51 @@ def main():
               plugin.output_directory([f'--output={output}']) == str(work_a) and
               plugin.output_directory([f'-o{output}']) == str(work_a))
         calls.clear()
-        check('another task without a route does not use the previous binding',
+        check('another task without a route uses Android default without native calls',
               plugin.bind_android_network(['-o', str(work_b / '%(id)s.%(ext)s')], loader) is None and not calls)
-        check('no route is a normal default connection when the VPN is not active',
-              plugin.bind_android_network(['-o', str(work_b / '%(id)s.%(ext)s')], loader) is None)
+        route(work_b, mode='default')
+        check('an explicit default route does not call the native API',
+              plugin.bind_android_network(['-o', str(work_b / '%(id)s.%(ext)s')], loader) is None and not calls)
+        route(work_b, mode=None)
+        check('an old route without a mode is never reused',
+              plugin.bind_android_network(['-o', str(work_b / '%(id)s.%(ext)s')], loader) is None and not calls)
+        for transport in ('wifi', 'ethernet'):
+            route(work_a, transport=transport)
+            capture = io.StringIO()
+            with contextlib.redirect_stdout(capture):
+                result = plugin.bind_android_network(['-o', output], loader)
+            check(f'{transport} is a supported optional physical transport',
+                  result == transport and f'ASGHAR_NETWORK:physical:{transport}' in capture.getvalue())
+        route(work_a)
         failed_loader, _, _ = fake_library(-1)
         capture = io.StringIO()
-        try:
-            with contextlib.redirect_stdout(capture):
-                plugin.bind_android_network(['-o', output], failed_loader)
-        except SystemExit as error:
-            check('native errors exit instead of continuing through the default route', error.code == 2 and
-                  'ASGHAR_NETWORK:failed:errno:-1' in capture.getvalue(), capture.getvalue())
-        else:
-            check('native errors exit instead of continuing through the default route', False)
+        with contextlib.redirect_stdout(capture):
+            result = plugin.bind_android_network(['-o', output], failed_loader)
+        check('native errors continue on the Android default connection', result is None and
+              'ASGHAR_NETWORK:fallback:errno:-1' in capture.getvalue(), capture.getvalue())
         route(work_a, 0)
         capture = io.StringIO()
-        try:
-            with contextlib.redirect_stdout(capture):
-                plugin.bind_android_network(['-o', output], loader)
-        except SystemExit as error:
-            check('invalid network handles abort explicitly', error.code == 2 and 'ValueError' in capture.getvalue())
-        else:
-            check('invalid network handles abort explicitly', False)
+        with contextlib.redirect_stdout(capture):
+            result = plugin.bind_android_network(['-o', output], loader)
+        check('invalid network handles fall back without stopping', result is None and 'ValueError' in capture.getvalue())
         route(work_a)
         capture = io.StringIO()
         with patch('builtins.__import__', side_effect=ImportError('ctypes unavailable')):
-            try:
-                with contextlib.redirect_stdout(capture):
-                    plugin.bind_android_network(['-o', output], loader)
-            except SystemExit as error:
-                check('a missing ctypes runtime aborts explicitly', error.code == 2 and 'ImportError' in capture.getvalue())
-            else:
-                check('a missing ctypes runtime aborts explicitly', False)
+            with contextlib.redirect_stdout(capture):
+                result = plugin.bind_android_network(['-o', output], loader)
+        check('missing ctypes falls back without stopping', result is None and 'ImportError' in capture.getvalue())
+        def broken_loader(*_args, **_kwargs):
+            raise RuntimeError('OEM binding unsupported')
+        capture = io.StringIO()
+        with contextlib.redirect_stdout(capture):
+            result = plugin.bind_android_network(['-o', output], broken_loader)
+        check('unexpected binding errors cannot prevent the download', result is None and 'RuntimeError' in capture.getvalue())
+        check('the plugin still registers after failed binding', hasattr(plugin, 'AsgharNoAdWaitPP'))
 
     if FAILURES:
         print(f'FAILED: {len(FAILURES)} check(s): {", ".join(FAILURES)}')
         return 1
-    print('All YouTube physical-network checks passed (offline).')
+    print('All YouTube default-network and optional VPN routing checks passed (offline).')
     return 0
 
 

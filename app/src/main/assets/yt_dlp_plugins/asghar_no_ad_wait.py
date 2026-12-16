@@ -31,13 +31,16 @@ def bind_android_network(argv=None, loader=None):
     if not os.path.isfile(route):
         return None
     try:
-        import ctypes
-
         with open(route, encoding='utf-8') as handle:
             config = json.load(handle)
+        # Old route files without a mode are never reused after an app update.
+        if config.get('mode') != 'physical':
+            return None
         network = int(config['handle'])
         if not 0 < network < (1 << 63):
             raise ValueError('invalid network handle')
+        import ctypes
+
         library = (loader or ctypes.CDLL)('libandroid.so', use_errno=True)
         bind = library.android_setprocnetwork
         bind.argtypes = [ctypes.c_uint64]
@@ -52,12 +55,12 @@ def bind_android_network(argv=None, loader=None):
                 transport = 'physical'
             print(f'ASGHAR_NETWORK:physical:{transport}', flush=True)
             return transport
-    except (AttributeError, ImportError, OSError, TypeError, ValueError, KeyError) as error:
+    except Exception as error:
         reason = type(error).__name__
-    # yt-dlp catches Exception from plugin imports and continues. SystemExit is deliberate:
-    # never silently send an explicitly selected physical route through the VPN/default proxy.
-    print(f'ASGHAR_NETWORK:failed:{reason}', flush=True)
-    raise SystemExit(2)
+    # VPN bypass is optional. Android's default mobile/Wi-Fi route must still work when
+    # an OEM or VPN policy refuses native binding, or when ctypes is unavailable.
+    print(f'ASGHAR_NETWORK:fallback:{reason}', flush=True)
+    return None
 
 
 # yt-dlp imports postprocessor plugins before extraction or any downloader socket is opened.

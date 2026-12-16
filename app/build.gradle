@@ -27,7 +27,7 @@ android {
         applicationId "com.asghar.downloader"
         minSdk 24
         targetSdk 34
-        versionCode 31
+        versionCode 32
         versionName "0.04"
 
         // The commit of the build is shown in the app, so that it is easy to

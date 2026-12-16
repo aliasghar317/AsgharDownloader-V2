@@ -66,6 +66,21 @@ class DownloadService : Service() {
             return HTTP_403_RE.containsMatchIn(message) || message.contains("forbidden")
         }
 
+        private fun isRouteFailure(raw: String?): Boolean {
+            val message = raw.orEmpty().lowercase()
+            return isYoutube403(message) || message.contains(TIMEOUT_MARK, true) ||
+                message.contains("unable to resolve") || message.contains("name resolution") ||
+                message.contains("network is unreachable") || message.contains("connection reset") ||
+                message.contains("connection refused") || message.contains("timed out") ||
+                message.contains("urlopen error") || message.contains("unable to download webpage") ||
+                message.contains("unable to download video data") || (!message.contains("confirm your age") &&
+                    (message.contains("sign in to confirm") || message.contains("not a bot") ||
+                        message.contains("captcha") || message.contains("login_required"))) ||
+                message.contains("requested format is not available") || message.contains("no video formats") ||
+                message.contains("no formats found") || message.contains("no playable formats") ||
+                message.contains("no formats available") || message.contains("failed to extract any player response")
+        }
+
         private val PROGRESS_RE = Pattern.compile(
             """(\d+(?:\.\d+)?)%\s+of\s+~?\s*([\d.]+)\s*([KMGT]?i?B).*?(?:at\s+([\d.]+)\s*([KMGT]?i?B)/s)?.*?(?:ETA\s+(\d{1,2}:\d{2}(?::\d{2})?))?""",
             Pattern.CASE_INSENSITIVE
@@ -83,28 +98,22 @@ class DownloadService : Service() {
         private val INFO_RE = Regex("""ASGHAR_INFO:([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^\r\n]*)""")
         private const val STARTING_TITLE = "Starting…"
         private const val TIMEOUT_MARK = "ASGHAR_TIMEOUT"
-        private const val NETWORK_FAILURE_MARK = "ASGHAR_NETWORK_FAILED"
         private const val MODE_FILE = ".asghar_mode"
 
         /**
-         * Reliable instant detection of any active VPN connection on Android.
-         * Checks the active network capabilities for TRANSPORT_VPN, ensuring no false positives
-         * from cellular kernel interfaces (tunl0/ppp0) or inactive background networks.
+         * VPN detection is for an optional bypass only. It never decides whether the
+         * Android default connection (mobile data or Wi-Fi) may be used.
          */
-        @Suppress("DEPRECATION")
         fun isVpnConnected(ctx: Context): Boolean = runCatching {
-            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            if (cm != null) {
-                val active = cm.activeNetwork
-                if (active != null) {
-                    val cap = cm.getNetworkCapabilities(active)
-                    if (cap?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return true
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+            cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true ||
+                cm.allNetworks.any { network ->
+                    cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
                 }
-            }
-            false
         }.getOrDefault(false)
 
-        /** The physical network is selected separately for every yt-dlp child process. */
+        /** The optional physical network is selected separately for each VPN attempt. */
         fun findPhysicalNetwork(ctx: Context): android.net.Network? = YoutubeNetworkRoute.select(ctx)?.network
     }
 
@@ -300,6 +309,7 @@ class DownloadService : Service() {
         fun paused() = DownloadStore.get(this, id)?.status == "paused"
         var targetUrl = url
         val vpn = vpnHint || isVpnActive()
+        val physicalBypass = java.util.concurrent.atomic.AtomicBoolean(true)
         var lastAttempt: String? = null
         try {
             if (paused()) return
@@ -479,7 +489,7 @@ class DownloadService : Service() {
                         runPass(
                             id, targetUrl, quality, workDir, processId, mode,
                             seed?.downloadedBytes ?: 0L, seed?.totalBytes ?: 0L,
-                            { current() }, setToUse, cachedForAttempt
+                            { current() }, setToUse, cachedForAttempt, physicalBypass
                         )
                         if (platform == "YouTube") YoutubeResumeCache.rememberRoute(workDir, setToUse, isNoCookiesAttempt(setToUse))
                         if (platform == "YouTube" && setToUse.isNotEmpty() && !isNoCookiesAttempt(setToUse)) {
@@ -492,7 +502,6 @@ class DownloadService : Service() {
                     } catch (f: PassFailure) {
                         if (!current() || paused()) return
                         val msg = f.message.orEmpty().lowercase()
-                        if (msg.contains(NETWORK_FAILURE_MARK, true)) throw (f.cause as? Exception ?: f)
                         val forbidden = platform == "YouTube" && isYoutube403(msg)
                         val verification = platform == "YouTube" && !msg.contains("confirm your age") &&
                             (msg.contains("sign in to confirm") || msg.contains("not a bot") ||
@@ -516,7 +525,7 @@ class DownloadService : Service() {
                                 runPass(
                                     id, targetUrl, quality, workDir, processId, mode,
                                     seed?.downloadedBytes ?: 0L, seed?.totalBytes ?: 0L,
-                                    { current() }, setToUse, cachedForAttempt
+                                    { current() }, setToUse, cachedForAttempt, physicalBypass
                                 )
                                 if (platform == "YouTube") YoutubeResumeCache.rememberRoute(workDir, setToUse, isNoCookiesAttempt(setToUse))
                                 finished = true
@@ -556,8 +565,8 @@ class DownloadService : Service() {
                                 speed = "", eta = "", sizeLabel = if (preserve) null else "",
                                 error = when {
                                     nextName == NO_COOKIES_RECOVERY -> "Trying another YouTube connection…"
-                                    nextName == NO_COOKIES_WEBPAGE -> "Trying another direct connection…"
-                                    nextName == NO_COOKIES_MOBILE -> "Trying another mobile connection…"
+                                    nextName == NO_COOKIES_WEBPAGE -> "Trying another YouTube connection…"
+                                    nextName == NO_COOKIES_MOBILE -> "Trying another YouTube player…"
                                     nextName == NO_COOKIES_FALLBACK -> "Trying another connection without cookies…"
                                     nextName == NO_COOKIES -> "Connecting without cookies…"
                                     !vpn && activeSet.isEmpty() -> "Starting…"
@@ -663,27 +672,33 @@ class DownloadService : Service() {
         seedTotal: Long,
         current: () -> Boolean,
         cookieSet: String = NO_COOKIES,
-        resumeInfo: File? = null
+        resumeInfo: File? = null,
+        physicalBypass: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean(true)
     ) {
         val platform = LinkParser.detectPlatform(url)
-        val network = if (platform == "YouTube") YoutubeNetworkRoute.select(this) else null
+        // Android's default route is what a normal mobile/Wi-Fi download must use. A
+        // physical bypass is optional and is only attempted when a VPN is connected.
+        var network = if (platform == "YouTube" && isVpnActive() && physicalBypass.get())
+            YoutubeNetworkRoute.select(this) else null
         if (platform == "YouTube") {
             if (!YoutubeNetworkRoute.prepare(workDir, network)) {
-                throw PassFailure(false, IllegalStateException("$NETWORK_FAILURE_MARK:configuration"))
-            }
-            if (network == null && isVpnActive()) {
-                throw PassFailure(false, IllegalStateException("$NETWORK_FAILURE_MARK:no-physical-network"))
+                Log.w(TAG, "Could not prepare optional VPN bypass; using Android's default connection")
+                if (network != null) {
+                    physicalBypass.set(false)
+                    network = null
+                    YoutubeNetworkRoute.prepare(workDir, null)
+                }
             }
             if (resumeInfo == null) YoutubeResumeCache.beginInfo(workDir, cookieSet, isNoCookiesAttempt(cookieSet))
         }
-        val request = buildRequest(url, quality, workDir, mode, cookieSet, resumeInfo, network)
+        val request = buildRequest(url, quality, workDir, mode, cookieSet, resumeInfo)
         val tracker = StreamTracker(seedDownloaded, seedTotal, workDir.listFiles()?.toList().orEmpty())
         var lastUiUpdate = 0L
         val transferStarted = java.util.concurrent.atomic.AtomicBoolean(false)
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
         val networkConfirmed = java.util.concurrent.atomic.AtomicBoolean(false)
-        val networkFailure = java.util.concurrent.atomic.AtomicReference<String>("")
+        val legacyNetworkFailure = java.util.concurrent.atomic.AtomicBoolean(false)
         val lastError = java.util.concurrent.atomic.AtomicReference<String>("")
         var routeRemembered = false
         fun rememberWorkingRoute() {
@@ -739,16 +754,16 @@ class DownloadService : Service() {
                 var interesting = false
 
                 if (text.isNotBlank()) {
-                    if (text.startsWith("ASGHAR_NETWORK:physical:")) {
+                    val routeLine = text.trim()
+                    if (routeLine.startsWith("ASGHAR_NETWORK:physical:")) {
                         networkConfirmed.set(true)
-                        Log.i(TAG, "yt-dlp $text")
-                    } else if (text.startsWith("ASGHAR_NETWORK:failed:")) {
-                        val reason = text.substringAfter("ASGHAR_NETWORK:failed:")
-                        networkFailure.set(reason)
-                        lastError.set("$NETWORK_FAILURE_MARK:$reason")
-                        Log.w(TAG, "yt-dlp $text")
+                        Log.i(TAG, "yt-dlp $routeLine")
+                    } else if (routeLine.startsWith("ASGHAR_NETWORK:fallback:") || routeLine.startsWith("ASGHAR_NETWORK:failed:")) {
+                        physicalBypass.set(false)
+                        if (routeLine.startsWith("ASGHAR_NETWORK:failed:")) legacyNetworkFailure.set(true)
+                        Log.w(TAG, "Optional VPN bypass unavailable; yt-dlp uses Android's default route: $routeLine")
                     }
-                    if (!text.startsWith("ASGHAR_NETWORK:") && (text.contains("ERROR:", true) || text.contains("unable to download video data", true) ||
+                    if (!routeLine.startsWith("ASGHAR_NETWORK:") && (text.contains("ERROR:", true) || text.contains("unable to download video data", true) ||
                         (text.contains("HTTP Error 403", true) && !text.contains("WARNING:", true)))) {
                         lastError.set(text.trim())
                     }
@@ -886,19 +901,27 @@ class DownloadService : Service() {
                     error = if (transferStarted.get()) "" else null
                 )
             }
-            if (network != null && !networkConfirmed.get()) {
-                throw IllegalStateException("$NETWORK_FAILURE_MARK:plugin-unavailable")
-            }
         } catch (e: Exception) {
-            val reason = networkFailure.get()
-            if (reason.isNotBlank()) throw PassFailure(false, IllegalStateException("$NETWORK_FAILURE_MARK:$reason", e))
-            if (network != null && !networkConfirmed.get() && e.message.orEmpty().contains("AsgharNoAdWait", true)) {
-                throw PassFailure(false, IllegalStateException("$NETWORK_FAILURE_MARK:plugin-unavailable", e))
-            }
-            if (timedOut.get()) throw PassFailure(transferStarted.get(), IllegalStateException(TIMEOUT_MARK))
+            if (timedOut.get()) lastError.compareAndSet("", TIMEOUT_MARK)
             val detail = lastError.get()
             val failure = if (detail.isNotBlank() && !e.message.orEmpty().contains(detail))
                 IllegalStateException("${e.message.orEmpty()}\n$detail".trim(), e) else e
+            if (legacyNetworkFailure.get() && !transferStarted.get() && current()) {
+                finished.set(true)
+                Log.w(TAG, "Old optional VPN plugin exited; retrying on Android's default connection")
+                return runPass(id, url, quality, workDir, processId, mode, seedDownloaded, seedTotal,
+                    current, cookieSet, resumeInfo, physicalBypass)
+            }
+            if (network != null && networkConfirmed.get()) {
+                if (timedOut.get() || isRouteFailure(failure.message) || !transferStarted.get()) physicalBypass.set(false)
+                if (!transferStarted.get() && current()) {
+                    finished.set(true)
+                    Log.w(TAG, "Optional VPN bypass failed before transfer; retrying on Android's default connection")
+                    return runPass(id, url, quality, workDir, processId, mode, seedDownloaded, seedTotal,
+                        current, cookieSet, resumeInfo, physicalBypass)
+                }
+            }
+            if (timedOut.get()) throw PassFailure(transferStarted.get(), IllegalStateException(TIMEOUT_MARK, failure))
             throw PassFailure(transferStarted.get(), failure)
         } finally {
             finished.set(true)
@@ -918,12 +941,10 @@ class DownloadService : Service() {
     /** True only while a VPN connection is really active on this phone. */
     private fun isVpnActive(): Boolean = isVpnConnected(this)
 
-    /** No VPN warning is shown when a physical route is selected for the child process. */
+    /** A VPN never blocks use of the normal Android connection. */
     private fun startNote(url: String): String =
-        if (LinkParser.detectPlatform(url) == "YouTube") {
-            if (isVpnActive() && findPhysicalNetwork(this) == null) "No direct network is available while the VPN is connected."
-            else "Preparing video streams, please wait…"
-        } else "Connecting to server, please wait…"
+        if (LinkParser.detectPlatform(url) == "YouTube") "Preparing video streams, please wait…"
+        else "Connecting to server, please wait…"
 
     /** Shown while the full route is running after the quick route was not accepted. */
     private fun fallbackNote(raw: String?): String {
@@ -989,8 +1010,7 @@ class DownloadService : Service() {
         workDir: File,
         mode: String = "normal",
         cookieSet: String = NO_COOKIES,
-        resumeInfo: File? = null,
-        network: YoutubeNetworkRoute.Route? = null
+        resumeInfo: File? = null
     ): YoutubeDLRequest {
         val request = if (resumeInfo != null) YoutubeDLRequest(emptyList()) else YoutubeDLRequest(url)
         val fast = mode == "fast"
@@ -1140,9 +1160,9 @@ class DownloadService : Service() {
         }
         if (platform == "YouTube") {
             request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))
-            // The wrapper omits empty option arguments; --proxy= is the real yt-dlp spelling.
-            if (network != null || isNoCookiesAttempt(cookieSet)) request.addOption("--proxy=")
-            network?.ipv4?.let { request.addOption("--source-address", it) }
+            // The wrapper omits empty separate arguments; --proxy= explicitly disables
+            // inherited environment proxies, not Android's mobile/Wi-Fi or VPN routing.
+            request.addOption("--proxy=")
             request.addOption("--no-check-formats")
             cookieFile?.let { file -> request.addOption("--cookies", file.absolutePath) }
             if (isNoCookiesAttempt(cookieSet)) request.addOption("--no-cookies")
@@ -1152,8 +1172,8 @@ class DownloadService : Service() {
                 request.addOption("--plugin-dirs", pluginDir.absolutePath)
                 val cacheArg = if (resumeInfo == null) ";cache=${YoutubeResumeCache.infoFile(workDir).absolutePath}" else ""
                 request.addOption("--use-postprocessor", "AsgharNoAdWait:when=pre_process$cacheArg")
-            } else if (network != null) {
-                throw IllegalStateException("$NETWORK_FAILURE_MARK:plugin-unavailable")
+            } else {
+                Log.w(TAG, "Optional YouTube plugin unavailable; continuing with Android's default connection")
             }
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
             request.addOption("--no-check-certificates")
@@ -1209,52 +1229,41 @@ class DownloadService : Service() {
         val ownCookies = youtube && CookieStore.hasUserSavedCookies(this)
         // The name of the custom set that is in use, so the message can be specific.
         val setName = if (youtube) CookieStore.activeCustomNamePublic(this) else ""
-        val vpnActive = isVpnActive() && findPhysicalNetwork(this) == null
-        val vpnHint = if (vpnActive) " No physical network is available to bypass the VPN." else ""
         val realDetail = extractRealDetail(raw)
         return when {
-            l.contains(NETWORK_FAILURE_MARK, true) -> when {
-                l.contains("no-physical-network") -> "No direct mobile/Wi-Fi network is available to bypass the VPN. Turn the VPN off or reconnect and retry."
-                l.contains("plugin-unavailable") -> "The direct-network component could not start. Reopen the app and retry."
-                l.contains("configuration") -> "Could not prepare the direct mobile/Wi-Fi connection. Reconnect and retry."
-                else -> "Could not use the direct mobile/Wi-Fi connection. Reconnect and retry."
-            }
             l.contains("unable to download webpage") && (l.contains("302") || l.contains("redirect loop")) ->
-                if (youtube && vpnActive) "The site sent a redirect that never ends (HTTP 302). Turn the VPN off and retry."
-                else if (realDetail.isNotBlank()) realDetail
+                if (realDetail.isNotBlank()) realDetail
                 else "The site sent a redirect loop (HTTP 302). The link may be private or restricted."
             l.contains("unable to download webpage") && l.contains("403") ->
-                if (youtube && vpnActive) "The site refused the request (HTTP 403). Turn the VPN off and retry."
-                else if (realDetail.isNotBlank()) realDetail
+                if (realDetail.isNotBlank()) realDetail
                 else "The site refused the request (HTTP 403). The video may be restricted or private."
             l.contains("unable to download webpage") && l.contains("404") ->
                 if (realDetail.isNotBlank()) realDetail
                 else "The page was not found (HTTP 404). The link may be wrong or the post may be private."
             l.contains("unable to download webpage") ->
                 if (realDetail.isNotBlank()) realDetail
-                else if (youtube && vpnActive) "The page could not be opened. Check the link, or turn the VPN off and retry."
                 else "The page could not be opened. Check the link or try again."
             l.contains("asghar_dead_builtin") ->
                 "The built-in cookies are no longer accepted by YouTube - that sign-in session has ended." +
-                    "$vpnHint Add your own cookies in YouTube Sign-in (fresh export), then retry."
+                    " Add your own cookies in YouTube Sign-in (fresh export), then retry."
             l.contains("asghar_dead_custom") ->
                 "Your cookie set \"$setName\" is no longer accepted by YouTube - that sign-in session has ended." +
-                    "$vpnHint Export fresh cookies in YouTube Sign-in, then retry."
+                    " Export fresh cookies in YouTube Sign-in, then retry."
             (l.contains("can't find '__main__'") || l.contains("no module named '__main__'") || l.contains("cannot find '__main__'")) || l.contains("libpython.so") || l.contains("zipimport") || l.contains("bad local file header") || l.contains("zipimporterror") ->
                 "Downloader engine setup failed. Update the engine and try again."
             l.contains("yt-dlp version") && l.contains("warning") && !l.contains("error") ->
                 "The download engine is outdated. Open Downloads and tap the update button, then retry."
             l.contains("asghar_timeout") ->
-                if (anonymous) "YouTube did not respond on the direct connection.$vpnHint"
+                if (anonymous) "YouTube did not respond. Tap Retry to try again."
                 else if (youtube && CookieStore.activeCustomExpired(this))
-                    "Could not start: your cookies \"$setName\" have expired.$vpnHint Export fresh cookies in YouTube Sign-in."
+                    "Could not start: your cookies \"$setName\" have expired. Export fresh cookies in YouTube Sign-in."
                 else if (youtube && CookieStore.defaultSessionDead(this))
-                    "Could not start: the built-in cookies are no longer accepted by YouTube.$vpnHint Add your own cookies in YouTube Sign-in (fresh export), then retry."
-                else if (youtube && !hasCookies) "Could not start: YouTube did not respond.$vpnHint Add cookies in YouTube Sign-in or tap Retry."
+                    "Could not start: the built-in cookies are no longer accepted by YouTube. Add your own cookies in YouTube Sign-in (fresh export), then retry."
+                else if (youtube && !hasCookies) "Could not start: YouTube did not respond. Tap Retry to try again."
                 else if (youtube && ownCookies)
-                    "Could not start: YouTube did not respond in time.$vpnHint Your cookies \"$setName\" may be blocked - try another set or refresh them in YouTube Sign-in."
+                    "Could not start: YouTube did not respond in time. Your cookies \"$setName\" may be blocked - try another set or refresh them in YouTube Sign-in."
                 else if (youtube)
-                    "Could not start: YouTube did not respond in time.$vpnHint The built-in cookies may be blocked - add your own cookies in YouTube Sign-in, then retry."
+                    "Could not start: YouTube did not respond in time. The built-in cookies may be blocked - add your own cookies in YouTube Sign-in, then retry."
                 else "Could not start: the site did not respond in time. Tap Retry."
             youtube && (l.contains("cookies are no longer valid") || l.contains("cookies have expired") ||
                 l.contains("account cookies")) ->
@@ -1263,10 +1272,10 @@ class DownloadService : Service() {
             youtube && !l.contains("confirm your age") && (l.contains("sign in to confirm you") || l.contains("not a bot") ||
                 l.contains("login_required") || l.contains("this video requires login")) ->
                 when {
-                    anonymous -> "YouTube asked for verification on the last no-cookie connection.$vpnHint"
-                    !hasCookies -> "YouTube asked for verification and no cookies are added.$vpnHint Add cookies in YouTube Sign-in, then retry."
-                    ownCookies -> "YouTube rejected your cookies \"$setName\" (expired, blocked or signed out).$vpnHint Export fresh cookies from a private/incognito window and save them again."
-                    else -> "The built-in cookies are blocked or expired.$vpnHint Add your own cookies in YouTube Sign-in, then retry."
+                    anonymous -> "YouTube asked for verification on the last no-cookie connection. Tap Retry to try again."
+                    !hasCookies -> "YouTube asked for verification and no cookies are added. Add cookies in YouTube Sign-in, then retry."
+                    ownCookies -> "YouTube rejected your cookies \"$setName\" (expired, blocked or signed out). Export fresh cookies from a private/incognito window and save them again."
+                    else -> "The built-in cookies are blocked or expired. Add your own cookies in YouTube Sign-in, then retry."
                 }
             l.contains("netscape format") || l.contains("cookies file") || l.contains("cookiejar") ||
                 l.contains("invalid cookie") || l.contains("failed to load cookies") ->
@@ -1302,9 +1311,8 @@ class DownloadService : Service() {
                 "The video and audio streams could not be combined. Try another quality and retry."
             l.contains("http error 403") || l.contains("forbidden") ->
                 if (youtube && l.contains("unable to download video data") && realDetail.isNotBlank()) realDetail
-                else if (anonymous) "YouTube refused the direct connection (HTTP 403).$vpnHint"
+                else if (anonymous) "YouTube refused this connection (HTTP 403). Tap Retry to try again."
                 else if (youtube && ownCookies && l.contains("cookies")) "The site refused the download (403). Your cookies \"$setName\" may be blocked - add a fresh set in YouTube Sign-in and retry."
-                else if (youtube && vpnActive) "The site refused the download (403). Turn the VPN off or refresh cookies, then retry."
                 else if (realDetail.isNotBlank()) realDetail
                 else "The site refused the download (403). The link may be private or expired."
             l.contains("http error 429") || l.contains("too many requests") ->

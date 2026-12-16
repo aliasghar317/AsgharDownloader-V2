@@ -520,7 +520,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.04 build 31", 'versionCode 31' in gradle and 'versionName "0.04"' in gradle)
+        check("the release is version 0.04 build 32", 'versionCode 32' in gradle and 'versionName "0.04"' in gradle)
 
         print("6) Clear removes everything")
         store.clear_all()

@@ -9,13 +9,15 @@ import org.json.JSONObject
 import java.io.File
 
 /** Synchronous VPN detection. A cached intent hint must not decide a YouTube download. */
-fun isVpnActive(context: Context): Boolean = try {
-    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-    cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true ||
-        cm.allNetworks.any { network -> cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
-} catch (e: Exception) {
-    Log.w("YoutubeNetworkRoute", "Could not detect VPN state", e)
-    false
+fun isVpnActive(context: Context): Boolean {
+    return try {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true ||
+            cm.allNetworks.any { network -> cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+    } catch (e: Exception) {
+        Log.w("YoutubeNetworkRoute", "Could not detect VPN state", e)
+        false
+    }
 }
 
 /** Legacy physical-route utility retained for compatibility; YouTube downloads use Android default. */

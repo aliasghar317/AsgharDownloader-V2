@@ -78,7 +78,7 @@ def main():
     check('network state permission already exists', 'android.permission.ACCESS_NETWORK_STATE' in manifest and
           'android.permission.INTERNET' in manifest)
     check('VPN is detected synchronously on active and other connected networks',
-          'fun isVpnActive(context: Context): Boolean = try' in network and
+          'fun isVpnActive(context: Context): Boolean {' in network and 'return try {' in network and
           'cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }' in network and 'cm.allNetworks.any' in network and
           'TRANSPORT_VPN' in network and 'catch (e: Exception)' in network and 'false' in network)
     check('YouTube always uses Android default and never selects a physical route',

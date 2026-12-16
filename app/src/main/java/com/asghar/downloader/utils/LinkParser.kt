@@ -17,7 +17,8 @@ object LinkParser {
         if (host.isBlank()) return "Unknown"
 
         return when {
-            host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com") -> "YouTube"
+            host == "youtu.be" || host == "www.youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com") ||
+                host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com") -> "YouTube"
             host == "fb.watch" || host == "facebook.com" || host.endsWith(".facebook.com") -> "Facebook"
             host == "tiktok.com" || host.endsWith(".tiktok.com") -> "TikTok"
             host == "instagram.com" || host.endsWith(".instagram.com") -> "Instagram"

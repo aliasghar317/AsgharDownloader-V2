@@ -69,6 +69,9 @@ jobs:
     - name: Check the cookie session and the download watchdog
       run: python3 tools/cookie_session_check.py
 
+    - name: Check YouTube 403 recovery and previews
+      run: python3 tools/youtube_retry_check.py
+
     - name: Check the player layout
       run: python3 tools/player_layout_check.py
 

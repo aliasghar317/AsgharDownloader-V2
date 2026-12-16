@@ -462,10 +462,10 @@ def main():
         check("cookie files are never read for either anonymous sentinel",
               'platform == "YouTube" && cookieSet != NO_COOKIES && cookieSet != NO_COOKIES_FALLBACK' in request)
         check("the request and pass default to no cookies", src.count('cookieSet: String = NO_COOKIES') == 2)
-        check("session checks are not scheduled for Facebook or other platforms",
-              'if (platform == "YouTube")' in execute and
+        check("session checks are only scheduled for real YouTube cookie attempts",
+              'if (platform == "YouTube" && !isNoCookiesAttempt(setToUse))' in execute and
               'if (isNoCookiesAttempt(name)) continue' in execute and
-              'CookieStore.scheduleSessionCheck(this@DownloadService, name)' in execute)
+              'CookieStore.scheduleSessionCheck(this@DownloadService, setToUse)' in execute)
 
         print("5e) adaptive YouTube formats and direct Facebook formats")
         for height in (2160, 1080, 720, 480, 360, 240):

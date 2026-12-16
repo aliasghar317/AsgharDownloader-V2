@@ -192,9 +192,10 @@ def main():
     info_block = info_block[:info_block.find("DESTINATION_RE.find")] if "DESTINATION_RE.find" in info_block else info_block[:1200]
     check("the size is not shown when the video is only looked at",
           "sizeLabel" not in info_block, info_block[:400])
-    # When the route is changed, the number goes away as well.
-    check("the size is cleared when the route is changed",
-          'sizeLabel = ""' in svc)
+    # A route change clears an unstarted estimate, but must not erase bytes already received.
+    check("the size is cleared when the route is changed without data",
+          'sizeLabel = if (preserve) null else ""' in svc and
+          'val preserve = f.transferStarted || (seed?.downloadedBytes ?: 0L) > 0L' in svc)
     check("the size is shown while the file comes in",
           "sizeLabel = if (total > 0)" in svc)
 

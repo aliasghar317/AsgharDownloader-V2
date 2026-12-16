@@ -39,51 +39,50 @@ def read_source(file_name):
         return f.read()
 
 
-def fast_player_function(source):
-    """Returns the source of fastPlayerClients() without its comments."""
-    start = source.find("private fun fastPlayerClients")
+def kotlin_function(source, name):
+    """Returns a top-level Kotlin method without comments (including nested local functions)."""
+    start = source.find(f"private fun {name}(")
     if start < 0:
         return ""
-    # The function ends at the next "private fun" or "fun " at the same level.
     rest = source[start:]
-    m = re.search(r"\n    (private )?fun ", rest[10:])
-    body = rest[:m.start() + 10] if m else rest
-    body = re.sub(r"//[^\n]*", "", body)
+    next_method = re.search(r"\n    (?:private )?fun ", rest[10:])
+    body = rest[:next_method.start() + 10] if next_method else rest
     body = re.sub(r"/\*(?:.|\n)*?\*/", "", body)
-    return body
+    # A line comment must not be confused with a URL inside a string.
+    return re.sub(r"(?m)^\s*//[^\n]*", "", body)
 
 
-def added_clients(source, marker):
-    """
-    The client names that are added in the branch of fastPlayerClients()
-    that follows `marker`.
+def kotlin_constant(source, name):
+    match = re.search(rf'private const val {re.escape(name)}\s*=\s*"([^"\n]+)"', source)
+    return match.group(1) if match else ""
 
-    The clients that are added before the first branch (the common ones) are
-    part of every branch, so they are added to the result as well.
-    """
-    body = fast_player_function(source)
-    if not body:
-        return []
-    marker_pos = body.find(marker)
-    if marker_pos < 0:
-        return []
-    # The common clients: the add() calls before the first branch.
-    first_branch = body.find("if (")
-    common = re.findall(r'add\(\s*"([^"]+)"\s*\)', body[:first_branch]) if first_branch > 0 else []
-    # The branch: from the marker until the matching closing brace.
-    rest = body[marker_pos:]
-    depth = 0
-    end = len(rest)
-    for i, ch in enumerate(rest):
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                end = i
-                break
-    branch = rest[:end]
-    return common + re.findall(r'add\(\s*"([^"]+)"\s*\)', branch)
+
+def selector_from_source(source, height):
+    match = re.search(rf'{height}\s*->\s*"([^"\n]+)"', source)
+    return match.group(1) if match else ""
+
+
+def bundled_selection(selector, formats, sort):
+    """Run the bundled yt-dlp selector offline against synthetic formats."""
+    archive = os.path.join(REPO_ROOT, "app", "src", "main", "res", "raw", "ytdlp")
+    if archive not in sys.path:
+        sys.path.insert(0, archive)
+    from yt_dlp import YoutubeDL
+
+    with YoutubeDL({"quiet": True, "no_warnings": True, "format_sort": sort}) as ydl:
+        info = {"formats": formats}
+        ydl.sort_formats(info)
+        return ydl._select_formats(info["formats"], ydl.build_format_selector(selector))
+
+
+def synthetic_format(format_id, height=None, vcodec="none", acodec="none", protocol="https", ext="mp4", quality=None):
+    value = {"format_id": format_id, "url": f"https://example.invalid/{format_id}",
+             "vcodec": vcodec, "acodec": acodec, "protocol": protocol, "ext": ext}
+    if height is not None:
+        value["height"] = height
+    if quality is not None:
+        value["quality"] = quality
+    return value
 
 
 class CookieStore:
@@ -407,99 +406,109 @@ def main():
         with_cookies = fast_file is not None
         check("fast route uses the cookie clients", with_cookies is True)
 
-        print("5b) the client list of DownloadService.kt")
-        # The clients that are used WITH cookies have to be the ones that work
-        # with a signed-in session. yt-dlp's own authenticated list is
-        #   web_embedded, tv_downgraded, web
-        # but "tv_downgraded" is the client that is broken: the yt-dlp
-        # maintainers report that it "has been dead for some time" and answers
-        # with "The page needs to be reloaded". "web_creator" is the client
-        # yt-dlp uses for an authenticated account instead, and it needs neither
-        # the JavaScript player nor a PO token.
-        # The clients that yt-dlp keeps are changed with every release, so the
-        # app must not pin them. It uses the clients that work and leaves out
-        # the ones that are broken:
-        #  - "tv_downgraded" answers with "The page needs to be reloaded",
-        #  - "tv" answers with the same,
-        #  - "tv_samsung" answers with 403 straight away.
+        print("5b) the mobile and authenticated client lists of DownloadService.kt")
         src = read_source("DownloadService.kt")
-        # The names of the broken clients are still in the comments, so only
-        # the code is looked at.
-        code = re.sub(r"//[^\n]*", "", src)
-        code = re.sub(r"/\*(?:.|\n)*?\*/", "", code)
-        for broken in ("tv_downgraded", "tv_samsung"):
-            check(
-                "the broken client %s is not used" % broken,
-                '"%s"' % broken not in code,
-                broken,
-            )
-        check(
-            "the broken tv client is not used",
-            'add("tv")' not in code,
-            'add("tv")',
-        )
-        check(
-            "the anonymous clients contain visionos",
-            'add("visionos")' in src,
-        )
-        check(
-            "the cookie clients contain web_embedded",
-            'add("web_embedded")' in src,
-        )
-        check(
-            "the cookie clients contain web_creator",
-            'add("web_creator")' in src,
-        )
-        check(
-            "the full route adds the web client as the last resort",
-            '"web_embedded,web_creator,web"' in src,
-        )
-        check(
-            "the full route without cookies uses visionos",
-            '"visionos,web_embedded,web"' in src,
-        )
+        code = re.sub(r"/\*(?:.|\n)*?\*/", "", src)
+        code = re.sub(r"(?m)^\s*//[^\n]*", "", code)
+        extractor = kotlin_function(src, "youtubeExtractorArgs")
+        request = kotlin_function(src, "buildRequest")
+        execute = kotlin_function(src, "executeTask")
+        primary = kotlin_constant(src, "MOBILE_YOUTUBE_EXTRACTOR_ARGS")
+        cookie_clients = kotlin_constant(src, "COOKIE_YOUTUBE_CLIENTS")
+        legacy_clients = kotlin_constant(src, "LEGACY_YOUTUBE_CLIENTS")
+        check("the exact mobile extractor options are primary",
+              primary == "youtube:player_client=android,ios;player_skip=configs,webpage;formats=missing_pot", primary)
+        check("fast and full share the same primary options", "return MOBILE_YOUTUBE_EXTRACTOR_ARGS" in extractor and
+              'request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))' in request)
+        check("the cookie fallback contains web_embedded", "web_embedded" in cookie_clients.split(","))
+        check("the cookie fallback contains web_creator", "web_creator" in cookie_clients.split(","))
+        check("the cookie fallback retains web", "web" in cookie_clients.split(","))
+        check("the cookie fallback does not pass clients yt-dlp strips for authenticated cookies",
+              not {"android", "ios", "visionos"}.intersection(cookie_clients.split(",")))
+        check("the anonymous legacy fallback still has visionos", "visionos" in legacy_clients.split(","))
+        check("the anonymous legacy fallback is gated by runtime version",
+              "versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))" in extractor)
+        for broken in ("tv_downgraded", "tv_samsung", "tv"):
+            check("the broken client %s is not used" % broken,
+                  not re.search(rf'(?<![A-Za-z0-9_]){broken}(?![A-Za-z0-9_])',
+                                ",".join((primary, cookie_clients, legacy_clients))) and
+                  not re.search(rf'(?<![A-Za-z0-9_]){broken}(?![A-Za-z0-9_])', code))
 
-        print("5c) the big JSON requests are skipped")
-        # "initial_data" is a 1-2 MB JSON that is only used to find out whether
-        # the account is a premium subscriber. Skipping it on both routes is
-        # what keeps the data use low.
-        check("initial_data is skipped", "initial_data" in src)
-        check("the fast route skips the initial data", "configs,initial_data" in src)
-        # The watch page is 1-2 MB of HTML and the per-client configs are
-        # another big request. The fast route skips all three, so a pending
-        # download uses a few hundred kilobytes instead of 4-8 MB.
-        # The watch page is where yt-dlp finds the LOGGED_IN flag of a signed-in
-        # session. The yt-dlp documentation says that the authentication of a
-        # multi-account cookie set "may not work correctly if the webpage (and
-        # any additional client configs) are not downloaded". So with cookies
-        # the page has to be fetched, and without cookies it is skipped.
-        # The watch page is NEVER skipped: it carries the LOGGED_IN flag of a
-        # signed-in session and the signature timestamp of the visionos
-        # client. Skipping it was the reason the quick route was refused.
-        check(
-            "the watch page is not skipped",
-            'val playerSkip = "configs,initial_data"' in src,
-        )
-        check(
-            "the watch page is not skipped on the full route either",
-            "player_skip=initial_data" in src,
-        )
-        check(
-            "the initial data JSON is skipped",
-            src.count("initial_data") >= 3,
-        )
+        print("5c) the primary route skips the webpage; authenticated and legacy fallbacks retain it")
+        check("the primary skips configs and webpage", "player_skip=configs,webpage" in primary)
+        check("missing PO-token formats are not dropped", primary.endswith(";formats=missing_pot"))
+        check("the fast cookie fallback skips configs and initial data", 'if (fast) "configs,initial_data"' in extractor)
+        check("the full cookie fallback retains the webpage and skips initial data", 'else "initial_data"' in extractor)
+        check("the legacy anonymous fallback retains the webpage", "player_skip=initial_data" in extractor)
+        check("the cookie file is only passed for a real cookie attempt",
+              'cookieFile?.let { file -> request.addOption("--cookies", file.absolutePath) }' in request)
 
-        print("5d) the fast route does not walk through every cookie set")
-        # The fast route tries: active set -> built-in -> no cookies. The other
-        # custom sets are only tried on the full route, because every attempt
-        # costs a watch page and a player request.
-        fast_line = [l for l in src.splitlines() if "fastAttempts" in l]
-        check("the fast route has its own set list", bool(fast_line))
-        check("the fast route does not use otherSets",
-              bool(fast_line) and "otherSets" not in fast_line[0], fast_line)
-        check("the full route uses otherSets", "fullAttempts" in src)
-        check("there is a no-cookie attempt", "NO_COOKIES" in src)
-        check("two attempts with the same cookies are dropped", "withoutDuplicates" in src)
+        print("5d) anonymous attempts are first and cookie sets are deduplicated")
+        fast_line = re.search(r'val fastAttempts = ([^\n]+)', execute)
+        full_lines = re.findall(r'(?:hasCustomCookies|else) -> \(([^\n]+)\)\.distinct\(\)', execute)
+        check("the fast route starts with NO_COOKIES", bool(fast_line) and "listOf(NO_COOKIES)" in fast_line.group(1))
+        check("the fast route does not use otherSets or the legacy fallback", bool(fast_line) and
+              "otherSets" not in fast_line.group(1) and "NO_COOKIES_FALLBACK" not in fast_line.group(1))
+        check("the full route starts with NO_COOKIES with and without custom cookies", len(full_lines) == 2 and
+              all(line.startswith("listOf(NO_COOKIES,") for line in full_lines), full_lines)
+        check("the full route uses otherSets and retains an anonymous fallback", len(full_lines) == 2 and
+              all("otherSets" in line and line.endswith("NO_COOKIES_FALLBACK") for line in full_lines), full_lines)
+        check("the no-cookie sentinel is defined", kotlin_constant(src, "NO_COOKIES") == "__no_cookies__")
+        check("the fallback sentinel is distinct", kotlin_constant(src, "NO_COOKIES_FALLBACK") == "__no_cookies_fallback__")
+        check("the fallback is not deduplicated as the primary anonymous request",
+              "if (a == NO_COOKIES_FALLBACK || b == NO_COOKIES_FALLBACK) return false" in execute)
+        check("two attempts with the same cookies are still dropped", "fun withoutDuplicates" in execute and
+              "if (result.any { sameCookies(it, name) }) continue" in execute)
+        check("cookie files are never read for either anonymous sentinel",
+              'platform == "YouTube" && cookieSet != NO_COOKIES && cookieSet != NO_COOKIES_FALLBACK' in request)
+        check("the request and pass default to no cookies", src.count('cookieSet: String = NO_COOKIES') == 2)
+        check("session checks are not scheduled for Facebook or other platforms",
+              'if (platform == "YouTube")' in execute and
+              'if (isNoCookiesAttempt(name)) continue' in execute and
+              'CookieStore.scheduleSessionCheck(this@DownloadService, name)' in execute)
+
+        print("5e) adaptive YouTube formats and direct Facebook formats")
+        for height in (2160, 1080, 720, 480, 360, 240):
+            expected = f"bestvideo[height<={height}]+bestaudio/best[height<={height}]/best"
+            selector = selector_from_source(request, height)
+            check(f"the exact {height}p selector is wired", selector == expected, selector)
+            formats = [synthetic_format(f"v{height}", height, "avc1"),
+                       synthetic_format(f"v{height + 1}", height + 1, "avc1"),
+                       synthetic_format(f"p{height}", height, "avc1", "mp4a"),
+                       synthetic_format("a", vcodec="none", acodec="mp4a", ext="m4a")]
+            selected = bundled_selection(selector, formats, [f"res:{height}", "vcodec:h264", "acodec:aac", "ext:mp4:m4a"])
+            check(f"{height}p muxes separate adaptive video/audio instead of a progressive file",
+                  len(selected) == 1 and [f.get("format_id") for f in selected[0].get("requested_formats", [])] ==
+                  [f"v{height}", "a"], selected)
+        fallback = bundled_selection(selector_from_source(request, 720),
+                                     [synthetic_format("p360", 360, "avc1", "mp4a"),
+                                      synthetic_format("p240", 240, "avc1", "mp4a")], ["res:720"])
+        check("a progressive format remains a fallback", len(fallback) == 1 and fallback[0].get("format_id") == "p360", fallback)
+        above = bundled_selection(selector_from_source(request, 720),
+                                  [synthetic_format("p1080", 1080, "avc1", "mp4a")], ["res:720"])
+        check("the final best fallback handles a missing requested height", len(above) == 1 and
+              above[0].get("format_id") == "p1080", above)
+        check("adaptive streams are merged as MP4 with MKV fallback", '--merge-output-format", "mp4/mkv"' in request)
+        check("MP3 keeps its real-audio selector and conversion", "ba[acodec!=none][ext=m4a]/ba[acodec!=none]/b[acodec!=none]/ba/b" in request and
+              '"-x"' in request and '"--audio-format", "mp3"' in request)
+        check("Facebook uses the exact direct HTTP selector", 'request.addOption("-f", "best[protocol^=http]/best")' in request)
+        check("Facebook passes the requested no-DASH extractor option", '"facebook:no_dash=1"' in request)
+        check("Facebook protocol sorting prioritizes direct formats", '"proto,quality,res:$h,ext:mp4:m4a,vcodec:h264,acodec:aac"' in request)
+        facebook_sort = ["proto", "quality", "res:720", "ext:mp4:m4a", "vcodec:h264", "acodec:aac"]
+        direct = synthetic_format("direct", 720, None, None, quality=-3)
+        dash = synthetic_format("dash", 1080, "avc1", "mp4a", "http_dash_segments", quality=0)
+        selected_fb = bundled_selection("best[protocol^=http]/best", [dash, direct], facebook_sort)
+        check("Facebook selects direct HTTPS before a combined DASH format", len(selected_fb) == 1 and
+              selected_fb[0].get("format_id") == "direct", selected_fb)
+        dash_only = bundled_selection("best[protocol^=http]/best", [dash], facebook_sort)
+        check("Facebook can still fall back to DASH when it is the only format", len(dash_only) == 1 and
+              dash_only[0].get("format_id") == "dash", dash_only)
+        check("playlist extraction stays disabled", 'request.addOption("--no-playlist")' in request)
+        check("social sites retain the 15 second socket timeout", 'if (platform != "YouTube")' in request and
+              'request.addOption("--socket-timeout", "15")' in request)
+        check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
+        gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
+        check("the release is version 0.04 build 30", 'versionCode 30' in gradle and 'versionName "0.04"' in gradle)
 
         print("6) Clear removes everything")
         store.clear_all()

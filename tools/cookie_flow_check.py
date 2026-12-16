@@ -413,29 +413,33 @@ def main():
         extractor = kotlin_function(src, "youtubeExtractorArgs")
         request = kotlin_function(src, "buildRequest")
         execute = kotlin_function(src, "executeTask")
-        primary = kotlin_constant(src, "MOBILE_YOUTUBE_EXTRACTOR_ARGS")
+        primary = kotlin_constant(src, "PRIMARY_YOUTUBE_EXTRACTOR_ARGS")
+        mobile = kotlin_constant(src, "MOBILE_YOUTUBE_EXTRACTOR_ARGS")
         cookie_clients = kotlin_constant(src, "COOKIE_YOUTUBE_CLIENTS")
         legacy_clients = kotlin_constant(src, "LEGACY_YOUTUBE_CLIENTS")
-        check("the exact mobile extractor options are primary",
-              primary == "youtube:player_client=android,ios;player_skip=configs,webpage;formats=missing_pot", primary)
-        check("fast and full share the same primary options", "return MOBILE_YOUTUBE_EXTRACTOR_ARGS" in extractor and
+        check("the exact token-free mobile extractor options are primary",
+              primary == "youtube:player_client=visionos;player_skip=configs,initial_data;formats=missing_pot", primary)
+        check("Android/iOS remain a separate anonymous fallback",
+              mobile == "youtube:player_client=android,ios;player_skip=configs,webpage,initial_data;formats=missing_pot", mobile)
+        check("fast and full share the same primary options", "return PRIMARY_YOUTUBE_EXTRACTOR_ARGS" in extractor and
               'request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))' in request)
         check("the cookie fallback contains web_embedded", "web_embedded" in cookie_clients.split(","))
         check("the cookie fallback contains web_creator", "web_creator" in cookie_clients.split(","))
         check("the cookie fallback retains web", "web" in cookie_clients.split(","))
         check("the cookie fallback does not pass clients yt-dlp strips for authenticated cookies",
               not {"android", "ios", "visionos"}.intersection(cookie_clients.split(",")))
-        check("the anonymous legacy fallback still has visionos", "visionos" in legacy_clients.split(","))
-        check("the anonymous legacy fallback is gated by runtime version",
+        check("the final anonymous legacy fallback is distinct from primary and recovery", legacy_clients == "web")
+        check("the primary visionOS client is gated by runtime version",
               "versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))" in extractor)
         for broken in ("tv_downgraded", "tv_samsung", "tv"):
             check("the broken client %s is not used" % broken,
                   not re.search(rf'(?<![A-Za-z0-9_]){broken}(?![A-Za-z0-9_])',
-                                ",".join((primary, cookie_clients, legacy_clients))) and
+                                ",".join((primary, mobile, cookie_clients, legacy_clients))) and
                   not re.search(rf'(?<![A-Za-z0-9_]){broken}(?![A-Za-z0-9_])', code))
 
-        print("5c) the primary route skips the webpage; authenticated and legacy fallbacks retain it")
-        check("the primary skips configs and webpage", "player_skip=configs,webpage" in primary)
+        print("5c) the primary skips redundant data; authenticated and legacy fallbacks retain the webpage")
+        check("the primary skips configs and initial data but retains the watch page", "player_skip=configs,initial_data" in primary)
+        check("the Android/iOS fallback skips the webpage and redundant initial data", "player_skip=configs,webpage,initial_data" in mobile)
         check("missing PO-token formats are not dropped", primary.endswith(";formats=missing_pot"))
         check("the fast cookie fallback skips configs and initial data", 'if (fast) "configs,initial_data"' in extractor)
         check("the full cookie fallback retains the webpage and skips initial data", 'else "initial_data"' in extractor)
@@ -446,9 +450,11 @@ def main():
         print("5d) anonymous attempts are first and cookie sets are deduplicated")
         fast_line = re.search(r'val fastAttempts = ([^\n]+)', execute)
         full_lines = re.findall(r'(?:hasCustomCookies|else) -> \(([^\n]+)\)\.distinct\(\)', execute)
-        check("the fast route starts with NO_COOKIES", bool(fast_line) and "listOf(NO_COOKIES)" in fast_line.group(1))
+        check("the fast route starts with NO_COOKIES", bool(fast_line) and "listOf(NO_COOKIES," in fast_line.group(1))
         check("the fast route does not use otherSets or the legacy fallback", bool(fast_line) and
               "otherSets" not in fast_line.group(1) and "NO_COOKIES_FALLBACK" not in fast_line.group(1))
+        check("the fast route has a separate anonymous Android/iOS fallback", bool(fast_line) and
+              "NO_COOKIES_MOBILE" in fast_line.group(1))
         check("the full route starts with NO_COOKIES with and without custom cookies", len(full_lines) == 2 and
               all(line.startswith("listOf(NO_COOKIES,") for line in full_lines), full_lines)
         check("the full route uses otherSets and retains an anonymous fallback", len(full_lines) == 2 and
@@ -459,8 +465,9 @@ def main():
               "if (a == NO_COOKIES_FALLBACK || b == NO_COOKIES_FALLBACK) return false" in execute)
         check("two attempts with the same cookies are still dropped", "fun withoutDuplicates" in execute and
               "if (result.any { sameCookies(it, name) }) continue" in execute)
-        check("cookie files are never read for either anonymous sentinel",
-              'platform == "YouTube" && cookieSet != NO_COOKIES && cookieSet != NO_COOKIES_FALLBACK' in request)
+        check("cookie files are never read for any anonymous sentinel",
+              'platform == "YouTube" && cookieSet != NO_COOKIES && cookieSet != NO_COOKIES_FALLBACK' in request and
+              'cookieSet != NO_COOKIES_RECOVERY && cookieSet != NO_COOKIES_MOBILE' in request)
         check("the request and pass default to no cookies", src.count('cookieSet: String = NO_COOKIES') == 2)
         check("session checks are only scheduled for real YouTube cookie attempts",
               'if (platform == "YouTube" && !isNoCookiesAttempt(setToUse))' in execute and

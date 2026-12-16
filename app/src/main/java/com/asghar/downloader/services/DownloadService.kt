@@ -15,6 +15,7 @@ import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.LinkMetadataFetcher
 import com.asghar.downloader.utils.LinkParser
 import com.asghar.downloader.utils.YoutubeDLManager
+import com.asghar.downloader.utils.YoutubeResumeCache
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
@@ -27,23 +28,29 @@ class DownloadService : Service() {
     // Each start/resume of a task gets a new generation number, so a stale thread
     // (killed by Pause) can never mark the freshly resumed download as failed.
     private val generations = ConcurrentHashMap<String, Int>()
+    private val physicalNetworkLock = Any()
+    private var physicalNetworkUsers = 0
 
     companion object {
         private const val TAG = "DownloadService"
 
-        /** The mobile, anonymous attempt is always tried before cookie sets. */
+        /** The token-free, anonymous visionOS client is tried before cookie sets. */
         private const val NO_COOKIES = "__no_cookies__"
-        /** Immediate, anonymous recovery for a 403, before waiting for cookies or the full route. */
+        /** A second token-free anonymous client for 403s, before waiting for cookies. */
         private const val NO_COOKIES_RECOVERY = "__no_cookies_recovery__"
-        /** A separate anonymous fallback, used only by the full route after the cookie sets. */
+        /** Android/iOS remain an anonymous fallback, not a second sequential primary request. */
+        private const val NO_COOKIES_MOBILE = "__no_cookies_mobile__"
+        /** The last anonymous fallback, after cookie sets. */
         private const val NO_COOKIES_FALLBACK = "__no_cookies_fallback__"
+        private const val PRIMARY_YOUTUBE_EXTRACTOR_ARGS =
+            "youtube:player_client=visionos;player_skip=configs,initial_data;formats=missing_pot"
         private const val MOBILE_YOUTUBE_EXTRACTOR_ARGS =
-            "youtube:player_client=android,ios;player_skip=configs,webpage;formats=missing_pot"
+            "youtube:player_client=android,ios;player_skip=configs,webpage,initial_data;formats=missing_pot"
         private const val COOKIE_YOUTUBE_CLIENTS = "web_embedded,web_creator,web"
-        private const val LEGACY_YOUTUBE_CLIENTS = "visionos,web_embedded,web"
+        private const val LEGACY_YOUTUBE_CLIENTS = "web"
 
         private fun isNoCookiesAttempt(name: String) =
-            name == NO_COOKIES || name == NO_COOKIES_RECOVERY || name == NO_COOKIES_FALLBACK
+            name == NO_COOKIES || name == NO_COOKIES_RECOVERY || name == NO_COOKIES_MOBILE || name == NO_COOKIES_FALLBACK
 
         private val HTTP_403_RE = Regex("""\b403\b""")
         private fun isYoutube403(raw: String?): Boolean {
@@ -225,6 +232,18 @@ class DownloadService : Service() {
             }
     }
 
+    /** Binding is process-wide; a paused task must not unbind a newly resumed/concurrent task. */
+    private fun bindPhysicalNetwork(cm: ConnectivityManager, network: android.net.Network): Boolean = synchronized(physicalNetworkLock) {
+        if (physicalNetworkUsers == 0 && !cm.bindProcessToNetwork(network)) return@synchronized false
+        physicalNetworkUsers++
+        true
+    }
+
+    private fun releasePhysicalNetwork(cm: ConnectivityManager): Unit = synchronized(physicalNetworkLock) {
+        if (physicalNetworkUsers > 0) physicalNetworkUsers--
+        if (physicalNetworkUsers == 0) runCatching { cm.bindProcessToNetwork(null) }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -241,8 +260,9 @@ class DownloadService : Service() {
         val url = intent?.getStringExtra("URL") ?: return
         val quality = intent.getStringExtra("QUALITY") ?: "720p"
         val id = "task-${System.currentTimeMillis()}"
-        // Single consistent process id used for both execute and destroy (pause/resume).
+        // Register before the worker starts so a queued task can be paused immediately.
         val processId = "dl-$id"
+        running[id] = processId
         val workDir = DownloadStorage.createWorkDirectory(this, id)
 
         val thumbnail = if (LinkParser.detectPlatform(url) == "YouTube") LinkMetadataFetcher.youtubeThumbnail(url) else ""
@@ -258,26 +278,31 @@ class DownloadService : Service() {
         val task = DownloadStore.get(this, id) ?: return
         if (task.status != "paused" && task.status != "failed") return
         val dir = File(task.workDir).apply { mkdirs() }
-        // Keep the real title and the previous progress/bytes visible while resuming.
+        // The wrapper starts a new Python process; a new ID also prevents a stale process
+        // from removing the resumed process from its map when it finishes exiting.
+        val processId = "dl-$id-${System.nanoTime()}"
+        running[id] = processId
         DownloadStore.upsert(
             this,
             task.copy(
                 status = "downloading",
+                processId = processId,
                 error = "",
                 title = if (DownloadStore.isPlaceholderTitle(task.title)) STARTING_TITLE else task.title
             )
         )
         thread(name = "resume-$id") {
-            executeTask(id, task.url, task.quality, dir, task.processId, true, task.progress, vpnHint = vpnHint)
+            executeTask(id, task.url, task.quality, dir, processId, true, task.progress, vpnHint = vpnHint)
         }
     }
 
     private fun pause(id: String) {
         val task = DownloadStore.get(this, id) ?: return
         val process = running[id] ?: task.processId
+        generations.merge(id, 1) { a, b -> a + b }
         DownloadStore.upsert(this, task.copy(status = "paused", speed = "", eta = ""))
         runCatching { YoutubeDL.getInstance().destroyProcessById(process) }
-        running.remove(id)
+        running.remove(id, process)
     }
 
     private fun executeTask(
@@ -290,24 +315,23 @@ class DownloadService : Service() {
         previousProgress: Int = 0,
         vpnHint: Boolean = false
     ) {
+        if (running[id] != processId) return
         val gen = generations.merge(id, 1) { a, b -> a + b } ?: 1
-        fun current() = generations[id] == gen
+        fun current() = generations[id] == gen && running[id] == processId
         fun paused() = DownloadStore.get(this, id)?.status == "paused"
         var targetUrl = url
         val vpn = vpnHint || isVpnActive()
         val connMgr = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         var boundPhysicalNet = false
         try {
-            running[id] = processId
             if (paused()) return
             val platform = LinkParser.detectPlatform(url)
+            val videoId = if (platform == "YouTube") LinkMetadataFetcher.youtubeVideoId(url) else null
+            if (isResume && platform == "YouTube") YoutubeResumeCache.migrateLegacyFiles(workDir, videoId)
             if (platform == "YouTube" && vpn) {
                 val physNet = findPhysicalNetwork(this@DownloadService)
                 if (physNet != null && connMgr != null) {
-                    runCatching {
-                        connMgr.bindProcessToNetwork(physNet)
-                        boundPhysicalNet = true
-                    }
+                    boundPhysicalNet = runCatching { bindPhysicalNetwork(connMgr, physNet) }.getOrDefault(false)
                 }
             }
             val prev = DownloadStore.get(this, id)
@@ -361,8 +385,8 @@ class DownloadService : Service() {
                 }
             }
 
-            // Mobile clients are primary, including on the full route. Cookies are a fallback,
-            // never a prerequisite for the first attempt (also when a VPN is connected).
+            // Token-free anonymous clients are primary, including on the full route. Cookies
+            // are a fallback, never a prerequisite (also when a VPN is connected).
             val activeSet = if (platform == "YouTube") CookieStore.activeCustomNamePublic(this@DownloadService) else ""
             val hasCustomCookies = activeSet.isNotEmpty()
             val otherSets = if (platform == "YouTube")
@@ -370,6 +394,17 @@ class DownloadService : Service() {
 
             val modeFile = File(workDir, MODE_FILE)
             val savedMode = if (isResume) runCatching { modeFile.readText().trim() }.getOrDefault("") else ""
+            val savedRoute = if (isResume && platform == "YouTube") YoutubeResumeCache.readRoute(workDir) else null
+            val infoRoute = if (isResume && platform == "YouTube") YoutubeResumeCache.infoRoute(workDir) else null
+            fun validRoute(route: String?): Boolean = route != null &&
+                (isNoCookiesAttempt(route) || CookieStore.cookiesFileFor(this, route) != null)
+            val preferredRoute = when {
+                validRoute(savedRoute) && (infoRoute == null || infoRoute == savedRoute) -> savedRoute
+                validRoute(infoRoute) && YoutubeResumeCache.usable(workDir, videoId, infoRoute) != null -> infoRoute
+                validRoute(savedRoute) -> savedRoute
+                else -> null
+            }
+            var resumeInfo = if (preferredRoute != null) YoutubeResumeCache.usable(workDir, videoId, preferredRoute) else null
             val plan = when {
                 platform != "YouTube" -> listOf("normal")
                 savedMode == "full" -> listOf("full")
@@ -380,12 +415,12 @@ class DownloadService : Service() {
             }
 
             var finished = false
-            // The primary no-cookie mobile attempt is always first. The full route can
-            // additionally try the legacy anonymous clients if all cookie sets fail or are absent.
-            val fastAttempts = (listOf(NO_COOKIES) + (if (hasCustomCookies) listOf(activeSet, "") else listOf(""))).distinct()
+            // The primary anonymous route is one token-free client. Android/iOS are a separate
+            // fallback; yt-dlp otherwise requests every listed client sequentially before transfer.
+            val fastAttempts = (listOf(NO_COOKIES, NO_COOKIES_MOBILE) + (if (hasCustomCookies) listOf(activeSet, "") else listOf(""))).distinct()
             val fullAttempts = when {
-                hasCustomCookies -> (listOf(NO_COOKIES, activeSet, "") + otherSets + NO_COOKIES_FALLBACK).distinct()
-                else -> (listOf(NO_COOKIES, "") + otherSets + NO_COOKIES_FALLBACK).distinct()
+                hasCustomCookies -> (listOf(NO_COOKIES, NO_COOKIES_MOBILE, activeSet, "") + otherSets + NO_COOKIES_FALLBACK).distinct()
+                else -> (listOf(NO_COOKIES, NO_COOKIES_MOBILE, "") + otherSets + NO_COOKIES_FALLBACK).distinct()
             }
             // A known-dead YouTube session is skipped; checks never block a download.
             // Facebook and other platforms must not start a background YouTube cookie probe.
@@ -405,9 +440,10 @@ class DownloadService : Service() {
             // download does not wait for a request that cannot work.
             fun sameCookies(a: String, b: String): Boolean {
                 if (a == b) return true
-                // Anonymous recovery and legacy attempts use different clients and must not be deduplicated.
+                // Distinct anonymous clients must not be deduplicated as cookie sets.
                 if (a == NO_COOKIES_FALLBACK || b == NO_COOKIES_FALLBACK) return false
                 if (a == NO_COOKIES_RECOVERY || b == NO_COOKIES_RECOVERY) return false
+                if (a == NO_COOKIES_MOBILE || b == NO_COOKIES_MOBILE) return false
                 val fa = if (platform == "YouTube" && a != NO_COOKIES) CookieStore.cookiesFileFor(this, a) else null
                 val fb = if (platform == "YouTube" && b != NO_COOKIES) CookieStore.cookiesFileFor(this, b) else null
                 // Two different sets are never the same file.
@@ -423,10 +459,17 @@ class DownloadService : Service() {
                 }
                 return result
             }
-            val fastAttemptsFinal = withoutDuplicates(fastAttemptsLive)
-            val fullAttemptsFinal = withoutDuplicates(fullAttemptsLive)
+            fun preferRoute(list: List<String>): List<String> {
+                val route = preferredRoute ?: return list
+                if (route in deadSets) return list
+                return listOf(route) + list.filterNot { it == route }
+            }
+            val fastAttemptsFinal = preferRoute(withoutDuplicates(fastAttemptsLive))
+            val fullAttemptsFinal = preferRoute(withoutDuplicates(fullAttemptsLive))
             var primaryForbidden = false
+            var primaryTimedOut = false
             var recoveryAttempted = false
+            val triedAnonymous = HashSet<String>()
 
             outer@ for ((index, mode) in plan.withIndex()) {
                 if (!current()) return
@@ -447,17 +490,22 @@ class DownloadService : Service() {
                 while (cookieIndex < cookieAttempts.size) {
                     if (!current()) return
                     val setToUse = cookieAttempts[cookieIndex++]
-                    if (mode == "full" && setToUse == NO_COOKIES && primaryForbidden) continue
+                    if (mode == "full" && setToUse == NO_COOKIES && (primaryForbidden || primaryTimedOut)) continue
+                    if (mode == "full" && setToUse == NO_COOKIES_MOBILE && setToUse in triedAnonymous) continue
+                    if (platform == "YouTube" && isNoCookiesAttempt(setToUse)) triedAnonymous += setToUse
+                    if (setToUse == NO_COOKIES_RECOVERY) recoveryAttempted = true
                     if (platform == "YouTube" && !isNoCookiesAttempt(setToUse)) {
                         CookieStore.scheduleSessionCheck(this@DownloadService, setToUse)
                     }
                     val seed = DownloadStore.get(this, id)
+                    val cachedForAttempt = if (setToUse == preferredRoute) resumeInfo else null
                     try {
                         runPass(
                             id, targetUrl, quality, workDir, processId, mode,
                             seed?.downloadedBytes ?: 0L, seed?.totalBytes ?: 0L,
-                            { current() }, setToUse
+                            { current() }, setToUse, cachedForAttempt
                         )
+                        if (platform == "YouTube") YoutubeResumeCache.rememberRoute(workDir, setToUse, isNoCookiesAttempt(setToUse))
                         if (platform == "YouTube" && setToUse.isNotEmpty() && !isNoCookiesAttempt(setToUse)) {
                             CookieStore.cookiesFileFor(this@DownloadService, setToUse)?.let {
                                 CookieSessionCheck.clearDead(this@DownloadService, it)
@@ -470,10 +518,15 @@ class DownloadService : Service() {
                         val msg = f.message.orEmpty().lowercase()
                         val forbidden = platform == "YouTube" && isYoutube403(msg)
                         if (forbidden && setToUse == NO_COOKIES) primaryForbidden = true
+                        if (msg.contains(TIMEOUT_MARK, true) && setToUse == NO_COOKIES) primaryTimedOut = true
                         val isRuntimeCorruption = !f.transferStarted && (
                             msg.contains("zipimport") || msg.contains("bad local file header") ||
                             msg.contains("zipimporterror") || msg.contains("can't find '__main__'")
                         )
+                        if (platform == "YouTube" && !isRuntimeCorruption && (cachedForAttempt != null || forbidden || !f.transferStarted)) {
+                            YoutubeResumeCache.clear(workDir)
+                            resumeInfo = null
+                        }
                         if (isRuntimeCorruption) {
                             Log.w(TAG, "Runtime archive corrupted ($msg); auto-restoring bundled engine and retrying pass immediately")
                             YoutubeDLManager.forceRestoreBundled(this@DownloadService)
@@ -481,11 +534,13 @@ class DownloadService : Service() {
                                 runPass(
                                     id, targetUrl, quality, workDir, processId, mode,
                                     seed?.downloadedBytes ?: 0L, seed?.totalBytes ?: 0L,
-                                    { current() }, setToUse
+                                    { current() }, setToUse, cachedForAttempt
                                 )
+                                if (platform == "YouTube") YoutubeResumeCache.rememberRoute(workDir, setToUse, isNoCookiesAttempt(setToUse))
                                 finished = true
                                 break@outer
                             } catch (retryF: PassFailure) {
+                                if (platform == "YouTube") YoutubeResumeCache.clear(workDir)
                                 throw (retryF.cause as? Exception ?: retryF)
                             }
                         }
@@ -507,7 +562,7 @@ class DownloadService : Service() {
                         }
                         val preserve = f.transferStarted || (seed?.downloadedBytes ?: 0L) > 0L
                         if (!isResume && !preserve && !forbidden) {
-                            workDir.listFiles()?.forEach { if (it.name != MODE_FILE) it.deleteRecursively() }
+                            workDir.listFiles()?.forEach { if (it.name != MODE_FILE && it.name != YoutubeResumeCache.ROUTE_FILE) it.deleteRecursively() }
                         }
                         val moreCookieSets = cookieIndex < cookieAttempts.size && (!f.transferStarted || forbidden)
                         if (moreCookieSets) {
@@ -518,6 +573,7 @@ class DownloadService : Service() {
                                 speed = "", eta = "", sizeLabel = if (preserve) null else "",
                                 error = when {
                                     nextName == NO_COOKIES_RECOVERY -> "Trying another YouTube connection…"
+                                    nextName == NO_COOKIES_MOBILE -> "Trying another mobile connection…"
                                     nextName == NO_COOKIES_FALLBACK -> "Trying another connection without cookies…"
                                     nextName == NO_COOKIES -> "Connecting without cookies…"
                                     !vpn && activeSet.isEmpty() -> "Starting…"
@@ -546,7 +602,7 @@ class DownloadService : Service() {
             if (!finished || !current() || paused()) return
 
             val files = workDir.listFiles()?.filter {
-                it.isFile && it.name != MODE_FILE && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") &&
+                it.isFile && !it.name.startsWith(".asghar_") && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") &&
                     !it.name.endsWith(".jpg", true) && !it.name.endsWith(".webp", true) &&
                     !it.name.endsWith(".png", true) && !it.name.endsWith(".json", true)
             }.orEmpty()
@@ -560,7 +616,7 @@ class DownloadService : Service() {
             val stored = DownloadStore.get(this, id)?.title.orEmpty()
             val finalTitle = if (!DownloadStore.isPlaceholderTitle(stored)) DownloadStore.cleanTitle(stored) else ""
             val title = finalTitle.ifBlank {
-                DownloadStore.titleFromFileName(output.name).ifBlank { "Downloaded video" }
+                titleFromDownloadFile(output, targetUrl).ifBlank { "Downloaded video" }
             }
             // The saved file gets the same clean title as the app (no "106K views · 7.9K reactions |" prefix).
             var fileToPublish = output
@@ -593,16 +649,25 @@ class DownloadService : Service() {
             }
         } finally {
             if (boundPhysicalNet && connMgr != null) {
-                runCatching { connMgr.bindProcessToNetwork(null) }
+                releasePhysicalNetwork(connMgr)
             }
             if (current()) {
-                running.remove(id)
+                running.remove(id, processId)
                 if (DownloadStore.get(this, id)?.status == "completed") {
                     DownloadStorage.deleteWorkDirectory(workDir)
                 }
-                if (running.isEmpty()) stopSelf()
             }
+            if (running.isEmpty()) stopSelf()
         }
+    }
+
+    /** The work filename is a stable YouTube ID, never a title shown to the user. */
+    private fun titleFromDownloadFile(file: File, url: String): String {
+        val youtube = LinkParser.detectPlatform(url) == "YouTube"
+        val id = if (youtube) LinkMetadataFetcher.youtubeVideoId(url) else null
+        if (id != null && file.name.startsWith("$id.")) return ""
+        if (youtube && file.name.substringBefore('.').matches(Regex("[A-Za-z0-9_-]{11}"))) return ""
+        return DownloadStore.titleFromFileName(file.name)
     }
 
     /** One yt-dlp run. Throws [PassFailure] on any failure (including a start timeout). */
@@ -616,15 +681,27 @@ class DownloadService : Service() {
         seedDownloaded: Long,
         seedTotal: Long,
         current: () -> Boolean,
-        cookieSet: String = NO_COOKIES
+        cookieSet: String = NO_COOKIES,
+        resumeInfo: File? = null
     ) {
-        val request = buildRequest(url, quality, workDir, mode, cookieSet)
+        val platform = LinkParser.detectPlatform(url)
+        if (platform == "YouTube" && resumeInfo == null) {
+            YoutubeResumeCache.beginInfo(workDir, cookieSet, isNoCookiesAttempt(cookieSet))
+        }
+        val request = buildRequest(url, quality, workDir, mode, cookieSet, resumeInfo)
         val tracker = StreamTracker(seedDownloaded, seedTotal, workDir.listFiles()?.toList().orEmpty())
         var lastUiUpdate = 0L
         val transferStarted = java.util.concurrent.atomic.AtomicBoolean(false)
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
         val lastError = java.util.concurrent.atomic.AtomicReference<String>("")
+        var routeRemembered = false
+        fun rememberWorkingRoute() {
+            if (platform == "YouTube" && !routeRemembered) {
+                routeRemembered = true
+                YoutubeResumeCache.rememberRoute(workDir, cookieSet, isNoCookiesAttempt(cookieSet))
+            }
+        }
 
         // Ensure runtime archive is complete and valid before launching yt-dlp.
         synchronized(YoutubeDLManager.RUNTIME_LOCK) {
@@ -637,9 +714,9 @@ class DownloadService : Service() {
         }
 
         // The watchdog is stopped only by real bytes, never by title/thumbnail or Destination.
-        //  - fast route: 20 s probe for the primary mobile clients.
-        //  - full route: 75 s for fallback clients and JavaScript challenges.
-        val limitMs = if (mode == "fast") 20_000L else 75_000L
+        //  - fast route: 15 s probe for one anonymous client.
+        //  - full route: 45 s for fallback clients and JavaScript challenges.
+        val limitMs = if (mode == "fast") 15_000L else 45_000L
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -721,16 +798,19 @@ class DownloadService : Service() {
                     DESTINATION_RE.find(text)?.groupValues?.getOrNull(1)?.let { dest ->
                         val file = File(dest.trim().trim('"'))
                         tracker.startStream(file.name)
-                        DownloadStore.titleFromFileName(file.name).takeIf { it.isNotBlank() }?.let { titleFromLine = it }
+                        titleFromDownloadFile(file, url).takeIf { it.isNotBlank() }?.let { titleFromLine = it }
                         interesting = true
                     }
                     MERGE_RE.find(text)?.groupValues?.getOrNull(1)?.let { merged ->
-                        DownloadStore.titleFromFileName(File(merged).name).takeIf { it.isNotBlank() }?.let { titleFromLine = it }
+                        titleFromDownloadFile(File(merged), url).takeIf { it.isNotBlank() }?.let { titleFromLine = it }
                     }
                     ALREADY_RE.find(text)?.groupValues?.getOrNull(1)?.let { done ->
                         val file = File(done.trim().trim('"').let { if (it.startsWith("/")) it else File(workDir, it).absolutePath })
                         tracker.markComplete(file.name, file.length())
-                        if (tracker.hasNewBytes(file.name, file.length())) transferStarted.set(true)
+                        if (tracker.hasNewBytes(file.name, file.length())) {
+                            transferStarted.set(true)
+                            rememberWorkingRoute()
+                        }
                         interesting = true
                     }
                     if (text.contains("ASGHAR_PROGRESS:")) {
@@ -746,7 +826,10 @@ class DownloadService : Service() {
                                 parts.subList(5, parts.size).joinToString("|").trim().takeIf { it.isNotBlank() && it != "NA" }?.let { File(it).name }
                             } else null
 
-                            if (tracker.hasNewBytes(fileName, downloaded)) transferStarted.set(true)
+                            if (tracker.hasNewBytes(fileName, downloaded)) {
+                                transferStarted.set(true)
+                                rememberWorkingRoute()
+                            }
                             if (downloaded > 0L) {
                                 tracker.update(fileName, downloaded, total)
                                 speedStr = if (rate > 0.0) "${DownloadStore.formatBytes(rate.toLong())}/s" else ""
@@ -764,7 +847,10 @@ class DownloadService : Service() {
                             val speedUnit = m.group(5)
                             if (speedVal != null && speedUnit != null) speedStr = String.format("%.1f%s/s", speedVal, speedUnit)
                             val percent = m.group(1)?.toDoubleOrNull() ?: 0.0
-                            if (percent > 0.0) transferStarted.set(true)
+                            if (percent > 0.0) {
+                                transferStarted.set(true)
+                                rememberWorkingRoute()
+                            }
                             interesting = true
                         }
                     }
@@ -809,6 +895,7 @@ class DownloadService : Service() {
             throw PassFailure(transferStarted.get(), failure)
         } finally {
             finished.set(true)
+            if (transferStarted.get()) rememberWorkingRoute()
         }
     }
 
@@ -845,21 +932,16 @@ class DownloadService : Service() {
         return "Preparing video stream ($why)…"
     }
 
-    /** The primary mobile route is shared by fast and full; authenticated clients are fallbacks. */
+    /** One token-free anonymous client is primary; Android/iOS and authenticated clients are separate fallbacks. */
     private fun youtubeExtractorArgs(fast: Boolean, cookieSet: String, cookieFile: File?): String {
         if (cookieSet == NO_COOKIES_RECOVERY) {
-            // Android/iOS can advertise formats that return 403 without a PO token.
-            // visionos has no GVS token requirement and no JS player; keep the watch page
-            // for its signature timestamp, but skip the heavy configs and initial-data JSON.
-            val client = if (versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))) "visionos" else "web_embedded"
-            return "youtube:player_client=$client;player_skip=configs,initial_data"
+            // web_embedded also has no GVS token requirement; it is distinct from visionOS.
+            return "youtube:player_client=web_embedded;player_skip=configs,initial_data"
         }
+        if (cookieSet == NO_COOKIES_MOBILE) return MOBILE_YOUTUBE_EXTRACTOR_ARGS
         if (cookieSet == NO_COOKIES_FALLBACK) {
-            // Keep a separate anonymous fallback for runtimes/videos that refuse mobile clients.
-            // visionos needs the watch page; only skip the large initial-data JSON here.
-            val clients = if (versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this)))
-                LEGACY_YOUTUBE_CLIENTS else "web_embedded,web"
-            return "youtube:player_client=$clients;player_skip=initial_data;formats=missing_pot"
+            // The final anonymous fallback keeps the webpage/configs for the web client.
+            return "youtube:player_client=$LEGACY_YOUTUBE_CLIENTS;player_skip=initial_data;formats=missing_pot"
         }
         if (cookieFile != null) {
             // The bundled yt-dlp filters android/ios when signed-in cookies are detected.
@@ -867,6 +949,7 @@ class DownloadService : Service() {
             val skip = if (fast) "configs,initial_data" else "initial_data"
             return "youtube:player_client=$COOKIE_YOUTUBE_CLIENTS;player_skip=$skip;formats=missing_pot"
         }
+        if (versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))) return PRIMARY_YOUTUBE_EXTRACTOR_ARGS
         return MOBILE_YOUTUBE_EXTRACTOR_ARGS
     }
 
@@ -884,9 +967,10 @@ class DownloadService : Service() {
         quality: String,
         workDir: File,
         mode: String = "normal",
-        cookieSet: String = NO_COOKIES
+        cookieSet: String = NO_COOKIES,
+        resumeInfo: File? = null
     ): YoutubeDLRequest {
-        val request = YoutubeDLRequest(url)
+        val request = if (resumeInfo != null) YoutubeDLRequest(emptyList()) else YoutubeDLRequest(url)
         val fast = mode == "fast"
         val h = when (quality) {
             "4k" -> 2160; "1080p" -> 1080; "720p" -> 720;
@@ -894,7 +978,7 @@ class DownloadService : Service() {
         }
         val platform = LinkParser.detectPlatform(url)
         // Named/empty cookie sets are fallbacks; all anonymous attempts never read a cookie file.
-        val cookieFile = if (platform == "YouTube" && cookieSet != NO_COOKIES && cookieSet != NO_COOKIES_FALLBACK && cookieSet != NO_COOKIES_RECOVERY) {
+        val cookieFile = if (platform == "YouTube" && cookieSet != NO_COOKIES && cookieSet != NO_COOKIES_FALLBACK && cookieSet != NO_COOKIES_RECOVERY && cookieSet != NO_COOKIES_MOBILE) {
             CookieStore.cookiesFileFor(this, cookieSet)
         } else null
         when (quality) {
@@ -1012,13 +1096,14 @@ class DownloadService : Service() {
             // the wasted data and the long wait).
             request.addOption("--retries", "3")
             request.addOption("--fragment-retries", "5")
-            request.addOption("--socket-timeout", "8")
-            // One extractor retry tolerates a slow mobile answer without delaying 403 recovery.
-            request.addOption("--extractor-retries", "1")
+            request.addOption("--socket-timeout", "6")
+            // The app retries with a different route; repeating a slow client here wastes time.
+            request.addOption("--extractor-retries", "0")
         } else {
             request.addOption("--retries", "3")
             request.addOption("--fragment-retries", "5")
-            request.addOption("--socket-timeout", "15")
+            request.addOption("--socket-timeout", "12")
+            request.addOption("--extractor-retries", "1")
         }
         request.addOption("--concurrent-fragments", "4")
         if (quality != "mp3") {
@@ -1033,7 +1118,15 @@ class DownloadService : Service() {
         }
         if (platform == "YouTube") {
             request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))
+            request.addOption("--no-check-formats")
             cookieFile?.let { file -> request.addOption("--cookies", file.absolutePath) }
+            if (isNoCookiesAttempt(cookieSet)) request.addOption("--no-cookies")
+            if (resumeInfo != null) request.addOption("--load-info-json", resumeInfo.absolutePath)
+            YoutubeDLManager.pluginDirectory(this)?.let { pluginDir ->
+                request.addOption("--plugin-dirs", pluginDir.absolutePath)
+                val cacheArg = if (resumeInfo == null) ";cache=${YoutubeResumeCache.infoFile(workDir).absolutePath}" else ""
+                request.addOption("--use-postprocessor", "AsgharNoAdWait:when=pre_process$cacheArg")
+            }
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
             request.addOption("--no-check-certificates")
             // youtubedl-android already appends --js-runtimes quickjs:<path-to-libqjs.so>.
@@ -1052,7 +1145,12 @@ class DownloadService : Service() {
             "--progress-template",
             "download:ASGHAR_PROGRESS:%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.filename)s"
         )
-        request.addOption("-o", "${workDir.absolutePath}/%(title).200B.%(ext)s")
+        if (platform == "YouTube") {
+            // A title can change between routes; the video ID keeps .part/.f137 files resumable.
+            request.addOption("-o", "${workDir.absolutePath}/%(id)s.%(ext)s")
+        } else {
+            request.addOption("-o", "${workDir.absolutePath}/%(title).200B.%(ext)s")
+        }
         return request
     }
 

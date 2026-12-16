@@ -20,6 +20,7 @@ object YoutubeDLManager {
     private const val TAG = "YoutubeDLManager"
 
     val RUNTIME_LOCK = Any()
+    private val PLUGIN_LOCK = Any()
 
     /**
      * The yt-dlp release that ships inside the APK. This is the file in
@@ -38,6 +39,9 @@ object YoutubeDLManager {
     private const val RUNTIME_BASE_DIR = "youtubedl-android"
     private const val RUNTIME_YTDLP_DIR = "yt-dlp"
     private const val RUNTIME_YTDLP_FILE = "yt-dlp"
+    private const val PLUGIN_ASSET = "yt_dlp_plugins/asghar_no_ad_wait.py"
+    private const val PLUGIN_ROOT = "asghar-plugins"
+    private const val PLUGIN_PATH = "asghar/yt_dlp_plugins/postprocessor/asghar_no_ad_wait.py"
 
     /** A real yt-dlp zipapp is around 3 MB; anything smaller is a broken copy. */
     private const val MIN_RUNTIME_SIZE = 1_000_000L
@@ -95,6 +99,33 @@ object YoutubeDLManager {
      */
     @Volatile
     private var cachedRuntimeVersion: String = ""
+    @Volatile
+    private var cachedPluginDir: File? = null
+
+    /** Installs the small yt-dlp plugin outside the runtime so updates cannot erase it. */
+    fun pluginDirectory(context: Context): File? = synchronized(PLUGIN_LOCK) {
+        val app = context.applicationContext
+        val root = File(app.filesDir, PLUGIN_ROOT)
+        val target = File(root, PLUGIN_PATH)
+        cachedPluginDir?.takeIf { it == root && target.isFile }?.let { return@synchronized it }
+        try {
+            val asset = app.assets.open(PLUGIN_ASSET).use { it.readBytes() }
+            if (!target.isFile || !target.readBytes().contentEquals(asset)) {
+                target.parentFile?.mkdirs()
+                val temporary = File(target.parentFile, "${target.name}.tmp")
+                temporary.writeBytes(asset)
+                if (!temporary.renameTo(target)) {
+                    temporary.copyTo(target, overwrite = true)
+                    temporary.delete()
+                }
+            }
+            cachedPluginDir = root
+            root
+        } catch (e: Throwable) {
+            Log.w(TAG, "Could not install the YouTube startup plugin", e)
+            null
+        }
+    }
 
     @Volatile
     var ready: Boolean = false
@@ -191,6 +222,7 @@ object YoutubeDLManager {
             // the runtime file does not exist yet, so pre-seeding the file makes the
             // library use ours and skip the outdated one completely.
             installBundledYtDlp(app)
+            pluginDirectory(app)
             YoutubeDL.getInstance().init(app)
             // The library's own FFmpeg archive is not shipped any more - the app
             // carries a small FFmpeg (4.28 MB instead of 34 MB) that sits in the

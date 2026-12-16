@@ -15,6 +15,7 @@ import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.LinkMetadataFetcher
 import com.asghar.downloader.utils.LinkParser
 import com.asghar.downloader.utils.YoutubeDLManager
+import com.asghar.downloader.utils.YoutubeNetworkRoute
 import com.asghar.downloader.utils.YoutubeResumeCache
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -28,29 +29,36 @@ class DownloadService : Service() {
     // Each start/resume of a task gets a new generation number, so a stale thread
     // (killed by Pause) can never mark the freshly resumed download as failed.
     private val generations = ConcurrentHashMap<String, Int>()
-    private val physicalNetworkLock = Any()
-    private var physicalNetworkUsers = 0
 
     companion object {
         private const val TAG = "DownloadService"
 
-        /** The token-free, anonymous visionOS client is tried before cookie sets. */
+        /** Direct token-free visionOS: no watch-page request before the player API. */
         private const val NO_COOKIES = "__no_cookies__"
-        /** A second token-free anonymous client for 403s, before waiting for cookies. */
+        /** The same token-free client with the watch page, for videos that need its timestamp. */
+        private const val NO_COOKIES_WEBPAGE = "__no_cookies_webpage__"
+        /** A second token-free anonymous client for 403s/verification, before cookies. */
         private const val NO_COOKIES_RECOVERY = "__no_cookies_recovery__"
         /** Android/iOS remain an anonymous fallback, not a second sequential primary request. */
         private const val NO_COOKIES_MOBILE = "__no_cookies_mobile__"
         /** The last anonymous fallback, after cookie sets. */
         private const val NO_COOKIES_FALLBACK = "__no_cookies_fallback__"
         private const val PRIMARY_YOUTUBE_EXTRACTOR_ARGS =
+            "youtube:player_client=visionos;player_skip=configs,webpage,initial_data;formats=missing_pot"
+        private const val WEBPAGE_YOUTUBE_EXTRACTOR_ARGS =
             "youtube:player_client=visionos;player_skip=configs,initial_data;formats=missing_pot"
         private const val MOBILE_YOUTUBE_EXTRACTOR_ARGS =
             "youtube:player_client=android,ios;player_skip=configs,webpage,initial_data;formats=missing_pot"
+        private const val RECOVERY_YOUTUBE_EXTRACTOR_ARGS =
+            "youtube:player_client=ios_producer;player_skip=configs,webpage,initial_data"
+        private const val LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS =
+            "youtube:player_client=web_embedded;player_skip=configs,initial_data"
         private const val COOKIE_YOUTUBE_CLIENTS = "web_embedded,web_creator,web"
         private const val LEGACY_YOUTUBE_CLIENTS = "web"
 
         private fun isNoCookiesAttempt(name: String) =
-            name == NO_COOKIES || name == NO_COOKIES_RECOVERY || name == NO_COOKIES_MOBILE || name == NO_COOKIES_FALLBACK
+            name == NO_COOKIES || name == NO_COOKIES_WEBPAGE || name == NO_COOKIES_RECOVERY ||
+                name == NO_COOKIES_MOBILE || name == NO_COOKIES_FALLBACK
 
         private val HTTP_403_RE = Regex("""\b403\b""")
         private fun isYoutube403(raw: String?): Boolean {
@@ -75,6 +83,7 @@ class DownloadService : Service() {
         private val INFO_RE = Regex("""ASGHAR_INFO:([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^\r\n]*)""")
         private const val STARTING_TITLE = "Starting…"
         private const val TIMEOUT_MARK = "ASGHAR_TIMEOUT"
+        private const val NETWORK_FAILURE_MARK = "ASGHAR_NETWORK_FAILED"
         private const val MODE_FILE = ".asghar_mode"
 
         /**
@@ -95,26 +104,8 @@ class DownloadService : Service() {
             false
         }.getOrDefault(false)
 
-        /**
-         * Finds the underlying physical internet network (Wi-Fi or Cellular) when a VPN is active.
-         * Binding YouTube requests directly to this network bypasses the VPN tunnel's datacenter IP,
-         * completely eliminating YouTube's bot-verification challenges without needing cookies.
-         */
-        fun findPhysicalNetwork(ctx: Context): android.net.Network? = runCatching {
-            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
-            for (network in cm.allNetworks) {
-                val cap = cm.getNetworkCapabilities(network) ?: continue
-                if (cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                    !cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                    (cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                     cap.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-                     cap.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
-                ) {
-                    return network
-                }
-            }
-            null
-        }.getOrNull()
+        /** The physical network is selected separately for every yt-dlp child process. */
+        fun findPhysicalNetwork(ctx: Context): android.net.Network? = YoutubeNetworkRoute.select(ctx)?.network
     }
 
     /** A yt-dlp pass failed. [transferStarted] tells whether any data had begun downloading. */
@@ -232,18 +223,6 @@ class DownloadService : Service() {
             }
     }
 
-    /** Binding is process-wide; a paused task must not unbind a newly resumed/concurrent task. */
-    private fun bindPhysicalNetwork(cm: ConnectivityManager, network: android.net.Network): Boolean = synchronized(physicalNetworkLock) {
-        if (physicalNetworkUsers == 0 && !cm.bindProcessToNetwork(network)) return@synchronized false
-        physicalNetworkUsers++
-        true
-    }
-
-    private fun releasePhysicalNetwork(cm: ConnectivityManager): Unit = synchronized(physicalNetworkLock) {
-        if (physicalNetworkUsers > 0) physicalNetworkUsers--
-        if (physicalNetworkUsers == 0) runCatching { cm.bindProcessToNetwork(null) }
-    }
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -321,19 +300,12 @@ class DownloadService : Service() {
         fun paused() = DownloadStore.get(this, id)?.status == "paused"
         var targetUrl = url
         val vpn = vpnHint || isVpnActive()
-        val connMgr = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        var boundPhysicalNet = false
+        var lastAttempt: String? = null
         try {
             if (paused()) return
             val platform = LinkParser.detectPlatform(url)
             val videoId = if (platform == "YouTube") LinkMetadataFetcher.youtubeVideoId(url) else null
             if (isResume && platform == "YouTube") YoutubeResumeCache.migrateLegacyFiles(workDir, videoId)
-            if (platform == "YouTube" && vpn) {
-                val physNet = findPhysicalNetwork(this@DownloadService)
-                if (physNet != null && connMgr != null) {
-                    boundPhysicalNet = runCatching { bindPhysicalNetwork(connMgr, physNet) }.getOrDefault(false)
-                }
-            }
             val prev = DownloadStore.get(this, id)
             // The only stage text the person sees before the transfer begins is "Starting…".
             updateTask(
@@ -417,10 +389,13 @@ class DownloadService : Service() {
             var finished = false
             // The primary anonymous route is one token-free client. Android/iOS are a separate
             // fallback; yt-dlp otherwise requests every listed client sequentially before transfer.
-            val fastAttempts = (listOf(NO_COOKIES, NO_COOKIES_MOBILE) + (if (hasCustomCookies) listOf(activeSet, "") else listOf(""))).distinct()
+            val supportsVision = versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))
+            val anonymousAttempts = if (supportsVision) listOf(NO_COOKIES, NO_COOKIES_WEBPAGE, NO_COOKIES_MOBILE)
+                else listOf(NO_COOKIES, NO_COOKIES_WEBPAGE)
+            val fastAttempts = (anonymousAttempts + (if (hasCustomCookies) listOf(activeSet, "") else listOf(""))).distinct()
             val fullAttempts = when {
-                hasCustomCookies -> (listOf(NO_COOKIES, NO_COOKIES_MOBILE, activeSet, "") + otherSets + NO_COOKIES_FALLBACK).distinct()
-                else -> (listOf(NO_COOKIES, NO_COOKIES_MOBILE, "") + otherSets + NO_COOKIES_FALLBACK).distinct()
+                hasCustomCookies -> (anonymousAttempts + listOf(activeSet, "") + otherSets + NO_COOKIES_FALLBACK).distinct()
+                else -> (anonymousAttempts + listOf("") + otherSets + NO_COOKIES_FALLBACK).distinct()
             }
             // A known-dead YouTube session is skipped; checks never block a download.
             // Facebook and other platforms must not start a background YouTube cookie probe.
@@ -443,6 +418,7 @@ class DownloadService : Service() {
                 // Distinct anonymous clients must not be deduplicated as cookie sets.
                 if (a == NO_COOKIES_FALLBACK || b == NO_COOKIES_FALLBACK) return false
                 if (a == NO_COOKIES_RECOVERY || b == NO_COOKIES_RECOVERY) return false
+                if (a == NO_COOKIES_WEBPAGE || b == NO_COOKIES_WEBPAGE) return false
                 if (a == NO_COOKIES_MOBILE || b == NO_COOKIES_MOBILE) return false
                 val fa = if (platform == "YouTube" && a != NO_COOKIES) CookieStore.cookiesFileFor(this, a) else null
                 val fb = if (platform == "YouTube" && b != NO_COOKIES) CookieStore.cookiesFileFor(this, b) else null
@@ -466,8 +442,7 @@ class DownloadService : Service() {
             }
             val fastAttemptsFinal = preferRoute(withoutDuplicates(fastAttemptsLive))
             val fullAttemptsFinal = preferRoute(withoutDuplicates(fullAttemptsLive))
-            var primaryForbidden = false
-            var primaryTimedOut = false
+            var primaryRefused = false
             var recoveryAttempted = false
             val triedAnonymous = HashSet<String>()
 
@@ -490,9 +465,10 @@ class DownloadService : Service() {
                 while (cookieIndex < cookieAttempts.size) {
                     if (!current()) return
                     val setToUse = cookieAttempts[cookieIndex++]
-                    if (mode == "full" && setToUse == NO_COOKIES && (primaryForbidden || primaryTimedOut)) continue
-                    if (mode == "full" && setToUse == NO_COOKIES_MOBILE && setToUse in triedAnonymous) continue
+                    if (mode == "full" && setToUse == NO_COOKIES && primaryRefused) continue
+                    if (mode == "full" && (setToUse == NO_COOKIES_WEBPAGE || setToUse == NO_COOKIES_MOBILE) && setToUse in triedAnonymous) continue
                     if (platform == "YouTube" && isNoCookiesAttempt(setToUse)) triedAnonymous += setToUse
+                    lastAttempt = setToUse
                     if (setToUse == NO_COOKIES_RECOVERY) recoveryAttempted = true
                     if (platform == "YouTube" && !isNoCookiesAttempt(setToUse)) {
                         CookieStore.scheduleSessionCheck(this@DownloadService, setToUse)
@@ -516,9 +492,15 @@ class DownloadService : Service() {
                     } catch (f: PassFailure) {
                         if (!current() || paused()) return
                         val msg = f.message.orEmpty().lowercase()
+                        if (msg.contains(NETWORK_FAILURE_MARK, true)) throw (f.cause as? Exception ?: f)
                         val forbidden = platform == "YouTube" && isYoutube403(msg)
-                        if (forbidden && setToUse == NO_COOKIES) primaryForbidden = true
-                        if (msg.contains(TIMEOUT_MARK, true) && setToUse == NO_COOKIES) primaryTimedOut = true
+                        val verification = platform == "YouTube" && !msg.contains("confirm your age") &&
+                            (msg.contains("sign in to confirm") || msg.contains("not a bot") ||
+                                msg.contains("captcha") || msg.contains("login_required"))
+                        val noFormats = platform == "YouTube" && (msg.contains("requested format is not available") ||
+                            msg.contains("no video formats") || msg.contains("no formats found") || msg.contains("no playable formats") ||
+                            msg.contains("no formats available") || msg.contains("failed to extract any player response"))
+                        if (setToUse == NO_COOKIES && (forbidden || verification || noFormats || msg.contains(TIMEOUT_MARK, true))) primaryRefused = true
                         val isRuntimeCorruption = !f.transferStarted && (
                             msg.contains("zipimport") || msg.contains("bad local file header") ||
                             msg.contains("zipimporterror") || msg.contains("can't find '__main__'")
@@ -556,13 +538,14 @@ class DownloadService : Service() {
                         // A 403 from the media URL is not proof that a cookie is bad or that
                         // the task is finished. Immediately try a token-free anonymous client,
                         // even when metadata (or a previous stream) has already arrived.
-                        if (forbidden && !recoveryAttempted && setToUse != NO_COOKIES_RECOVERY && setToUse != NO_COOKIES_FALLBACK) {
+                        if ((forbidden || verification || noFormats || (platform == "YouTube" && isNoCookiesAttempt(setToUse) && msg.contains(TIMEOUT_MARK, true))) && !recoveryAttempted &&
+                            setToUse != NO_COOKIES_RECOVERY && setToUse != NO_COOKIES_FALLBACK) {
                             recoveryAttempted = true
                             cookieAttempts.add(cookieIndex, NO_COOKIES_RECOVERY)
                         }
                         val preserve = f.transferStarted || (seed?.downloadedBytes ?: 0L) > 0L
                         if (!isResume && !preserve && !forbidden) {
-                            workDir.listFiles()?.forEach { if (it.name != MODE_FILE && it.name != YoutubeResumeCache.ROUTE_FILE) it.deleteRecursively() }
+                            workDir.listFiles()?.forEach { if (it.name != MODE_FILE && it.name != YoutubeResumeCache.ROUTE_FILE && it.name != YoutubeNetworkRoute.FILE) it.deleteRecursively() }
                         }
                         val moreCookieSets = cookieIndex < cookieAttempts.size && (!f.transferStarted || forbidden)
                         if (moreCookieSets) {
@@ -573,6 +556,7 @@ class DownloadService : Service() {
                                 speed = "", eta = "", sizeLabel = if (preserve) null else "",
                                 error = when {
                                     nextName == NO_COOKIES_RECOVERY -> "Trying another YouTube connection…"
+                                    nextName == NO_COOKIES_WEBPAGE -> "Trying another direct connection…"
                                     nextName == NO_COOKIES_MOBILE -> "Trying another mobile connection…"
                                     nextName == NO_COOKIES_FALLBACK -> "Trying another connection without cookies…"
                                     nextName == NO_COOKIES -> "Connecting without cookies…"
@@ -643,14 +627,11 @@ class DownloadService : Service() {
             if (current()) {
                 val cur = DownloadStore.get(this, id)
                 if (cur != null && cur.status != "paused") {
-                    updateTask(id, status = "failed", speed = "", eta = "", error = friendlyError(e.message, targetUrl))
+                    updateTask(id, status = "failed", speed = "", eta = "", error = friendlyError(e.message, targetUrl, lastAttempt))
                 }
                 runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
             }
         } finally {
-            if (boundPhysicalNet && connMgr != null) {
-                releasePhysicalNetwork(connMgr)
-            }
             if (current()) {
                 running.remove(id, processId)
                 if (DownloadStore.get(this, id)?.status == "completed") {
@@ -685,15 +666,24 @@ class DownloadService : Service() {
         resumeInfo: File? = null
     ) {
         val platform = LinkParser.detectPlatform(url)
-        if (platform == "YouTube" && resumeInfo == null) {
-            YoutubeResumeCache.beginInfo(workDir, cookieSet, isNoCookiesAttempt(cookieSet))
+        val network = if (platform == "YouTube") YoutubeNetworkRoute.select(this) else null
+        if (platform == "YouTube") {
+            if (!YoutubeNetworkRoute.prepare(workDir, network)) {
+                throw PassFailure(false, IllegalStateException("$NETWORK_FAILURE_MARK:configuration"))
+            }
+            if (network == null && isVpnActive()) {
+                throw PassFailure(false, IllegalStateException("$NETWORK_FAILURE_MARK:no-physical-network"))
+            }
+            if (resumeInfo == null) YoutubeResumeCache.beginInfo(workDir, cookieSet, isNoCookiesAttempt(cookieSet))
         }
-        val request = buildRequest(url, quality, workDir, mode, cookieSet, resumeInfo)
+        val request = buildRequest(url, quality, workDir, mode, cookieSet, resumeInfo, network)
         val tracker = StreamTracker(seedDownloaded, seedTotal, workDir.listFiles()?.toList().orEmpty())
         var lastUiUpdate = 0L
         val transferStarted = java.util.concurrent.atomic.AtomicBoolean(false)
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
+        val networkConfirmed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val networkFailure = java.util.concurrent.atomic.AtomicReference<String>("")
         val lastError = java.util.concurrent.atomic.AtomicReference<String>("")
         var routeRemembered = false
         fun rememberWorkingRoute() {
@@ -714,9 +704,9 @@ class DownloadService : Service() {
         }
 
         // The watchdog is stopped only by real bytes, never by title/thumbnail or Destination.
-        //  - fast route: 15 s probe for one anonymous client.
-        //  - full route: 45 s for fallback clients and JavaScript challenges.
-        val limitMs = if (mode == "fast") 15_000L else 45_000L
+        //  - fast route: 12 s probe for one anonymous client.
+        //  - full route: 30 s for fallback clients and JavaScript challenges.
+        val limitMs = if (mode == "fast") 12_000L else 30_000L
         val beganAt = System.currentTimeMillis()
         thread(name = "watchdog-$id", isDaemon = true) {
             var noted = false
@@ -749,8 +739,17 @@ class DownloadService : Service() {
                 var interesting = false
 
                 if (text.isNotBlank()) {
-                    if (text.contains("ERROR:", true) || text.contains("unable to download video data", true) ||
-                        (text.contains("HTTP Error 403", true) && !text.contains("WARNING:", true))) {
+                    if (text.startsWith("ASGHAR_NETWORK:physical:")) {
+                        networkConfirmed.set(true)
+                        Log.i(TAG, "yt-dlp $text")
+                    } else if (text.startsWith("ASGHAR_NETWORK:failed:")) {
+                        val reason = text.substringAfter("ASGHAR_NETWORK:failed:")
+                        networkFailure.set(reason)
+                        lastError.set("$NETWORK_FAILURE_MARK:$reason")
+                        Log.w(TAG, "yt-dlp $text")
+                    }
+                    if (!text.startsWith("ASGHAR_NETWORK:") && (text.contains("ERROR:", true) || text.contains("unable to download video data", true) ||
+                        (text.contains("HTTP Error 403", true) && !text.contains("WARNING:", true)))) {
                         lastError.set(text.trim())
                     }
                     INFO_RE.find(text)?.let { info ->
@@ -887,7 +886,15 @@ class DownloadService : Service() {
                     error = if (transferStarted.get()) "" else null
                 )
             }
+            if (network != null && !networkConfirmed.get()) {
+                throw IllegalStateException("$NETWORK_FAILURE_MARK:plugin-unavailable")
+            }
         } catch (e: Exception) {
+            val reason = networkFailure.get()
+            if (reason.isNotBlank()) throw PassFailure(false, IllegalStateException("$NETWORK_FAILURE_MARK:$reason", e))
+            if (network != null && !networkConfirmed.get() && e.message.orEmpty().contains("AsgharNoAdWait", true)) {
+                throw PassFailure(false, IllegalStateException("$NETWORK_FAILURE_MARK:plugin-unavailable", e))
+            }
             if (timedOut.get()) throw PassFailure(transferStarted.get(), IllegalStateException(TIMEOUT_MARK))
             val detail = lastError.get()
             val failure = if (detail.isNotBlank() && !e.message.orEmpty().contains(detail))
@@ -911,10 +918,10 @@ class DownloadService : Service() {
     /** True only while a VPN connection is really active on this phone. */
     private fun isVpnActive(): Boolean = isVpnConnected(this)
 
-    /** Note shown under "Starting…" when the start is slower than normal. VPN is mentioned ONLY if one is connected. */
+    /** No VPN warning is shown when a physical route is selected for the child process. */
     private fun startNote(url: String): String =
         if (LinkParser.detectPlatform(url) == "YouTube") {
-            if (isVpnActive()) "A VPN is connected and can slow YouTube down. Turn it off for a faster start."
+            if (isVpnActive() && findPhysicalNetwork(this) == null) "No direct network is available while the VPN is connected."
             else "Preparing video streams, please wait…"
         } else "Connecting to server, please wait…"
 
@@ -925,8 +932,8 @@ class DownloadService : Service() {
             l.contains("asghar_timeout") -> "no quick answer from YouTube"
             isYoutube403(l) -> "the first stream was refused"
             l.contains("sign in") || l.contains("not a bot") -> "YouTube asked for verification"
-            l.contains("format") -> "this quality is not offered on the quick route"
-            l.contains("unsupported client") -> "this quality is not offered on the quick route"
+            l.contains("requested format is not available") || l.contains("no formats") -> "no playable stream was returned"
+            l.contains("unsupported client") -> "this connection did not offer this quality"
             else -> "YouTube did not accept it"
         }
         return "Preparing video stream ($why)…"
@@ -935,8 +942,13 @@ class DownloadService : Service() {
     /** One token-free anonymous client is primary; Android/iOS and authenticated clients are separate fallbacks. */
     private fun youtubeExtractorArgs(fast: Boolean, cookieSet: String, cookieFile: File?): String {
         if (cookieSet == NO_COOKIES_RECOVERY) {
-            // web_embedded also has no GVS token requirement; it is distinct from visionOS.
-            return "youtube:player_client=web_embedded;player_skip=configs,initial_data"
+            // iOS Producer is a distinct token-free, JS-less client; older runtimes lacked it.
+            return if (versionSupportsIosProducer(YoutubeDLManager.runtimeVersion(this))) RECOVERY_YOUTUBE_EXTRACTOR_ARGS
+                else LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS
+        }
+        if (cookieSet == NO_COOKIES_WEBPAGE) {
+            return if (versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))) WEBPAGE_YOUTUBE_EXTRACTOR_ARGS
+                else LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS
         }
         if (cookieSet == NO_COOKIES_MOBILE) return MOBILE_YOUTUBE_EXTRACTOR_ARGS
         if (cookieSet == NO_COOKIES_FALLBACK) {
@@ -962,13 +974,23 @@ class DownloadService : Service() {
         return year > 2026 || (year == 2026 && month >= 1)
     }
 
+    /** The token-free iOS Producer client is present in the bundled December release. */
+    private fun versionSupportsIosProducer(version: String): Boolean {
+        val parts = version.split('.').mapNotNull { it.toIntOrNull() }
+        if (parts.size < 2) return false
+        val year = parts[0]
+        val month = parts[1]
+        return year > 2026 || (year == 2026 && month >= 12)
+    }
+
     private fun buildRequest(
         url: String,
         quality: String,
         workDir: File,
         mode: String = "normal",
         cookieSet: String = NO_COOKIES,
-        resumeInfo: File? = null
+        resumeInfo: File? = null,
+        network: YoutubeNetworkRoute.Route? = null
     ): YoutubeDLRequest {
         val request = if (resumeInfo != null) YoutubeDLRequest(emptyList()) else YoutubeDLRequest(url)
         val fast = mode == "fast"
@@ -978,7 +1000,7 @@ class DownloadService : Service() {
         }
         val platform = LinkParser.detectPlatform(url)
         // Named/empty cookie sets are fallbacks; all anonymous attempts never read a cookie file.
-        val cookieFile = if (platform == "YouTube" && cookieSet != NO_COOKIES && cookieSet != NO_COOKIES_FALLBACK && cookieSet != NO_COOKIES_RECOVERY && cookieSet != NO_COOKIES_MOBILE) {
+        val cookieFile = if (platform == "YouTube" && !isNoCookiesAttempt(cookieSet)) {
             CookieStore.cookiesFileFor(this, cookieSet)
         } else null
         when (quality) {
@@ -1118,14 +1140,20 @@ class DownloadService : Service() {
         }
         if (platform == "YouTube") {
             request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))
+            // The wrapper omits empty option arguments; --proxy= is the real yt-dlp spelling.
+            if (network != null || isNoCookiesAttempt(cookieSet)) request.addOption("--proxy=")
+            network?.ipv4?.let { request.addOption("--source-address", it) }
             request.addOption("--no-check-formats")
             cookieFile?.let { file -> request.addOption("--cookies", file.absolutePath) }
             if (isNoCookiesAttempt(cookieSet)) request.addOption("--no-cookies")
             if (resumeInfo != null) request.addOption("--load-info-json", resumeInfo.absolutePath)
-            YoutubeDLManager.pluginDirectory(this)?.let { pluginDir ->
+            val pluginDir = YoutubeDLManager.pluginDirectory(this)
+            if (pluginDir != null) {
                 request.addOption("--plugin-dirs", pluginDir.absolutePath)
                 val cacheArg = if (resumeInfo == null) ";cache=${YoutubeResumeCache.infoFile(workDir).absolutePath}" else ""
                 request.addOption("--use-postprocessor", "AsgharNoAdWait:when=pre_process$cacheArg")
+            } else if (network != null) {
+                throw IllegalStateException("$NETWORK_FAILURE_MARK:plugin-unavailable")
             }
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
             request.addOption("--no-check-certificates")
@@ -1172,18 +1200,25 @@ class DownloadService : Service() {
     }
 
     /** Turns raw yt-dlp errors into a short message that tells the person what to do. */
-    private fun friendlyError(raw: String?, url: String): String {
+    private fun friendlyError(raw: String?, url: String, lastRoute: String? = null): String {
         val msg = raw?.replace('\n', ' ')?.replace('\r', ' ')?.trim().orEmpty()
         val l = msg.lowercase()
         val youtube = LinkParser.detectPlatform(url) == "YouTube"
+        val anonymous = youtube && lastRoute != null && isNoCookiesAttempt(lastRoute)
         val hasCookies = youtube && CookieStore.hasCookies(this)
         val ownCookies = youtube && CookieStore.hasUserSavedCookies(this)
         // The name of the custom set that is in use, so the message can be specific.
         val setName = if (youtube) CookieStore.activeCustomNamePublic(this) else ""
-        val vpnActive = isVpnActive()
-        val vpnHint = if (vpnActive) " A VPN is connected - turn it off and retry." else ""
+        val vpnActive = isVpnActive() && findPhysicalNetwork(this) == null
+        val vpnHint = if (vpnActive) " No physical network is available to bypass the VPN." else ""
         val realDetail = extractRealDetail(raw)
         return when {
+            l.contains(NETWORK_FAILURE_MARK, true) -> when {
+                l.contains("no-physical-network") -> "No direct mobile/Wi-Fi network is available to bypass the VPN. Turn the VPN off or reconnect and retry."
+                l.contains("plugin-unavailable") -> "The direct-network component could not start. Reopen the app and retry."
+                l.contains("configuration") -> "Could not prepare the direct mobile/Wi-Fi connection. Reconnect and retry."
+                else -> "Could not use the direct mobile/Wi-Fi connection. Reconnect and retry."
+            }
             l.contains("unable to download webpage") && (l.contains("302") || l.contains("redirect loop")) ->
                 if (youtube && vpnActive) "The site sent a redirect that never ends (HTTP 302). Turn the VPN off and retry."
                 else if (realDetail.isNotBlank()) realDetail
@@ -1210,7 +1245,8 @@ class DownloadService : Service() {
             l.contains("yt-dlp version") && l.contains("warning") && !l.contains("error") ->
                 "The download engine is outdated. Open Downloads and tap the update button, then retry."
             l.contains("asghar_timeout") ->
-                if (youtube && CookieStore.activeCustomExpired(this))
+                if (anonymous) "YouTube did not respond on the direct connection.$vpnHint"
+                else if (youtube && CookieStore.activeCustomExpired(this))
                     "Could not start: your cookies \"$setName\" have expired.$vpnHint Export fresh cookies in YouTube Sign-in."
                 else if (youtube && CookieStore.defaultSessionDead(this))
                     "Could not start: the built-in cookies are no longer accepted by YouTube.$vpnHint Add your own cookies in YouTube Sign-in (fresh export), then retry."
@@ -1224,9 +1260,10 @@ class DownloadService : Service() {
                 l.contains("account cookies")) ->
                 if (ownCookies) "Your cookies \"$setName\" are expired (YouTube rotated them). Export fresh cookies from a private/incognito window, close it, then save them again."
                 else "The built-in cookies have expired. Add your own cookies in YouTube Sign-in, then retry."
-            youtube && (l.contains("sign in to confirm you") || l.contains("not a bot") ||
+            youtube && !l.contains("confirm your age") && (l.contains("sign in to confirm you") || l.contains("not a bot") ||
                 l.contains("login_required") || l.contains("this video requires login")) ->
                 when {
+                    anonymous -> "YouTube asked for verification on the last no-cookie connection.$vpnHint"
                     !hasCookies -> "YouTube asked for verification and no cookies are added.$vpnHint Add cookies in YouTube Sign-in, then retry."
                     ownCookies -> "YouTube rejected your cookies \"$setName\" (expired, blocked or signed out).$vpnHint Export fresh cookies from a private/incognito window and save them again."
                     else -> "The built-in cookies are blocked or expired.$vpnHint Add your own cookies in YouTube Sign-in, then retry."
@@ -1244,8 +1281,10 @@ class DownloadService : Service() {
             l.contains("video unavailable") || (l.contains("is not available") && !l.contains("format")) ->
                 if (hasCookies) "This video is unavailable with these cookies (region restriction or embedding disabled). Clear cookies in YouTube Sign-in to download directly."
                 else "This video is unavailable (removed or blocked in your region)."
-            l.contains("requested format is not available") ->
-                "This quality is not available for this video. Choose another quality and retry."
+            l.contains("requested format is not available") || l.contains("no playable formats") ||
+                l.contains("no formats found") || l.contains("no video formats") || l.contains("no formats available") ->
+                if (youtube) "YouTube did not return a playable stream for this quality. Try another quality or connection."
+                else "No playable stream was returned. Try another quality and retry."
             // Audio extraction / muxing problems (the "postprocessing audio codec" error).
             l.contains("unable to obtain file audio codec") ->
                 "No audio track could be read from this video. Try a different quality, or download the video instead of the audio."
@@ -1263,6 +1302,7 @@ class DownloadService : Service() {
                 "The video and audio streams could not be combined. Try another quality and retry."
             l.contains("http error 403") || l.contains("forbidden") ->
                 if (youtube && l.contains("unable to download video data") && realDetail.isNotBlank()) realDetail
+                else if (anonymous) "YouTube refused the direct connection (HTTP 403).$vpnHint"
                 else if (youtube && ownCookies && l.contains("cookies")) "The site refused the download (403). Your cookies \"$setName\" may be blocked - add a fresh set in YouTube Sign-in and retry."
                 else if (youtube && vpnActive) "The site refused the download (403). Turn the VPN off or refresh cookies, then retry."
                 else if (realDetail.isNotBlank()) realDetail

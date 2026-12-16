@@ -27,7 +27,7 @@ object YoutubeDLManager {
      * app/src/main/res/raw/ytdlp — a recent yt-dlp release, NOT the very old one that the
      * youtubedl-android library itself bundles.
      */
-    private const val BUNDLED_VERSION = "2026.08.30"
+    private const val BUNDLED_VERSION = "2026.12.12"
 
     /** The names of the months, for the short form of the date. */
     private val MONTH_NAMES = listOf(

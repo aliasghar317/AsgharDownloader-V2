@@ -75,6 +75,9 @@ jobs:
     - name: Check YouTube startup, ad waits and resume
       run: python3 tools/youtube_startup_check.py
 
+    - name: Check YouTube physical routing without cookies
+      run: python3 tools/youtube_network_check.py
+
     - name: Check the player layout
       run: python3 tools/player_layout_check.py
 

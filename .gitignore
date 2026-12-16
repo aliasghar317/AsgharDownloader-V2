@@ -96,3 +96,4 @@ BACKUP-INFO.txt
 
 # The cache of the python checks
 tools/__pycache__/
+app/src/main/assets/yt_dlp_plugins/__pycache__/

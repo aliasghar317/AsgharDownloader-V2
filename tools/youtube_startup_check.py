@@ -1,4 +1,5 @@
 """Offline regressions for YouTube VOD startup, ad waits and safe resume manifests."""
+import hashlib
 import json
 import os
 import re
@@ -43,22 +44,32 @@ def main():
     extractor = between(service, 'private fun youtubeExtractorArgs(', 'private fun versionSupportsVisionOs(')
     request = between(service, 'private fun buildRequest(', 'private fun extractRealDetail(')
 
+    check('the bundled runtime matches the official stable 2026.12.12 SHA-256',
+          hashlib.sha256(ARCHIVE.read_bytes()).hexdigest() == '64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf')
+    check('the manager replaces older runtimes with the bundled stable version',
+          'private const val BUNDLED_VERSION = "2026.12.12"' in manager)
+
     print('1) the primary route does not queue several clients or a redundant API request')
     check('visionOS is the single token-free primary client',
-          'youtube:player_client=visionos;player_skip=configs,initial_data;formats=missing_pot' in service)
+          'youtube:player_client=visionos;player_skip=configs,webpage,initial_data;formats=missing_pot' in service)
+    check('the same client can retry with the webpage only when needed',
+          'youtube:player_client=visionos;player_skip=configs,initial_data;formats=missing_pot' in service and
+          'if (cookieSet == NO_COOKIES_WEBPAGE)' in extractor)
     check('Android/iOS are a separate anonymous fallback',
           'if (cookieSet == NO_COOKIES_MOBILE) return MOBILE_YOUTUBE_EXTRACTOR_ARGS' in extractor and
           'youtube:player_client=android,ios;player_skip=configs,webpage,initial_data;formats=missing_pot' in service)
     check('the 403 recovery is a different token-free client',
-          'youtube:player_client=web_embedded;player_skip=configs,initial_data' in extractor)
-    check('the primary skips initial data as well as configs',
-          'player_skip=configs,initial_data' in service and 'player_skip=configs,webpage' not in extractor)
+          'youtube:player_client=ios_producer;player_skip=configs,webpage,initial_data' in service and
+          'versionSupportsIosProducer' in extractor and 'LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS' in extractor)
+    check('the primary skips watch-page, initial data and configs',
+          'player_skip=configs,webpage,initial_data' in service and
+          'cookieSet == NO_COOKIES_WEBPAGE' in extractor)
     check('fast retries are bounded and do not repeat a slow extractor',
-          'if (mode == "fast") 15_000L else 45_000L' in run_pass and
+          'if (mode == "fast") 12_000L else 30_000L' in run_pass and
           'request.addOption("--extractor-retries", "0")' in request and
           'request.addOption("--socket-timeout", "6")' in request)
-    check('the full route does not repeat the fast primary timeout or mobile failure',
-          'primaryTimedOut' in execute and 'setToUse == NO_COOKIES_MOBILE && setToUse in triedAnonymous' in execute)
+    check('the full route does not repeat a refused fast primary or anonymous failure',
+          'primaryRefused' in execute and 'setToUse == NO_COOKIES_MOBILE) && setToUse in triedAnonymous' in execute)
 
     print('2) resume uses the working route and stable partial filenames')
     check('a working route is saved on real bytes and successful completion',
@@ -71,8 +82,9 @@ def main():
           'val processId = "dl-$id-${System.nanoTime()}"' in service and
           'running[id] = processId' in service and 'if (running[id] != processId) return' in service and
           'running.remove(id, process)' in service)
-    check('an old paused task cannot unbind the network of a resumed task',
-          'physicalNetworkUsers++' in service and 'if (physicalNetworkUsers == 0) runCatching' in service)
+    check('a paused task cannot unbind another task: native binding is process-local',
+          'YoutubeNetworkRoute.prepare(workDir, network)' in run_pass and
+          'bindProcessToNetwork' not in service and 'getNetworkHandle()' in text(SOURCE / 'utils/YoutubeNetworkRoute.kt'))
     check('YouTube work filenames use the ID, not a changing title',
           '%(id)s.%(ext)s' in request and 'titleFromDownloadFile(file, url)' in run_pass and
           'if (id != null && file.name.startsWith("$id.")) return ""' in service)
@@ -87,6 +99,9 @@ def main():
     check('private cookies and authorization headers are rejected defensively',
           '"cookies", "cookie", "authorization", "proxy-authorization", "set-cookie"' in cache and
           'hasPrivateData(info)' in cache)
+    check('storyboards and silent non-media cannot be mistaken for a playable resume manifest',
+          'format.optString("ext") == "mhtml"' in cache and 'format.optString("vcodec") == "images"' in cache and
+          'playable(info)' in cache)
     check('resume loads a safe manifest and fresh attempts clear stale manifests',
           'request.addOption("--load-info-json", resumeInfo.absolutePath)' in request and
           'YoutubeResumeCache.beginInfo(workDir, cookieSet, isNoCookiesAttempt(cookieSet))' in run_pass and
@@ -117,8 +132,9 @@ def main():
     visionos = INNERTUBE_CLIENTS['visionos']
     check('visionOS has no JS player or GVS HTTPS token requirement',
           not visionos['REQUIRE_JS_PLAYER'] and not visionos['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required)
-    check('web_embedded has no GVS HTTPS token requirement',
-          not INNERTUBE_CLIENTS['web_embedded']['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required)
+    check('iOS Producer is distinct, JS-less and has no GVS HTTPS token requirement',
+          not INNERTUBE_CLIENTS['ios_producer']['REQUIRE_JS_PLAYER'] and
+          not INNERTUBE_CLIENTS['ios_producer']['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required)
 
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory) / 'asghar-plugins'
@@ -139,9 +155,11 @@ def main():
                'http_headers': {'User-Agent': 'safe-agent', 'Cookie': 'PRIVATE_HEADER_COOKIE', 'Authorization': 'SECRET'}}
         audio = {'format_id': '140', 'url': 'https://example.invalid/audio', 'ext': 'm4a',
                  'vcodec': 'none', 'acodec': 'mp4a', 'protocol': 'https', 'abr': 128}
+        storyboard = {'format_id': 'sb0', 'url': 'https://example.invalid/storyboard', 'ext': 'mhtml',
+                      'vcodec': 'images', 'acodec': 'none', 'protocol': 'mhtml'}
         info = {'id': 'abc123DEF45', 'title': 'Example', 'extractor': 'youtube', 'extractor_key': 'Youtube',
                 'webpage_url': 'https://www.youtube.com/watch?v=abc123DEF45', 'live_status': 'not_live',
-                'duration': 120, 'available_at': future, 'formats': [fmt, audio],
+                'duration': 120, 'available_at': future, 'formats': [fmt, audio, storyboard],
                 'cookies': 'PRIVATE_TOP_COOKIE', 'http_headers': {'Cookie': 'PRIVATE_TOP_HEADER', 'Referer': 'https://www.youtube.com/'}}
         with YoutubeDL(parsed.ydl_opts) as ydl:
             ad = {'adPlacementRenderer': {'config': {'adPlacementConfig': {'kind': 'AD_PLACEMENT_KIND_START'}},
@@ -163,6 +181,7 @@ def main():
                   saved['http_headers'] == {'Referer': 'https://www.youtube.com/'} and
                   [item['format_id'] for item in saved['formats']] == ['18', '140'])
             check('the manifest has no future ad wait', 'available_at' not in encoded)
+            check('storyboards are not cached as playable formats', all(item['format_id'] != 'sb0' for item in saved['formats']))
             pipeline = {'id': info['id'], 'title': info['title'], 'extractor_key': 'Youtube', 'extractor': 'youtube',
                         'webpage_url': info['webpage_url'], 'live_status': 'not_live', 'available_at': future,
                         'formats': [dict(fmt, available_at=future), dict(audio)]}

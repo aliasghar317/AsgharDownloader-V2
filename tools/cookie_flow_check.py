@@ -418,9 +418,12 @@ def main():
         cookie_clients = kotlin_constant(src, "COOKIE_YOUTUBE_CLIENTS")
         legacy_clients = kotlin_constant(src, "LEGACY_YOUTUBE_CLIENTS")
         check("the exact token-free mobile extractor options are primary",
-              primary == "youtube:player_client=visionos;player_skip=configs,initial_data;formats=missing_pot", primary)
+              primary == "youtube:player_client=visionos;player_skip=configs,webpage,initial_data;formats=missing_pot", primary)
         check("Android/iOS remain a separate anonymous fallback",
               mobile == "youtube:player_client=android,ios;player_skip=configs,webpage,initial_data;formats=missing_pot", mobile)
+        check("the distinct anonymous recovery is iOS Producer and older runtimes retain web_embedded",
+              'youtube:player_client=ios_producer;player_skip=configs,webpage,initial_data' in src and
+              'versionSupportsIosProducer' in extractor and 'LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS' in extractor)
         check("fast and full share the same primary options", "return PRIMARY_YOUTUBE_EXTRACTOR_ARGS" in extractor and
               'request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))' in request)
         check("the cookie fallback contains web_embedded", "web_embedded" in cookie_clients.split(","))
@@ -438,7 +441,8 @@ def main():
                   not re.search(rf'(?<![A-Za-z0-9_]){broken}(?![A-Za-z0-9_])', code))
 
         print("5c) the primary skips redundant data; authenticated and legacy fallbacks retain the webpage")
-        check("the primary skips configs and initial data but retains the watch page", "player_skip=configs,initial_data" in primary)
+        check("the primary skips configs, the watch page and initial data", "player_skip=configs,webpage,initial_data" in primary)
+        check("the watch page is available as a separate anonymous fallback", 'if (cookieSet == NO_COOKIES_WEBPAGE)' in extractor)
         check("the Android/iOS fallback skips the webpage and redundant initial data", "player_skip=configs,webpage,initial_data" in mobile)
         check("missing PO-token formats are not dropped", primary.endswith(";formats=missing_pot"))
         check("the fast cookie fallback skips configs and initial data", 'if (fast) "configs,initial_data"' in extractor)
@@ -450,13 +454,14 @@ def main():
         print("5d) anonymous attempts are first and cookie sets are deduplicated")
         fast_line = re.search(r'val fastAttempts = ([^\n]+)', execute)
         full_lines = re.findall(r'(?:hasCustomCookies|else) -> \(([^\n]+)\)\.distinct\(\)', execute)
-        check("the fast route starts with NO_COOKIES", bool(fast_line) and "listOf(NO_COOKIES," in fast_line.group(1))
+        check("the fast route starts with NO_COOKIES and a separate watch-page retry", 'listOf(NO_COOKIES, NO_COOKIES_WEBPAGE, NO_COOKIES_MOBILE)' in execute and
+              bool(fast_line) and "anonymousAttempts +" in fast_line.group(1))
         check("the fast route does not use otherSets or the legacy fallback", bool(fast_line) and
               "otherSets" not in fast_line.group(1) and "NO_COOKIES_FALLBACK" not in fast_line.group(1))
-        check("the fast route has a separate anonymous Android/iOS fallback", bool(fast_line) and
-              "NO_COOKIES_MOBILE" in fast_line.group(1))
-        check("the full route starts with NO_COOKIES with and without custom cookies", len(full_lines) == 2 and
-              all(line.startswith("listOf(NO_COOKIES,") for line in full_lines), full_lines)
+        check("the fast route has a separate anonymous Android/iOS fallback", 'NO_COOKIES_MOBILE' in execute and
+              'if (cookieSet == NO_COOKIES_MOBILE) return MOBILE_YOUTUBE_EXTRACTOR_ARGS' in extractor)
+        check("the full route starts with the same anonymous routes with and without custom cookies", len(full_lines) == 2 and
+              all(line.startswith("anonymousAttempts +") for line in full_lines), full_lines)
         check("the full route uses otherSets and retains an anonymous fallback", len(full_lines) == 2 and
               all("otherSets" in line and line.endswith("NO_COOKIES_FALLBACK") for line in full_lines), full_lines)
         check("the no-cookie sentinel is defined", kotlin_constant(src, "NO_COOKIES") == "__no_cookies__")
@@ -466,8 +471,8 @@ def main():
         check("two attempts with the same cookies are still dropped", "fun withoutDuplicates" in execute and
               "if (result.any { sameCookies(it, name) }) continue" in execute)
         check("cookie files are never read for any anonymous sentinel",
-              'platform == "YouTube" && cookieSet != NO_COOKIES && cookieSet != NO_COOKIES_FALLBACK' in request and
-              'cookieSet != NO_COOKIES_RECOVERY && cookieSet != NO_COOKIES_MOBILE' in request)
+              'if (platform == "YouTube" && !isNoCookiesAttempt(cookieSet))' in request and
+              all(f'name == {name}' in src for name in ('NO_COOKIES', 'NO_COOKIES_WEBPAGE', 'NO_COOKIES_RECOVERY', 'NO_COOKIES_MOBILE', 'NO_COOKIES_FALLBACK')))
         check("the request and pass default to no cookies", src.count('cookieSet: String = NO_COOKIES') == 2)
         check("session checks are only scheduled for real YouTube cookie attempts",
               'if (platform == "YouTube" && !isNoCookiesAttempt(setToUse))' in execute and
@@ -515,7 +520,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.04 build 30", 'versionCode 30' in gradle and 'versionName "0.04"' in gradle)
+        check("the release is version 0.04 build 31", 'versionCode 31' in gradle and 'versionName "0.04"' in gradle)
 
         print("6) Clear removes everything")
         store.clear_all()

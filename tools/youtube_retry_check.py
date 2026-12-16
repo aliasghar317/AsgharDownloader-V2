@@ -48,10 +48,10 @@ def main():
     check("HTTP 403 is recognized without matching video IDs containing 403",
           r'\b403\b' in service and 'message.contains("forbidden")' in service)
     check("the primary 403 is remembered so the identical full-route pass is skipped",
-          'if (forbidden && setToUse == NO_COOKIES) primaryForbidden = true' in execute and
-          'if (mode == "full" && setToUse == NO_COOKIES && (primaryForbidden || primaryTimedOut)) continue' in execute)
+          'if (setToUse == NO_COOKIES && (forbidden || verification || noFormats || msg.contains(TIMEOUT_MARK, true))) primaryRefused = true' in execute and
+          'if (mode == "full" && setToUse == NO_COOKIES && primaryRefused) continue' in execute)
     check("recovery is inserted immediately after the failed attempt, once only",
-          'if (forbidden && !recoveryAttempted && setToUse != NO_COOKIES_RECOVERY && setToUse != NO_COOKIES_FALLBACK)' in execute and
+          'if ((forbidden || verification || noFormats || (platform == "YouTube" && isNoCookiesAttempt(setToUse) && msg.contains(TIMEOUT_MARK, true))) && !recoveryAttempted' in execute and
           'cookieAttempts.add(cookieIndex, NO_COOKIES_RECOVERY)' in execute)
     check("403 can advance after metadata or even after another stream transferred",
           'cookieIndex < cookieAttempts.size && (!f.transferStarted || forbidden)' in execute and
@@ -61,7 +61,8 @@ def main():
           'val preserve = f.transferStarted || (seed?.downloadedBytes ?: 0L) > 0L' in execute and
           'downloadedBytes = if (preserve) null else 0L' in execute)
     check("a recovery pass never reads a cookie file",
-          'cookieSet != NO_COOKIES_RECOVERY' in request and
+          'if (platform == "YouTube" && !isNoCookiesAttempt(cookieSet))' in request and
+          'name == NO_COOKIES_RECOVERY' in service and
           'cookieFile?.let { file -> request.addOption("--cookies", file.absolutePath) }' in request)
     check("cookie session network checks wait until a real cookie attempt",
           'if (platform == "YouTube" && !isNoCookiesAttempt(setToUse))' in execute and
@@ -86,7 +87,7 @@ def main():
           'existingFiles.filter { it.isFile }' in service)
     check("the watchdog runs until real bytes and has a short fast limit",
           'while (!finished.get() && !transferStarted.get() && current())' in run_pass and
-          'if (mode == "fast") 15_000L else 45_000L' in run_pass)
+          'if (mode == "fast") 12_000L else 30_000L' in run_pass)
     check("the UI size is not announced before bytes", 'val total = if (downloaded > 0L) tracker.total else 0L' in run_pass)
 
     print("3) previews do not block YouTube extraction or Facebook")
@@ -111,19 +112,20 @@ def main():
     check("privacy-enhanced YouTube embeds use the same platform route", 'youtube-nocookie.com' in parser)
 
     print("4) bundled yt-dlp token policy and recovery arguments")
-    check("the recovery retains the watch page but skips heavy data",
-          'player_skip=configs,initial_data' in extractor and 'player_skip=configs,webpage' not in extractor)
+    check("the current recovery skips the watch page; the older fallback retains it",
+          'youtube:player_client=ios_producer;player_skip=configs,webpage,initial_data' in service and
+          'youtube:player_client=web_embedded;player_skip=configs,initial_data' in service)
     check("the recovery does not opt into known missing-token formats",
-          'formats=missing_pot' not in between(extractor, 'cookieSet == NO_COOKIES_RECOVERY', 'cookieSet == NO_COOKIES_FALLBACK'))
+          'formats=missing_pot' not in between(service, 'private const val RECOVERY_YOUTUBE_EXTRACTOR_ARGS', 'private const val COOKIE_YOUTUBE_CLIENTS'))
     if ARCHIVE not in sys.path:
         sys.path.insert(0, ARCHIVE)
     from yt_dlp import parse_options
     from yt_dlp.extractor.youtube._base import INNERTUBE_CLIENTS, StreamingProtocol
     from yt_dlp.extractor.youtube._video import YoutubeIE
-    recovery = 'youtube:player_client=web_embedded;player_skip=configs,initial_data'
+    recovery = 'youtube:player_client=ios_producer;player_skip=configs,webpage,initial_data'
     args = parse_options(['--extractor-args', recovery]).ydl_opts['extractor_args']['youtube']
     check("the recovery options are accepted by the actual bundled yt-dlp",
-          args == {'player_client': ['web_embedded'], 'player_skip': ['configs', 'initial_data']}, args)
+          args == {'player_client': ['ios_producer'], 'player_skip': ['configs', 'webpage', 'initial_data']}, args)
     visionos = INNERTUBE_CLIENTS['visionos']
     check("visionos is the bundled JS-less default and has no GVS token requirement",
           'visionos' in YoutubeIE._DEFAULT_JSLESS_CLIENTS and not visionos['REQUIRE_JS_PLAYER'] and
@@ -131,8 +133,9 @@ def main():
     check("the fallback Android/iOS clients do require GVS tokens for HTTPS",
           all(INNERTUBE_CLIENTS[client]['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required
               for client in ('android', 'ios')))
-    check("the recovery client also has no GVS token requirement",
-          not INNERTUBE_CLIENTS['web_embedded']['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required)
+    check("the recovery client has no GVS token requirement and the web client now requires one",
+          not INNERTUBE_CLIENTS['ios_producer']['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required and
+          INNERTUBE_CLIENTS['web_embedded']['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required)
 
     if FAILURES:
         print(f"FAILED: {len(FAILURES)} check(s): {', '.join(FAILURES)}")

@@ -69,13 +69,13 @@ jobs:
     - name: Check the cookie session and the download watchdog
       run: python3 tools/cookie_session_check.py
 
-    - name: Check YouTube 403 recovery and previews
+    - name: Check YouTube failure policy and previews
       run: python3 tools/youtube_retry_check.py
 
     - name: Check YouTube startup, ad waits and resume
       run: python3 tools/youtube_startup_check.py
 
-    - name: Check YouTube VPN-first routing and optional physical fallback
+    - name: Check YouTube VPN detection and default routing
       run: python3 tools/youtube_network_check.py
 
     - name: Check the player layout

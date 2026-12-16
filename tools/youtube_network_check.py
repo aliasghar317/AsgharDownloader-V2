@@ -1,4 +1,4 @@
-"""Offline regressions for default Android routing and optional YouTube VPN bypass."""
+"""Offline regressions for default Android routing and synchronous VPN detection."""
 import contextlib
 import ctypes
 import importlib.util
@@ -67,12 +67,9 @@ def main():
     run_pass = between(service, 'private fun runPass(', 'private fun smallThumbnail(')
     request = between(service, 'private fun buildRequest(', 'private fun extractRealDetail(')
 
-    print('1) Android/VPN is primary; physical fallback is optional and per task')
-    check('the VPN transport is explicitly excluded', 'cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> null' in network)
-    check('Wi-Fi, cellular and Ethernet are supported', all(f'TRANSPORT_{name}' in network for name in ('WIFI', 'CELLULAR', 'ETHERNET')))
-    check('the active physical network wins; validated networks are preferred when a VPN masks it',
-          'cm.activeNetwork?.let { candidate(cm, it) }' in network and 'NET_CAPABILITY_VALIDATED' in network and
-          'compareByDescending<Triple<Route, Boolean, Int>>' in network)
+    print('1) Android/VPN is always primary; physical routes are never selected by downloads')
+    check('the VPN transport is explicitly excluded from legacy physical candidates', 'cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> null' in network)
+    check('the legacy utility retains Wi-Fi, cellular and Ethernet candidates', all(f'TRANSPORT_{name}' in network for name in ('WIFI', 'CELLULAR', 'ETHERNET')))
     check('the public Android NDK handle is sent, not the private net ID',
           'route.network.getNetworkHandle()' in network and 'put("handle", handle)' in network and
           'handle <= 0L' in network and 'netId' not in network)
@@ -80,50 +77,29 @@ def main():
           'File(workDir, FILE)' in network and 'temporary.renameTo(file)' in network)
     check('network state permission already exists', 'android.permission.ACCESS_NETWORK_STATE' in manifest and
           'android.permission.INTERNET' in manifest)
-    check('VPN is detected on active and other connected networks',
-          'cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }' in service and 'cm.allNetworks.any' in service)
-    check('the default VPN/mobile/Wi-Fi route is used unless a physical fallback was explicitly selected',
-          'platform == "YouTube" && physicalRoute != null && isVpnActive()' in run_pass and
-          'YoutubeNetworkRoute.select(this)' in run_pass and 'bindProcessToNetwork' not in service)
+    check('VPN is detected synchronously on active and other connected networks',
+          'fun isVpnActive(context: Context): Boolean = try' in network and
+          'cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }' in network and 'cm.allNetworks.any' in network and
+          'TRANSPORT_VPN' in network and 'catch (e: Exception)' in network and 'false' in network)
+    check('YouTube always uses Android default and never selects a physical route',
+          'YoutubeNetworkRoute.prepare(workDir, null)' in run_pass and 'YoutubeNetworkRoute.select(this)' not in service and
+          'bindProcessToNetwork' not in service and 'physicalRoute' not in service)
     check('Android proxy settings are honored for VPNs that expose a proxy',
           'getLinkProperties(it)?.httpProxy' in network and 'proxy.host' in network and
           'proxy.port !in 1..65535' in network and 'http://$address:${proxy.port}' in network)
     check('stale routes are cleared when the default connection is used',
           'if (!file.exists() || file.delete())' in network and 'put("mode", "default")' in network and
-          'YoutubeNetworkRoute.prepare(workDir, network)' in run_pass and 'YoutubeNetworkRoute.prepare(workDir, null)' in run_pass)
-    check('preparation failure falls back instead of stopping a download',
-          'if (!YoutubeNetworkRoute.prepare(workDir, network))' in run_pass and 'network = null' in run_pass and
-          'NETWORK_FAILURE_MARK' not in service and 'Could not use the direct mobile/Wi-Fi connection' not in service)
-    check('native failure is not fatal and later attempts use the default route',
-          'ASGHAR_NETWORK:fallback:' in run_pass and 'physicalAttempted.set(true)' in run_pass and
-          'NETWORK_FAILURE_MARK' not in service and 'raise SystemExit' not in plugin_source)
-    check('an old plugin failure is retried on the default connection',
-          'ASGHAR_NETWORK:failed:' in run_pass and 'legacyNetworkFailure.get()' in run_pass and
-          'Old optional VPN plugin exited; retrying' in run_pass)
-    check('physical fallback is tried once, only after the full VPN/default route is explicitly refused',
-          'network == null && platform == "YouTube" && mode == "full" && isVpnActive()' in run_pass and
-          'isExplicitYoutubeRefusal(failure.message)' in run_pass and 'seedDownloaded == 0L' in run_pass and
-          'physicalAttempted.compareAndSet(false, true)' in run_pass and 'YoutubeNetworkRoute.defaultProxy(this) == null' in run_pass and
-          'current, cookieSet, resumeInfo, physicalAttempted, fallback' in run_pass)
-    check('DNS/timeouts and format errors never bypass a carrier VPN',
-          'TIMEOUT_MARK' not in between(service, 'private fun isExplicitYoutubeRefusal(', 'private val PROGRESS_RE') and
-          'unable to resolve' not in between(service, 'private fun isExplicitYoutubeRefusal(', 'private val PROGRESS_RE') and
-          'no playable formats' not in between(service, 'private fun isExplicitYoutubeRefusal(', 'private val PROGRESS_RE'))
-    check('a failed physical fallback preserves the VPN/default error',
-          'throw PassFailure(false, failure)' in run_pass and 'physicalFailure.transferStarted || runtimeCorruption' in run_pass)
-    check('a missing plugin is never a download failure and 403 recovery is preserved',
-          'Optional YouTube plugin unavailable; continuing' in request and 'else if (network != null)' not in request and
-          'if ((forbidden || verification || noFormats' in execute)
-    check('the network state is per task and survives a runtime retry',
-          'val physicalAttempted = java.util.concurrent.atomic.AtomicBoolean(false)' in execute and
-          'setToUse, cachedForAttempt, physicalAttempted' in execute)
-    check('anonymous requests disable cookies but honor Android proxy settings by default',
-          'if (isNoCookiesAttempt(cookieSet)) request.addOption("--no-cookies")' in request and
-          'if (physical) request.addOption("--proxy=")' in request and
-          'else YoutubeNetworkRoute.defaultProxy(this)?.let { request.addOption("--proxy", it) }' in request and
-          '--source-address' not in service and '--force-ipv4' not in service)
+          'YoutubeNetworkRoute.prepare(workDir, null)' in run_pass)
+    check('preparation failure is nonfatal', 'YoutubeNetworkRoute.prepare(workDir, null)' in run_pass and
+          'throw' not in between(run_pass, 'if (platform == "YouTube")', 'val request ='))
+    check('a missing plugin is never a download failure', 'if (pluginDir != null)' in request and
+          'throw' not in between(request, 'if (pluginDir != null)', 'request.addOption("--add-header"'))
+    check('anonymous requests disable cookies but honor Android proxy settings',
+          'else request.addOption("--no-cookies")' in request and
+          'YoutubeNetworkRoute.defaultProxy(this)?.let { request.addOption("--proxy", it) }' in request and
+          '--source-address' not in service and '--force-ipv4' not in service and '--proxy=' not in request)
 
-    print('2) the real bundled options preserve Android proxy routing and clear it only for physical fallback')
+    print('2) the real bundled options preserve Android proxy routing')
     if str(ARCHIVE) not in sys.path:
         sys.path.insert(0, str(ARCHIVE))
     from yt_dlp import parse_options
@@ -134,6 +110,14 @@ def main():
           parse_options(['--proxy', 'http://192.0.2.1:8080']).ydl_opts.get('proxy') == 'http://192.0.2.1:8080')
     check('--proxy= is distinct from an absent proxy option', parse_options(['--proxy=']).ydl_opts.get('proxy') == '')
     check('the default request does not force a source address', opts.get('source_address') is None)
+    no_retry = parse_options(['--retries', '0', '--fragment-retries', '0', '--extractor-retries', '0',
+                              '--file-access-retries', '0', '--retry-sleep', '0']).ydl_opts
+    check('all bundled yt-dlp retry types can be disabled', all(no_retry.get(key) == 0 for key in
+          ('retries', 'fragment_retries', 'extractor_retries', 'file_access_retries')) and
+          no_retry['retry_sleep_functions']['http'](1) == 0)
+    metadata = parse_options(['--simulate', '--skip-download']).ydl_opts
+    check('the bundled engine supports metadata-only verification', metadata.get('simulate') is True and
+          metadata.get('skip_download') is True)
 
     print('3) native binding is optional and never aborts the Python plugin')
     spec = importlib.util.spec_from_file_location('asghar_network_plugin_test', PLUGIN)
@@ -204,7 +188,7 @@ def main():
     if FAILURES:
         print(f'FAILED: {len(FAILURES)} check(s): {", ".join(FAILURES)}')
         return 1
-    print('All YouTube default-network and optional VPN routing checks passed (offline).')
+    print('All YouTube default-network and VPN detection checks passed (offline).')
     return 0
 
 

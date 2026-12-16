@@ -64,27 +64,28 @@ def main():
     check('the primary skips watch-page, initial data and configs',
           'player_skip=configs,webpage,initial_data' in service and
           'cookieSet == NO_COOKIES_WEBPAGE' in extractor)
-    check('fast retries are bounded and do not repeat a slow extractor',
+    check('engine retries are disabled and the watchdog is bounded',
           'if (mode == "fast") 12_000L else 30_000L' in run_pass and
           'request.addOption("--extractor-retries", "0")' in request and
-          'request.addOption("--socket-timeout", "6")' in request)
-    check('the full route does not repeat a refused fast primary or anonymous failure',
-          'primaryRefused' in execute and 'setToUse == NO_COOKIES_MOBILE) && setToUse in triedAnonymous' in execute)
+          'request.addOption("--socket-timeout", if (fast) "6" else "12")' in request)
+    check('only a bot failure can trigger the service retry',
+          'code == YoutubeErrorCode.BOT_CHECK && !retry' in execute and 'retry = true' in execute and
+          'Thread.sleep' not in execute)
 
     print('2) resume uses the working route and stable partial filenames')
     check('a working route is saved on real bytes and successful completion',
-          'rememberWorkingRoute()' in run_pass and 'YoutubeResumeCache.rememberRoute(workDir, setToUse, isNoCookiesAttempt(setToUse))' in execute)
-    check('resume prefers the saved route or the latest valid manifest route',
-          'val savedRoute = if (isResume' in execute and 'val infoRoute = if (isResume' in execute and
-          'fun preferRoute' in execute and 'listOf(route) + list.filterNot' in execute)
+          'rememberWorkingRoute()' in run_pass and 'YoutubeResumeCache.rememberRoute(workDir, route(selection), source == YoutubeCookieSource.NONE)' in execute)
+    check('resume only uses a manifest matching the selected cookie source',
+          'val saved = YoutubeResumeCache.readRoute(workDir)' in execute and 'val info = YoutubeResumeCache.infoRoute(workDir)' in execute and
+          'value != null && isNoCookiesAttempt(value) else value == route(selection)' in execute)
     check('pause invalidates the old generation and resume gets a fresh process ID',
           'generations.merge(id, 1) { a, b -> a + b }' in service and
           'val processId = "dl-$id-${System.nanoTime()}"' in service and
           'running[id] = processId' in service and 'if (running[id] != processId) return' in service and
           'running.remove(id, process)' in service)
-    check('a paused task cannot unbind another task: native binding is process-local',
-          'YoutubeNetworkRoute.prepare(workDir, network)' in run_pass and
-          'bindProcessToNetwork' not in service and 'getNetworkHandle()' in text(SOURCE / 'utils/YoutubeNetworkRoute.kt'))
+    check('a paused task cannot unbind another task: the service always uses Android default',
+          'YoutubeNetworkRoute.prepare(workDir, null)' in run_pass and
+          'bindProcessToNetwork' not in service and 'YoutubeNetworkRoute.select(this)' not in service)
     check('YouTube work filenames use the ID, not a changing title',
           '%(id)s.%(ext)s' in request and 'titleFromDownloadFile(file, url)' in run_pass and
           'if (id != null && file.name.startsWith("$id.")) return ""' in service)
@@ -115,7 +116,7 @@ def main():
           'request.addOption("--plugin-dirs", pluginDir.absolutePath)' in request and
           'AsgharNoAdWait:when=pre_process$cacheArg' in request and
           'if (resumeInfo == null) ";cache=${YoutubeResumeCache.infoFile(workDir).absolutePath}"' in request)
-    check('anonymous routes explicitly disable cookies', 'if (isNoCookiesAttempt(cookieSet)) request.addOption("--no-cookies")' in request)
+    check('anonymous routes explicitly disable cookies', 'else request.addOption("--no-cookies")' in request)
     check('no extra format preflight requests delay transfer', 'request.addOption("--no-check-formats")' in request)
 
     print('4) bundled yt-dlp discovers the plugin and never waits for VOD prerolls')

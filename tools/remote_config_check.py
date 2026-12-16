@@ -273,8 +273,8 @@ def main():
     print("4b) the switches of the features are really used")
     # A switch that is read but never used is of no use to anybody.
     check("the sound switch is used", 'feature(this, "eq"' in player)
-    check("the fast route switch is used",
-          'feature(this, "fast_youtube"' in service)
+    check("the remote fast switch cannot override the YouTube policy",
+          'feature(this, "fast_youtube"' not in service and 'code == YoutubeErrorCode.BOT_CHECK && !retry' in service)
     check("the whole remote system can be switched off",
           'feature(context, "remote_settings"' in remote)
     check("a switch that is not in the file keeps it on",
@@ -284,14 +284,14 @@ def main():
     check("the address of the cookies is read", "fun cookiesUrl(" in remote)
     check("the cookies are brought up to date",
           "refreshDefaultCookiesFromInternet" in cookies)
-    check("the fresh cookies are really put in place",
-          "target.writeText(good)" in cookies)
-    check("the file has to look like a cookie file",
-          "looksLikeCookies" in cookies)
+    check("remote cookies only fill a missing default",
+          'if (target.exists()) return@synchronized false' in cookies and 'atomicCreate(target' in cookies)
+    check("the file has to be locally valid Netscape cookies",
+          'YoutubeCookieFormat.validate(good)' in cookies and 'if (!validation.usable) continue' in cookies)
     check("a wrong page cannot replace the cookies",
-          "usable > 0" in cookies)
+          'if (!validation.usable) continue' in cookies and 'if (target.exists()) return@synchronized false' in cookies)
     check("the old cookies are kept when it fails",
-          "The fresh cookies could not be saved" in cookies)
+          'if (target.exists()) return@synchronized target' in cookies and 'if (target.exists()) return@synchronized false' in cookies)
     check("it happens in the background", "refreshCookiesFromInternet" in home)
 
     print("6) the file that holds the settings")

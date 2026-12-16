@@ -242,6 +242,7 @@ class MyDownloadsActivity : AppCompatActivity() {
                 val word = cookieWord()
                 text = when {
                     health.expired -> "$word \"$active\" - EXPIRED, export a fresh set"
+                    !health.usable -> "$word \"$active\" - ${health.problem}"
                     dead -> "$word \"$active\" - YouTube no longer accepts it, export a fresh set"
                     !health.signedIn -> "$word \"$active\" - not signed in"
                     health.signInExpiry > 0L -> {
@@ -259,6 +260,7 @@ class MyDownloadsActivity : AppCompatActivity() {
                 text = when {
                     !health.exists -> "$word none - tap YouTube Sign-in to add your own"
                     health.expired -> "$word built-in - EXPIRED, add your own set"
+                    !health.usable -> "$word built-in - ${health.problem}"
                     dead -> "$word built-in - YouTube no longer accepts it, add your own set"
                     else -> "$word built-in"
                 }

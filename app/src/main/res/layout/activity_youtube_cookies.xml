@@ -94,7 +94,7 @@
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
                 android:paddingBottom="6dp"
-                android:text="No custom sets yet. Paste cookies below to create one."
+                android:text="No custom sets yet. Import a file or paste cookies below to create one."
                 android:textColor="#6B7280"
                 android:textSize="12sp" />
 
@@ -224,7 +224,7 @@
                     android:background="@drawable/edittext_bg"
                     android:fontFamily="monospace"
                     android:gravity="top|start"
-                    android:hint="# Netscape HTTP Cookie File\n# domain\tflag\tpath\tsecure\texpiration\tname\tvalue\n.youtube.com\tTRUE\t/\tTRUE\t1234567890\tVISITOR_INFO1_LIVE\tabc123"
+                    android:hint="Paste the full Netscape cookies.txt export here, or tap Import file. Do not paste only one cookie."
                     android:inputType="textMultiLine|textNoSuggestions"
                     android:padding="10dp"
                     android:scrollbars="vertical"
@@ -263,14 +263,36 @@
                         android:text="YouTube downloads are using these cookies"
                         android:textColor="#9CA3AF"
                         android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnPaste"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/pause_button_bg"
+                        android:text="Paste cookies"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp" />
                 </LinearLayout>
             </FrameLayout>
+
+            <TextView
+                android:id="@+id/tvCookieError"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_marginEnd="14dp"
+                android:layout_marginTop="6dp"
+                android:textColor="#FF8A80"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
         </LinearLayout>
     </ScrollView>
 
     <!--
-        The two buttons are kept outside the scroll area, so they are always
+        The action buttons are kept outside the scroll area, so they are always
         on the screen together. Before this they were inside the scroll
         area, so on a small phone they went under the navigation buttons of
         the phone and one of them could not be pressed.
@@ -294,6 +316,19 @@
             android:layout_marginEnd="5dp"
             android:background="@drawable/pause_button_bg"
             android:text="Clear"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btnImport"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:layout_marginStart="5dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/pause_button_bg"
+            android:text="Import file"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textSize="13sp" />

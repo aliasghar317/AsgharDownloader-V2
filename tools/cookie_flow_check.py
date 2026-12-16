@@ -257,8 +257,7 @@ class CookieStore:
 
     def retire_default(self):
         self.default_retired = True
-        if os.path.exists(self.default_file()):
-            os.remove(self.default_file())
+        # The default file is preserved; retirement is logical.
 
     def clear_all(self):
         self.retire_default()
@@ -269,8 +268,6 @@ class CookieStore:
 
     def restore_default(self):
         self.default_retired = False
-        if os.path.exists(self.default_file()):
-            os.remove(self.default_file())
         return self.materialize_default() is not None
 
     def cookies_file_for(self, name):
@@ -413,6 +410,7 @@ def main():
         extractor = kotlin_function(src, "youtubeExtractorArgs")
         request = kotlin_function(src, "buildRequest")
         execute = kotlin_function(src, "executeTask")
+        youtube = kotlin_function(src, "executeYoutubeTask")
         primary = kotlin_constant(src, "PRIMARY_YOUTUBE_EXTRACTOR_ARGS")
         mobile = kotlin_constant(src, "MOBILE_YOUTUBE_EXTRACTOR_ARGS")
         cookie_clients = kotlin_constant(src, "COOKIE_YOUTUBE_CLIENTS")
@@ -449,35 +447,24 @@ def main():
         check("the full cookie fallback retains the webpage and skips initial data", 'else "initial_data"' in extractor)
         check("the legacy anonymous fallback retains the webpage", "player_skip=initial_data" in extractor)
         check("the cookie file is only passed for a real cookie attempt",
-              'cookieFile?.let { file -> request.addOption("--cookies", file.absolutePath) }' in request)
+              'if (cookieFile != null) request.addOption("--cookies", cookieFile.absolutePath)' in request and
+              'else request.addOption("--no-cookies")' in request)
 
-        print("5d) anonymous attempts are first and cookie sets are deduplicated")
-        fast_line = re.search(r'val fastAttempts = ([^\n]+)', execute)
-        full_lines = re.findall(r'(?:hasCustomCookies|else) -> \(([^\n]+)\)\.distinct\(\)', execute)
-        check("the fast route starts with NO_COOKIES and a separate watch-page retry", 'listOf(NO_COOKIES, NO_COOKIES_WEBPAGE, NO_COOKIES_MOBILE)' in execute and
-              bool(fast_line) and "anonymousAttempts +" in fast_line.group(1))
-        check("the fast route does not use otherSets or the legacy fallback", bool(fast_line) and
-              "otherSets" not in fast_line.group(1) and "NO_COOKIES_FALLBACK" not in fast_line.group(1))
-        check("the fast route has a separate anonymous Android/iOS fallback", 'NO_COOKIES_MOBILE' in execute and
-              'if (cookieSet == NO_COOKIES_MOBILE) return MOBILE_YOUTUBE_EXTRACTOR_ARGS' in extractor)
-        check("the full route starts with the same anonymous routes with and without custom cookies", len(full_lines) == 2 and
-              all(line.startswith("anonymousAttempts +") for line in full_lines), full_lines)
-        check("the full route uses otherSets and retains an anonymous fallback", len(full_lines) == 2 and
-              all("otherSets" in line and line.endswith("NO_COOKIES_FALLBACK") for line in full_lines), full_lines)
+        print("5d) VPN cookie priority and the only bot-check retry")
+        check("VPN is detected synchronously and cookie selection is local", 'isVpnActive(this)' in execute and
+              'if (youtube && vpn) CookieProvider.select(this) else CookieProvider.none()' in execute)
+        check("VPN-off downloads start without cookies", 'else CookieProvider.none()' in execute and
+              'if (!vpn)' in youtube)
+        check("the bot retry is immediate and bounded", 'code == YoutubeErrorCode.BOT_CHECK && !retry' in youtube and
+              'retry = true' in youtube and 'starting()' in youtube and 'Thread.sleep' not in youtube)
+        check("the cookie-first bot retry removes cookies", 'if (source != YoutubeCookieSource.NONE)' in youtube and
+              'selection = CookieProvider.none()' in youtube and 'retriedWithoutCookies = true' in youtube)
+        check("the no-cookie bot retry can select usable cookies only when VPN is off", 'if (!vpn)' in youtube and
+              'available.source != YoutubeCookieSource.NONE' in youtube and 'selection = available' in youtube)
         check("the no-cookie sentinel is defined", kotlin_constant(src, "NO_COOKIES") == "__no_cookies__")
-        check("the fallback sentinel is distinct", kotlin_constant(src, "NO_COOKIES_FALLBACK") == "__no_cookies_fallback__")
-        check("the fallback is not deduplicated as the primary anonymous request",
-              "if (a == NO_COOKIES_FALLBACK || b == NO_COOKIES_FALLBACK) return false" in execute)
-        check("two attempts with the same cookies are still dropped", "fun withoutDuplicates" in execute and
-              "if (result.any { sameCookies(it, name) }) continue" in execute)
-        check("cookie files are never read for any anonymous sentinel",
-              'if (platform == "YouTube" && !isNoCookiesAttempt(cookieSet))' in request and
-              all(f'name == {name}' in src for name in ('NO_COOKIES', 'NO_COOKIES_WEBPAGE', 'NO_COOKIES_RECOVERY', 'NO_COOKIES_MOBILE', 'NO_COOKIES_FALLBACK')))
         check("the request and pass default to no cookies", src.count('cookieSet: String = NO_COOKIES') == 2)
-        check("session checks are only scheduled for real YouTube cookie attempts",
-              'if (platform == "YouTube" && !isNoCookiesAttempt(setToUse))' in execute and
-              'if (isNoCookiesAttempt(name)) continue' in execute and
-              'CookieStore.scheduleSessionCheck(this@DownloadService, setToUse)' in execute)
+        check("cookie pre-checks are never scheduled", 'scheduleSessionCheck' not in execute and
+              'scheduleSessionCheck' not in youtube)
 
         print("5e) adaptive YouTube formats and direct Facebook formats")
         for height in (2160, 1080, 720, 480, 360, 240):
@@ -522,7 +509,7 @@ def main():
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
         check("the release is version 0.04 build 33", 'versionCode 33' in gradle and 'versionName "0.04"' in gradle)
 
-        print("6) Clear removes everything")
+        print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()
         screen.force_paste_box_open = True
         badge, box, panel, _ = screen.refresh()
@@ -530,6 +517,7 @@ def main():
         check("paste box is open", box is True)
         check("no custom sets are left", store.list_custom_names() == [])
         check("no cookies are given to yt-dlp", store.active_cookies_file() is None)
+        check("the stored default file is preserved", os.path.exists(store.default_file()))
 
         print("7) the built-in set can be restored")
         check("restore works", store.restore_default() is True)

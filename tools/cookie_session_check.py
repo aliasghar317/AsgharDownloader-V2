@@ -50,19 +50,12 @@ def main():
     gradle = read(os.path.join(REPO_ROOT, "app", "build.gradle"))
     workflow = read(os.path.join(REPO_ROOT, ".github", "workflows", "android.yml"))
 
-    print("1) the built-in cookies are repaired like a pasted set")
-    materialize = store[store.find("private fun materializeDefaultCookies"):]
-    materialize = materialize[:materialize.find("\n    }")]
-    check(
-        "the bundled copy is repaired after it is written",
-        "repairUserCookiesFile" in materialize,
-        materialize[:200],
-    )
-    check(
-        "an old copy on disk is repaired as well",
-        materialize.count("repairUserCookiesFile") >= 2,
-        materialize.count("repairUserCookiesFile"),
-    )
+    print("1) the default is preserved and every run gets a normalized private copy")
+    provider = read(os.path.join(UTILS_DIR, "CookieProvider.kt"))
+    check("the stored default is never overwritten", 'if (target.exists()) return@synchronized target' in store and
+          'if (target.exists()) return@synchronized false' in store)
+    check("normalization is applied to each private copy", 'YoutubeCookieFormat.validate' in provider and
+          'temporary.writeText(validation.normalized' in provider and 'file.delete()' in provider)
 
     print("2) a dead session is detected")
     check("the session check file exists", len(check_file) > 0)
@@ -86,14 +79,9 @@ def main():
         "a custom set has a dead-session helper",
         "fun customSessionDead" in store,
     )
-    check(
-        "the download skips a set that is known to be dead",
-        "deadSets" in service and "customSessionDead" in service,
-    )
-    check(
-        "the check runs in the background and never blocks",
-        "refreshInBackground" in store and "scheduleSessionCheck" in service,
-    )
+    check("only local usability selects cookies", 'custom.usable' in provider and 'default.usable' in provider)
+    check("downloads never schedule the legacy session probe", 'scheduleSessionCheck' not in service and
+          'intentional no-op' in store)
 
     print("3) the start watchdog gives up in a reasonable time")
     limits = re.findall(r'val limitMs = if \(mode == "fast"\) (\d+)_000L else (\d+)_000L', service)
@@ -109,28 +97,45 @@ def main():
         )
 
     print("4) the failure always has a reason")
-    check(
-        "a dead built-in set has its own message",
-        "asghar_dead_builtin" in service,
-    )
-    check(
-        "a dead own set has its own message",
-        "asghar_dead_custom" in service,
-    )
-    check(
-        "the timeout message mentions the built-in cookies",
-        "defaultSessionDead" in service,
-    )
-    check(
-        "VPN detection is optional and never bypasses a timeout on the default route",
-        "isVpnActive()" in service and "No physical network is available" not in service and
-        "YouTube did not respond. Tap Retry to try again." in service and
-        "bypass it for DNS/timeout errors" in service,
-    )
+    policy = read(os.path.join(UTILS_DIR, "YoutubePolicy.kt"))
+    check("rotation is explicitly classified", 'COOKIES_ROTATED' in policy and 'cookies are no longer valid' in policy)
+    check("only confirmed rotation sets refresh", 'code == YoutubeErrorCode.COOKIES_ROTATED) true else null' in service)
+    check("timeouts have a safe network message", 'YouTube did not respond in time.' in policy and 'NETWORK' in policy)
+    check("VPN detection is synchronous and never bypasses the default route", 'isVpnActive(this)' in service and
+          'YoutubeNetworkRoute.prepare(workDir, null)' in service and 'YoutubeNetworkRoute.select(this)' not in service)
     check(
         "the downloads screen shows the cookie state",
         "defaultSessionDead" in downloads and "customSessionDead" in downloads,
     )
+
+    print("4b) local cookie states, import UI and metadata-only verification")
+    format_src = read(os.path.join(UTILS_DIR, "YoutubeCookieFormat.kt"))
+    verification = read(os.path.join(UTILS_DIR, "YoutubeCookieVerification.kt"))
+    activity = read(os.path.join(SOURCE_DIR, "YouTubeCookiesActivity.kt"))
+    layout = read(os.path.join(REPO_ROOT, "app", "src", "main", "res", "layout", "activity_youtube_cookies.xml"))
+    check("all cookie states are explicit", all(state in format_src for state in
+          ('FILE_MISSING', 'EMPTY', 'BAD_FORMAT', 'NO_YOUTUBE_COOKIES', 'ALL_EXPIRED', 'OK')))
+    check("JSON is explicitly rejected and Netscape is normalized", 'json = true' in format_src and
+          '# Netscape HTTP Cookie File' in format_src and '#HttpOnly_' in format_src and
+          r'replace("\r\n", "\n")' in format_src and 'filter { it.isNotBlank() }' in format_src and
+          'if (expiryText.isEmpty()) 0L' in format_src and 'expiry == 0L || it.expiry > nowSeconds' in format_src)
+    check("the URL classifier is exact and ordered", 'host in setOf(' in policy and
+          '"youtube-nocookie.com"' in policy and 'COOKIES_ROTATED, BOT_CHECK, AGE_RESTRICTED, PRIVATE_OR_MEMBERS, REGION_BLOCKED' in policy)
+    check("failure details are sanitized and bounded", 'Details: $details' in policy and
+          'take(297)' in policy and '[redacted' in policy and 'ERROR:' in policy)
+    check("file import and paste share validation", 'OpenDocument' in activity and 'CookieStore.saveCookies' in activity and
+          'handleSave' in activity and '@+id/btnImport' in layout and '@+id/btnPaste' in layout and
+          'Paste the full Netscape cookies.txt export here' in layout and 'Do not paste only one cookie' in layout)
+    check("verification is single-use metadata only and never creates a Downloads row", 'getAndSet(null)' in verification and
+          '--simulate' in verification and '--skip-download' in verification and 'DownloadStore' not in verification and
+          'Cookies accepted by YouTube' in verification and 'generation != verificationGeneration' in activity)
+    check("the download emits one sanitized summary", 'YT download: vpn=$vpn cookies=${youtubeSource.label} result=' in service and
+          'reason=$youtubeReason' in service and service.count('YT download:') == 1 and
+          'state == "paused" || state == "cancelled"' in service)
+    downloads_layout = read(os.path.join(REPO_ROOT, "app", "src", "main", "res", "layout", "item_download.xml"))
+    adapter = read(os.path.join(SOURCE_DIR, "adapters", "DownloadsAdapter.kt"))
+    check("Downloads can display the full sanitized failure", '@+id/tvErrorExpanded' in downloads_layout and
+          'b.tvErrorExpanded.text = task.error' in adapter and 'b.tvErrorExpanded.visibility = View.VISIBLE' in adapter)
 
     print("5) the app can be told apart from the old build")
     check("the app shows its own build", "tvAppBuild" in downloads)
@@ -195,13 +200,15 @@ def main():
     check("the size is not shown when the video is only looked at",
           "sizeLabel" not in info_block, info_block[:400])
     # A route change clears an unstarted estimate, but must not erase bytes already received.
-    check("the size is cleared when the route is changed without data",
-          'sizeLabel = if (preserve) null else ""' in svc and
-          'val preserve = f.transferStarted || (seed?.downloadedBytes ?: 0L) > 0L' in svc)
+    check("the size is cleared when a bot retry starts without data",
+          'sizeLabel = if (hasBytes) task?.sizeLabel else ""' in svc and
+          'progress = if (hasBytes) task?.progress else 0, status = "downloading"' in svc and
+          'downloadedBytes = if (hasBytes) task?.downloadedBytes else 0L' in svc and
+          'totalBytes = if (hasBytes) task?.totalBytes else 0L' in svc)
     check("the size is shown while the file comes in",
           "sizeLabel = if (total > 0)" in svc)
 
-    print("10) the cookies screen keeps its two buttons together")
+    print("10) the cookies screen keeps its action buttons together")
     # The Save and the Clear button used to sit inside the scroll area, so
     # on a small phone they went under the navigation buttons of the phone
     # and one of them could not be pressed. They are now in a bar of their
@@ -211,6 +218,7 @@ def main():
     activity = read(os.path.join(SOURCE_DIR, "YouTubeCookiesActivity.kt"))
     check("the cookies screen is in the layout", "@+id/btnSave" in layout)
     check("the clear button is in the layout", "@+id/btnClear" in layout)
+    check("the import button is in the layout", "@+id/btnImport" in layout)
     bar_start = layout.find('@+id/cookieButtonBar')
     bar_end = layout.find("</LinearLayout>", bar_start) if bar_start >= 0 else -1
     check("the two buttons have a bar of their own", bar_start >= 0)

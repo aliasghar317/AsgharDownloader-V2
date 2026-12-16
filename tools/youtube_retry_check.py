@@ -1,4 +1,4 @@
-"""Offline regression checks for YouTube stream 403s and immediate previews.
+"""Offline regression checks for YouTube failures and immediate previews.
 
 The app's Kotlin routing is inspected, and the bundled yt-dlp is used to verify
 that the recovery client has no GVS token requirement. No YouTube request is made.
@@ -36,39 +36,28 @@ def main():
     service = source("services/DownloadService.kt")
     metadata = source("utils/LinkMetadataFetcher.kt")
     parser = source("utils/LinkParser.kt")
+    policy = source("utils/YoutubePolicy.kt")
     execute = between(service, "private fun executeTask(", "private fun runPass(")
     run_pass = between(service, "private fun runPass(", "private fun smallThumbnail(")
     extractor = between(service, "private fun youtubeExtractorArgs(", "private fun versionSupportsVisionOs(")
     request = between(service, "private fun buildRequest(", "private fun extractRealDetail(")
 
-    print("1) a 403 is recovered immediately, without cookies")
-    check("the recovery is a separate anonymous sentinel",
-          'private const val NO_COOKIES_RECOVERY = "__no_cookies_recovery__"' in service and
-          'name == NO_COOKIES_RECOVERY' in service)
+    print("1) only bot checks can retry; 403 and age are terminal")
     check("HTTP 403 is recognized without matching video IDs containing 403",
-          r'\b403\b' in service and 'message.contains("forbidden")' in service)
-    check("the primary 403 is remembered so the identical full-route pass is skipped",
-          'if (setToUse == NO_COOKIES && (forbidden || verification || noFormats || msg.contains(TIMEOUT_MARK, true))) primaryRefused = true' in execute and
-          'if (mode == "full" && setToUse == NO_COOKIES && primaryRefused) continue' in execute)
-    check("recovery is inserted immediately after the failed attempt, once only",
-          'if ((forbidden || verification || noFormats || (platform == "YouTube" && isNoCookiesAttempt(setToUse) && msg.contains(TIMEOUT_MARK, true))) && !recoveryAttempted' in execute and
-          'cookieAttempts.add(cookieIndex, NO_COOKIES_RECOVERY)' in execute)
-    check("403 can advance after metadata or even after another stream transferred",
-          'cookieIndex < cookieAttempts.size && (!f.transferStarted || forbidden)' in execute and
-          'index < plan.lastIndex && (!f.transferStarted || forbidden)' in execute)
-    check("partial files and UI bytes survive a 403 retry",
-          'if (!isResume && !preserve && !forbidden)' in execute and
-          'val preserve = f.transferStarted || (seed?.downloadedBytes ?: 0L) > 0L' in execute and
-          'downloadedBytes = if (preserve) null else 0L' in execute)
-    check("a recovery pass never reads a cookie file",
-          'if (platform == "YouTube" && !isNoCookiesAttempt(cookieSet))' in request and
-          'name == NO_COOKIES_RECOVERY' in service and
-          'cookieFile?.let { file -> request.addOption("--cookies", file.absolutePath) }' in request)
-    check("cookie session network checks wait until a real cookie attempt",
-          'if (platform == "YouTube" && !isNoCookiesAttempt(setToUse))' in execute and
-          'CookieStore.scheduleSessionCheck(this@DownloadService, setToUse)' in execute)
-    check("a 403 from the stream is not blamed on cookies when no session error is present",
-          'youtube && l.contains("unable to download video data") && realDetail.isNotBlank()' in service)
+          r'\b403\b' in policy and 'text.contains("forbidden")' in policy)
+    check("403 is not a retry trigger", 'code == YoutubeErrorCode.BOT_CHECK && !retry' in execute and
+          'code == YoutubeErrorCode.HTTP_403' not in execute)
+    check("age checks are excluded from bot retries", '!age && (explicitBot' in policy and
+          'age -> YoutubeErrorCode.AGE_RESTRICTED' in policy)
+    check("the bot retry is one immediate attempt", 'retry = true' in execute and 'starting()' in execute and
+          'Thread.sleep' not in execute and 'delay(' not in execute)
+    check("a cookie-first bot retry explicitly removes cookies", 'selection = CookieProvider.none()' in execute and
+          'retriedWithoutCookies = true' in execute)
+    check("a VPN-off anonymous bot retry can use locally usable cookies", 'if (!vpn)' in execute and
+          'available.source != YoutubeCookieSource.NONE' in execute)
+    check("a retry cannot continue after pause or cancellation", 'if (!current() || paused()) return null' in execute)
+    check("a 403 from the stream is not blamed on cookies", 'logged-in cookies; they may help' in policy and
+          'code == YoutubeErrorCode.HTTP_403' in policy)
 
     print("2) title, thumbnail and Destination do not stop the watchdog")
     info = between(run_pass, 'INFO_RE.find(text)', 'DESTINATION_RE.find(text)')
@@ -86,7 +75,7 @@ def main():
     check("resumed bytes are distinguished from new bytes", 'downloaded > initial' in service and
           'existingFiles.filter { it.isFile }' in service)
     check("the watchdog runs until real bytes and has a short fast limit",
-          'while (!finished.get() && !transferStarted.get() && current())' in run_pass and
+          'if (!finished.get() && !transferStarted.get() && current())' in run_pass and
           'if (mode == "fast") 12_000L else 30_000L' in run_pass)
     check("the UI size is not announced before bytes", 'val total = if (downloaded > 0L) tracker.total else 0L' in run_pass)
 
@@ -109,7 +98,7 @@ def main():
           'JSONObject(body).optString("title")' in metadata)
     check("preview requests have short, independent timeouts",
           'connectTimeout = 2_500' in metadata and 'readTimeout = 3_000' in metadata)
-    check("privacy-enhanced YouTube embeds use the same platform route", 'youtube-nocookie.com' in parser)
+    check("privacy-enhanced YouTube embeds use the same platform route", 'youtube-nocookie.com' in policy and 'isYoutubeUrl(url)' in parser)
 
     print("4) bundled yt-dlp token policy and recovery arguments")
     check("the current recovery skips the watch page; the older fallback retains it",

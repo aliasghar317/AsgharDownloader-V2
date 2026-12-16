@@ -24,6 +24,7 @@ import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.ThumbnailCache
 import com.asghar.downloader.utils.DownloadStorage
+import com.asghar.downloader.utils.isYoutubeUrl
 import java.util.concurrent.Executors
 
 class DownloadsAdapter(
@@ -329,14 +330,16 @@ class DownloadsAdapter(
         b.tvMeta.typeface = boldFace
         b.btnPause.typeface = boldFace
         b.tvQualityBadge.typeface = boldFace
+        b.tvErrorExpanded.visibility = View.GONE
 
         when (task.status) {
-            "paused" -> {
+            "paused", "cancelled" -> {
                 setProgress(b.progress, task.progress)
-                b.tvStatus.text = "${stateWord("paused", "Paused")} · ${task.progress}%"
+                b.tvStatus.text = if (task.status == "cancelled") stateWord("cancelled", "Cancelled")
+                    else "${stateWord("paused", "Paused")} · ${task.progress}%"
                 b.tvStatus.setTextColor(0xFFFFD700.toInt())
                 b.tvError.visibility = View.GONE
-                b.btnPause.text = word("resume", "Resume")
+                b.btnPause.text = if (task.status == "cancelled") word("retry", "Retry") else word("resume", "Resume")
                 b.btnPause.textSize = 8.0f
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
                 b.btnPause.isEnabled = true
@@ -346,7 +349,11 @@ class DownloadsAdapter(
                 setProgress(b.progress, task.progress)
                 b.tvStatus.text = stateWord("failed", "Failed")
                 b.tvStatus.setTextColor(0xFFFF5B5B.toInt())
-                if (task.error.isNotBlank()) {
+                if (task.error.isNotBlank() && isYoutubeUrl(task.url)) {
+                    b.tvError.visibility = View.GONE
+                    b.tvErrorExpanded.text = task.error
+                    b.tvErrorExpanded.visibility = View.VISIBLE
+                } else if (task.error.isNotBlank()) {
                     b.tvError.visibility = View.VISIBLE
                     b.tvError.text = task.error
                     b.tvError.isSelected = true
@@ -418,6 +425,7 @@ class DownloadsAdapter(
             .setMessage(task.title.ifBlank { word("this_download", "This download") })
             .setNegativeButton(word("cancel", "Cancel"), null)
             .setPositiveButton(word("delete", "Delete")) { _, _ ->
+                if (isYoutubeUrl(task.url) && task.status in setOf("queued", "downloading")) action(task, "CANCEL")
                 DownloadStorage.deletePublishedFile(context, task.outputPath)
                 java.io.File(task.workDir).deleteRecursively()
                 DownloadStore.remove(context, task.id)

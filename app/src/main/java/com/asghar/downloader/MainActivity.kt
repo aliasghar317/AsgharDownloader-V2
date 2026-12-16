@@ -1080,12 +1080,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Brings the built-in cookies up to date when they are old.
-     *
-     * It happens in the background and nothing is said about it. The
-     * download of the fresh cookies is made by [CookieStore] and the file
-     * on the phone is only replaced when the new one really is a cookie
-     * file.
+     * Fills a missing built-in cookie file from the bundled or configured source.
+     * An existing default is never overwritten; downloads do not wait for this work.
      */
     private fun refreshCookiesFromInternet() {
         engineExecutor.execute {
@@ -1501,6 +1497,7 @@ class MainActivity : AppCompatActivity() {
             shortText = when {
                 health.expired -> RemoteConfig.cookiesLabel(this, "custom_expired")
                     ?.replace("{name}", name) ?: "$name expired"
+                !health.usable -> "$name needs refresh"
                 !health.signedIn -> RemoteConfig.cookiesLabel(this, "custom_not_signed_in")
                     ?.replace("{name}", name) ?: "$name not signed in"
                 else -> RemoteConfig.cookiesLabel(this, "custom_active")
@@ -1517,6 +1514,7 @@ class MainActivity : AppCompatActivity() {
                     ?: "Cookies: none"
                 health.expired -> RemoteConfig.cookiesLabel(this, "expired")
                     ?: "Cookies: expired"
+                !health.usable -> "Cookies: needs refresh"
                 dead -> RemoteConfig.cookiesLabel(this, "not_accepted")
                     ?: "Cookies: not accepted"
                 else -> RemoteConfig.cookiesLabel(this, "default_active")

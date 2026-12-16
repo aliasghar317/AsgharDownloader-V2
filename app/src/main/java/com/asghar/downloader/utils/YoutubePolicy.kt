@@ -1,0 +1,166 @@
+package com.asghar.downloader.utils
+
+import java.net.URI
+import java.util.Locale
+
+/** Exact hosts only; do not treat arbitrary YouTube subdomains or lookalikes as YouTube. */
+fun isYoutubeUrl(url: String): Boolean = try {
+    val uri = URI(url.trim())
+    val scheme = uri.scheme?.lowercase(Locale.ROOT)
+    val host = uri.host?.lowercase(Locale.ROOT)
+    (scheme == "http" || scheme == "https") && host in setOf(
+        "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
+        "youtu.be", "www.youtu.be", "youtube-nocookie.com", "www.youtube-nocookie.com"
+    )
+} catch (_: Exception) {
+    false
+}
+
+enum class YoutubeErrorCode {
+    COOKIES_ROTATED, BOT_CHECK, AGE_RESTRICTED, PRIVATE_OR_MEMBERS, REGION_BLOCKED,
+    UNAVAILABLE, HTTP_403, RATE_LIMITED, NETWORK, OTHER
+}
+
+/** Ordered classification of raw yt-dlp output; age checks must never become bot retries. */
+fun classifyYoutubeError(raw: String?): YoutubeErrorCode {
+    val text = raw.orEmpty().lowercase(Locale.ROOT).replace('’', '\'')
+    val age = text.contains("confirm your age") || text.contains("age-restricted") ||
+        text.contains("age restricted") || text.contains("age verification") || text.contains("age_verification") ||
+        text.contains("age_check_required") || text.contains("age gate") || text.contains("age-gated")
+    val privateVideo = text.contains("private video") || text.contains("video is private") ||
+        text.contains("members-only") || text.contains("members only") || text.contains("join this channel") ||
+        text.contains("channel membership") || text.contains("only available to members") || text.contains("subscription required")
+    val rotated = text.contains("cookies are no longer valid") || text.contains("cookies have expired") ||
+        text.contains("cookies expired") || text.contains("cookie has expired") || text.contains("cookie session has expired") ||
+        (text.contains("cookie") && (text.contains("rotated") || text.contains("rotation"))) ||
+        text.contains("asghar_dead_custom") || text.contains("asghar_dead_builtin")
+    val explicitBot = text.contains("not a bot") || text.contains("not a robot") || text.contains("captcha") ||
+        text.contains("bot verification") || text.contains("bot check") || text.contains("human verification")
+    val genericLogin = text.contains("login_required") || text.contains("this video requires login") ||
+        text.contains("please sign in") || text.contains("sign in to confirm")
+    val region = text.contains("not available in your country") || text.contains("not available in your region") ||
+        text.contains("unavailable in your country") || text.contains("unavailable in your region") ||
+        text.contains("blocked in your country") || text.contains("blocked in your region") ||
+        text.contains("geo-restricted") || text.contains("geo restricted") || text.contains("geographic restriction") ||
+        text.contains("country restriction") || text.contains("region restriction") || text.contains("not made available in your country")
+    val unavailable = text.contains("video unavailable") || text.contains("video is unavailable") ||
+        text.contains("video is not available") || text.contains("video has been removed") ||
+        text.contains("removed by the uploader") || text.contains("video has been deleted") ||
+        text.contains("http error 404") || text.contains("404 not found") ||
+        (text.contains("not available") && !text.contains("format"))
+    val forbidden = Regex("""\b403\b""").containsMatchIn(text) || text.contains("forbidden")
+    val rate = Regex("""\b429\b""").containsMatchIn(text) || text.contains("too many requests") ||
+        text.contains("rate limit") || text.contains("rate-limit") || text.contains("rate_limited") ||
+        text.contains("temporarily throttled") || text.contains("slow down") ||
+        text.contains("this content isn't available, try again later")
+    val network = text.contains("asghar_timeout") || text.contains("timed out") || text.contains("timeout") ||
+        text.contains("unable to resolve") || text.contains("name resolution") || text.contains("getaddrinfo") ||
+        text.contains("network is unreachable") || text.contains("network unreachable") || text.contains("no route to host") ||
+        text.contains("connection reset") || text.contains("connection refused") || text.contains("connection aborted") ||
+        text.contains("urlopen error") || text.contains("ssl error") || text.contains("certificate verify failed") ||
+        text.contains("no internet") || text.contains("network error") || text.contains("err_network") ||
+        Regex("""\b(?:500|502|503|504)\b""").containsMatchIn(text)
+    return when {
+        rotated -> YoutubeErrorCode.COOKIES_ROTATED
+        !age && (explicitBot || (genericLogin && !privateVideo)) -> YoutubeErrorCode.BOT_CHECK
+        age -> YoutubeErrorCode.AGE_RESTRICTED
+        privateVideo -> YoutubeErrorCode.PRIVATE_OR_MEMBERS
+        region -> YoutubeErrorCode.REGION_BLOCKED
+        unavailable -> YoutubeErrorCode.UNAVAILABLE
+        forbidden -> YoutubeErrorCode.HTTP_403
+        rate -> YoutubeErrorCode.RATE_LIMITED
+        network -> YoutubeErrorCode.NETWORK
+        else -> YoutubeErrorCode.OTHER
+    }
+}
+
+/** Keep the real ERROR line, but never expose paths, cookie values or tokens. */
+fun sanitizeYoutubeError(raw: String?): String {
+    if (raw.isNullOrBlank()) return ""
+    if (raw.trim() == "ASGHAR_TIMEOUT") return "YouTube did not respond in time."
+    val lines = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
+    val error = lines.lastOrNull { it.contains("ERROR:", ignoreCase = true) }
+    if (error == null && lines.any { it == "ASGHAR_TIMEOUT" }) return "YouTube did not respond in time."
+    val rotation = lines.firstOrNull { classifyYoutubeError(it) == YoutubeErrorCode.COOKIES_ROTATED }
+    val fallback = lines.firstOrNull { !it.startsWith("WARNING:", true) && !it.startsWith("ASGHAR_", true) }
+    var line = error ?: rotation ?: fallback ?: ""
+    if (line.isBlank()) return ""
+    line = line.replace(Regex("""\u001B\[[0-9;]*[A-Za-z]"""), "")
+    val errorIndex = line.indexOf("ERROR:", ignoreCase = true)
+    if (errorIndex >= 0) line = line.substring(errorIndex + 6)
+    line = line.replace(Regex("""^WARNING:\s*""", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("""^\s*\[[A-Za-z0-9_.:-]+\]\s*"""), "")
+        .replace(Regex("""\(caused by.*$""", RegexOption.IGNORE_CASE), "")
+    line = line.replace(Regex("""(?i)(?:#HttpOnly_)?\.?[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+\t(?:TRUE|FALSE)\t[^\t]+\t(?:TRUE|FALSE)\t[^\t]+\t[^\t]+\t[^\r\n]+"""), "[redacted cookie]")
+    line = line.replace(Regex("""(?i)\b(?:set-cookie|cookie|authorization|proxy-authorization)\s*:\s*[^\r\n]+"""), "[redacted]")
+    line = line.replace(Regex("""(?i)\b(?:token|access_token|refresh_token|id_token|auth_token|signature|sig|sparams|key|cookie|cookies|sid|hsid|ssid|apisid|sapisid|login_info|__secure-[13]psid(?:ts|cc)?|__secure-[13]papisid)\s*[=:]\s*(?:"[^"]*"|'[^']*'|[^\s;&,]+)""")) { match ->
+        val key = match.value.substringBefore('=').substringBefore(':').trim()
+        "$key=[redacted]"
+    }
+    line = line.replace(Regex("""(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+"""), "Bearer [redacted]")
+    line = line.replace(Regex("""(?i)\btoken\s+[A-Za-z0-9._~+/=-]{8,}"""), "token [redacted]")
+    line = line.replace(Regex("""(?i)file://[^\s"'<>]+|[A-Za-z]:\\[^\s"'<>]+|/(?:data|storage|home|private|tmp|mnt|sdcard|system|android_asset|var|proc)/[^\s"'<>]+|(?<![A-Za-z0-9_:/])/(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+"""), "[redacted path]")
+    line = line.replace(Regex("""(?i)https?://[^\s<>"']+""")) { match ->
+        val url = match.value
+        val query = url.indexOf('?')
+        if (query < 0) url else url.substring(0, query) + "?[redacted]"
+    }
+    line = line.replace(Regex("""[\p{Cntrl}]"""), " ").replace(Regex("""\s+"""), " ").trim()
+    if (line == "ASGHAR_TIMEOUT") return "YouTube did not respond in time."
+    return if (line.length <= 300) line else line.take(297).trimEnd() + "..."
+}
+
+data class YoutubeFailureMessage(val title: String, val action: String, val details: String) {
+    fun render(): String = "$title\nAction: $action\nDetails: $details"
+}
+
+fun youtubeFailureMessage(
+    code: YoutubeErrorCode,
+    raw: String?,
+    local: CookieValidation? = null,
+    ambiguousBot: Boolean = false,
+    vpn: Boolean = false,
+    localSource: YoutubeCookieSource = YoutubeCookieSource.CUSTOM
+): YoutubeFailureMessage {
+    val detail = sanitizeYoutubeError(raw)
+    val localText = local?.takeIf { !it.usable }?.let { YoutubeCookieFormat.issue(it, localSource) }.orEmpty()
+    val localFailure = local?.takeIf { !it.usable }
+    val localTitle = when (localFailure?.state) {
+        CookieState.FILE_MISSING -> "Cookie file missing"
+        CookieState.EMPTY -> "Cookie file is empty"
+        CookieState.BAD_FORMAT -> if (localFailure?.json == true) "JSON cookies are not supported" else "Invalid cookie format"
+        CookieState.NO_YOUTUBE_COOKIES -> "No YouTube cookies found"
+        CookieState.ALL_EXPIRED -> "All YouTube cookies have expired"
+        else -> ""
+    }
+    val (title, action) = when {
+        code == YoutubeErrorCode.COOKIES_ROTATED -> "YouTube cookies have rotated" to
+            "Export fresh cookies from a private/incognito window, close it, then import them in YouTube Sign-in and retry."
+        code == YoutubeErrorCode.BOT_CHECK && ambiguousBot -> "YouTube verification required" to
+            "This could be caused by cookies or the VPN IP address. Try fresh cookies or a different VPN/connection, then retry."
+        code == YoutubeErrorCode.BOT_CHECK -> "YouTube verification required" to
+            (if (vpn) "This could be caused by cookies or the VPN IP address. Try fresh cookies or a different VPN/connection, then retry."
+            else "Add cookies in YouTube Sign-in, or try another connection, then retry.")
+        localFailure != null && (detail.isBlank() || code == YoutubeErrorCode.OTHER) -> localTitle to
+            (localText.ifBlank { "Import a fresh Netscape cookies.txt file in YouTube Sign-in, then retry." })
+        code == YoutubeErrorCode.AGE_RESTRICTED -> "Age-restricted video" to
+            "Sign in to YouTube with an adult account; logged-in cookies may help."
+        code == YoutubeErrorCode.PRIVATE_OR_MEMBERS -> "Private or members-only video" to
+            "Use an account with access; logged-in cookies may help for a private or members-only video."
+        code == YoutubeErrorCode.REGION_BLOCKED -> "Video unavailable in your region" to
+            "Try another connection or region, then retry."
+        code == YoutubeErrorCode.UNAVAILABLE -> "Video unavailable" to "Check the link or try again later."
+        code == YoutubeErrorCode.HTTP_403 -> "YouTube refused the request (HTTP 403)" to
+            "Retry, or import logged-in cookies; they may help."
+        code == YoutubeErrorCode.RATE_LIMITED -> "YouTube rate limit reached" to "Wait and retry later."
+        code == YoutubeErrorCode.NETWORK -> "Network error" to "Check your internet connection and retry."
+        else -> "YouTube download failed" to "Retry, or try another quality."
+    }
+    val finalAction = if (localText.isNotBlank() && title != localTitle && !action.contains(localText)) "$localText $action" else action
+    val details = when {
+        detail.isNotBlank() -> detail
+        localText.isNotBlank() -> localText
+        else -> "No additional error details were provided."
+    }
+    return YoutubeFailureMessage(title, finalAction, if (details.length <= 300) details else details.take(297).trimEnd() + "...")
+}

@@ -6,13 +6,12 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import org.json.JSONObject
 import java.io.File
-import java.net.Inet4Address
 
 /** Selects a real transport and passes it to yt-dlp's separate Python process. */
 object YoutubeNetworkRoute {
     const val FILE = ".asghar_network"
 
-    data class Route(val network: Network, val transport: String, val ipv4: String?)
+    data class Route(val network: Network, val transport: String)
 
     private fun transport(cap: NetworkCapabilities): String? = when {
         cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> null
@@ -26,13 +25,7 @@ object YoutubeNetworkRoute {
         val cap = cm.getNetworkCapabilities(network) ?: return null
         if (!cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return null
         val kind = transport(cap) ?: return null
-        val ipv4 = runCatching {
-            cm.getLinkProperties(network)?.linkAddresses.orEmpty()
-                .asSequence().map { it.address }.filterIsInstance<Inet4Address>()
-                .firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress && !it.isAnyLocalAddress }
-                ?.hostAddress
-        }.getOrNull()
-        return Route(network, kind, ipv4)
+        return Route(network, kind)
     }
 
     /** A VPN is never selected. Prefer the currently active physical network, then validated Wi-Fi/mobile. */
@@ -55,18 +48,24 @@ object YoutubeNetworkRoute {
     fun prepare(workDir: File, route: Route?): Boolean = runCatching {
         val file = File(workDir, FILE)
         if (route == null) {
-            return@runCatching !file.exists() || file.delete()
+            if (!file.exists() || file.delete()) return@runCatching true
+            // If an old route cannot be deleted, overwrite it so the child cannot reuse it.
+            return@runCatching write(file, JSONObject().put("mode", "default"))
         }
         workDir.mkdirs()
         val handle = route.network.getNetworkHandle()
         if (handle <= 0L) return@runCatching false
-        val json = JSONObject().put("handle", handle).put("transport", route.transport)
-        val temporary = File(workDir, "$FILE.tmp")
+        val json = JSONObject().put("mode", "physical").put("handle", handle).put("transport", route.transport)
+        write(file, json)
+    }.getOrDefault(false)
+
+    private fun write(file: File, json: JSONObject): Boolean {
+        val temporary = File(file.parentFile, "$FILE.tmp")
         temporary.writeText(json.toString())
         if (!temporary.renameTo(file)) {
             temporary.copyTo(file, overwrite = true)
             temporary.delete()
         }
-        file.isFile
-    }.getOrDefault(false)
+        return file.isFile
+    }
 }

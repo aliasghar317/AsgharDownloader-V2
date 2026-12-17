@@ -27,7 +27,10 @@ object CookieProvider {
             intendedSource = YoutubeCookieSource.DEFAULT)
     }
 
-    fun select(ctx: Context): Selection = synchronized(CookieStore.FILE_LOCK) {
+    /** A saved selection is never used without a real, currently connected VPN. */
+    fun forVpn(ctx: Context, vpn: Boolean): Selection = if (vpn) select(ctx) else none()
+
+    private fun select(ctx: Context): Selection = synchronized(CookieStore.FILE_LOCK) {
         val name = CookieStore.activeCustomNamePublic(ctx)
         if (name.isNotEmpty()) {
             val custom = CookieStore.customHealth(ctx, name)
@@ -42,7 +45,7 @@ object CookieProvider {
     }
 
     fun open(ctx: Context, selection: Selection): Run? = synchronized(CookieStore.FILE_LOCK) {
-        if (selection.source == YoutubeCookieSource.NONE) return@synchronized null
+        if (selection.source == YoutubeCookieSource.NONE || !isVpnActive(ctx)) return@synchronized null
         val source = CookieStore.sourceFile(ctx, selection.source, selection.name) ?: return@synchronized null
         val original = runCatching { source.readBytes() }.getOrNull() ?: return@synchronized null
         val validation = YoutubeCookieFormat.validate(original.toString(Charsets.UTF_8))

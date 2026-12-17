@@ -1084,8 +1084,11 @@ class MainActivity : AppCompatActivity() {
      * An existing default is never overwritten; downloads do not wait for this work.
      */
     private fun refreshCookiesFromInternet() {
+        if (!DownloadService.isVpnConnected(this)) return
         engineExecutor.execute {
-            runCatching { CookieStore.refreshDefaultCookiesFromInternet(this@MainActivity) }
+            if (DownloadService.isVpnConnected(this@MainActivity)) {
+                runCatching { CookieStore.refreshDefaultCookiesFromInternet(this@MainActivity) }
+            }
         }
     }
 
@@ -1311,6 +1314,7 @@ class MainActivity : AppCompatActivity() {
         // The cookie sets can be changed on the cookies screen, so the hint on
         // the home screen is refreshed every time the app comes back to front.
         refreshCookieHint()
+        if (DownloadService.isVpnConnected(this)) refreshCookiesFromInternet()
     }
 
     override fun onStart() {
@@ -1485,6 +1489,10 @@ class MainActivity : AppCompatActivity() {
      * see at a glance whether a signed-in session is in use.
      */
     private fun refreshCookieHint() {
+        if (!DownloadService.isVpnConnected(this)) {
+            binding.btnOpenCookies.text = "Cookies: VPN only"
+            return
+        }
         val active = CookieStore.activeCustomNamePublic(this)
         // The status is written on the button that opens the cookies
         // screen, so that both things are in one place. The button says

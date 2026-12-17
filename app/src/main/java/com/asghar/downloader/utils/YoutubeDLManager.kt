@@ -1064,6 +1064,12 @@ object YoutubeDLManager {
                     Log.i(TAG, "No internet: the engine is left as it is")
                     return@Thread
                 }
+                // Automatic nightly downloads can be several MB and retry six times. They must
+                // not compete with a video on mobile data; the manual Update button still works.
+                if (!isUnmetered(app)) {
+                    Log.i(TAG, "Automatic engine update deferred on metered data")
+                    return@Thread
+                }
                 // Only once a day. A new build of yt-dlp comes out at night,
                 // and there is no sense in asking GitHub every time the app is
                 // opened.
@@ -1488,6 +1494,24 @@ object YoutubeDLManager {
                 .apply()
         }
     }
+
+    /** Automatic large downloads are Wi-Fi/Ethernet only; manual updates remain available. */
+    private fun isUnmetered(context: Context): Boolean = runCatching {
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            ?: return false
+        val active = manager.activeNetwork ?: return false
+        val caps = manager.getNetworkCapabilities(active) ?: return false
+        if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)) return false
+        if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)) return true
+        if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) {
+            val physical = manager.allNetworks.mapNotNull { manager.getNetworkCapabilities(it) }
+            return physical.any { it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) } &&
+                physical.none { it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) }
+        }
+        caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }.getOrDefault(false)
 
     private fun hasInternet(context: Context): Boolean = runCatching {
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE)

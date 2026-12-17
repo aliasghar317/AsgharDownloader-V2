@@ -18,7 +18,7 @@ fun isYoutubeUrl(url: String): Boolean = try {
 
 enum class YoutubeErrorCode {
     COOKIES_ROTATED, BOT_CHECK, AGE_RESTRICTED, PRIVATE_OR_MEMBERS, REGION_BLOCKED,
-    UNAVAILABLE, HTTP_403, RATE_LIMITED, NETWORK, OTHER
+    UNAVAILABLE, HTTP_403, RATE_LIMITED, JS_CHALLENGE, NETWORK, OTHER
 }
 
 /** Ordered classification of raw yt-dlp output; age checks must never become bot retries. */
@@ -53,6 +53,11 @@ fun classifyYoutubeError(raw: String?): YoutubeErrorCode {
         text.contains("rate limit") || text.contains("rate-limit") || text.contains("rate_limited") ||
         text.contains("temporarily throttled") || text.contains("slow down") ||
         text.contains("this content isn't available, try again later")
+    val watchdogTimeout = text.contains("asghar_timeout")
+    val jsChallenge = text.contains("asghar_js_timeout") || (watchdogTimeout &&
+        text.contains("asghar_stage:youtube javascript challenge")) || text.contains("n challenge solving failed") ||
+        text.contains("signature solving failed") || text.contains("error running quickjs") ||
+        (text.contains("quickjs") && (text.contains("timed out") || text.contains("timeout")))
     val network = text.contains("asghar_timeout") || text.contains("timed out") || text.contains("timeout") ||
         text.contains("unable to resolve") || text.contains("name resolution") || text.contains("getaddrinfo") ||
         text.contains("network is unreachable") || text.contains("network unreachable") || text.contains("no route to host") ||
@@ -62,6 +67,11 @@ fun classifyYoutubeError(raw: String?): YoutubeErrorCode {
         text.contains("unable to download webpage") || text.contains("unable to download api page") ||
         text.contains("unable to download video data") || Regex("""\b(?:500|502|503|504)\b""").containsMatchIn(text)
     return when {
+        // A watchdog timeout is not evidence that a cookie session rotated, even if a
+        // nonfatal warning appeared earlier in the same attempt.
+        watchdogTimeout && jsChallenge -> YoutubeErrorCode.JS_CHALLENGE
+        watchdogTimeout -> YoutubeErrorCode.NETWORK
+        text.contains("asghar_js_timeout") -> YoutubeErrorCode.JS_CHALLENGE
         rotated -> YoutubeErrorCode.COOKIES_ROTATED
         !age && (explicitBot || (genericLogin && !privateVideo)) -> YoutubeErrorCode.BOT_CHECK
         age -> YoutubeErrorCode.AGE_RESTRICTED
@@ -70,6 +80,7 @@ fun classifyYoutubeError(raw: String?): YoutubeErrorCode {
         unavailable -> YoutubeErrorCode.UNAVAILABLE
         forbidden -> YoutubeErrorCode.HTTP_403
         rate -> YoutubeErrorCode.RATE_LIMITED
+        jsChallenge -> YoutubeErrorCode.JS_CHALLENGE
         network -> YoutubeErrorCode.NETWORK
         else -> YoutubeErrorCode.OTHER
     }
@@ -82,8 +93,11 @@ fun youtubeStage(line: String): String? {
         (text.contains("downloading") && text.contains("player api json")) ||
             (text.contains("unable to download api page") && text.contains("player")) -> "YouTube player API"
         text.contains("downloading webpage") || text.contains("unable to download webpage") -> "YouTube webpage"
-        text.contains("downloading") && text.contains("player") && text.contains("js") -> "YouTube player script"
-        text.contains("jsc") || text.contains("solving js") || text.contains("signature") -> "YouTube JavaScript challenge"
+        text.contains("downloading player") || (text.contains("download of") && text.contains("player") && text.contains("failed")) ||
+            (text.contains("downloading") && text.contains("player") && text.contains("js")) -> "YouTube player script"
+        text.contains("jsc") || text.contains("solving js") || text.contains("quickjs") || text.contains("signature solving") ||
+            text.contains("signature challenge") || text.contains("signature timestamp") || text.contains("signature function") ||
+            text.contains("asghar_js_start") || text.contains("asghar_js_timeout") -> "YouTube JavaScript challenge"
         text.contains("[download]") && text.contains("destination") -> "video stream"
         text.contains("[youtube]") && text.contains("extracting url") -> "YouTube extraction"
         else -> null
@@ -95,15 +109,20 @@ fun sanitizeYoutubeError(raw: String?): String {
     if (raw.isNullOrBlank()) return ""
     val lines = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
     if (lines.any { it == "ASGHAR_TIMEOUT" }) {
-        val diagnostic = lines.lastOrNull { it.contains("ERROR:", true) && !it.contains("ASGHAR_TIMEOUT", true) }
-            ?: lines.lastOrNull { it.startsWith("WARNING:", true) && classifyYoutubeError(it) == YoutubeErrorCode.NETWORK }
         val stage = lines.lastOrNull { it.startsWith("ASGHAR_STAGE:") }?.substringAfter(':')?.takeIf {
             it in setOf("YouTube player API", "YouTube webpage", "YouTube player script", "YouTube JavaScript challenge", "video stream", "YouTube extraction")
         }
-        val detail = if (diagnostic != null) sanitizeYoutubeError(diagnostic) else stage?.let { "Last step: $it." }.orEmpty()
+        val diagnostic = lines.lastOrNull { it.contains("ERROR:", true) && !it.contains("ASGHAR_TIMEOUT", true) &&
+            classifyYoutubeError(it) != YoutubeErrorCode.COOKIES_ROTATED }
+            ?: lines.lastOrNull { it.startsWith("WARNING:", true) && classifyYoutubeError(it) == YoutubeErrorCode.NETWORK }
+        val detail = if (stage == "YouTube JavaScript challenge") {
+            if (lines.any { it.contains("ASGHAR_JS_TIMEOUT", true) }) "QuickJS did not finish within 15 seconds. Last step: $stage."
+            else "Last step: $stage."
+        } else if (diagnostic != null) sanitizeYoutubeError(diagnostic) else stage?.let { "Last step: $it." }.orEmpty()
         val message = "YouTube did not respond in time."
         return if (detail.isNotBlank() && detail != message) "$message $detail" else message
     }
+    if (lines.any { it.contains("ASGHAR_JS_TIMEOUT", true) }) return "The YouTube JavaScript challenge did not finish in time."
     val error = lines.lastOrNull { it.contains("ERROR:", ignoreCase = true) }
     val rotation = lines.firstOrNull { classifyYoutubeError(it) == YoutubeErrorCode.COOKIES_ROTATED }
     val fallback = lines.firstOrNull { !it.startsWith("WARNING:", true) && !it.startsWith("ASGHAR_", true) }
@@ -158,29 +177,39 @@ fun youtubeFailureMessage(
         else -> ""
     }
     val (title, action) = when {
+        code == YoutubeErrorCode.COOKIES_ROTATED && !vpn -> "YouTube download failed" to
+            "Retry or try another connection. Cookies are not used without a VPN."
         code == YoutubeErrorCode.COOKIES_ROTATED -> "YouTube cookies have rotated" to
             "Export fresh cookies from a private/incognito window, close it, then import them in YouTube Sign-in and retry."
-        code == YoutubeErrorCode.BOT_CHECK && ambiguousBot -> "YouTube verification required" to
+        code == YoutubeErrorCode.BOT_CHECK && ambiguousBot && vpn -> "YouTube verification required" to
             "This could be caused by cookies or the VPN IP address. Try fresh cookies or a different VPN/connection, then retry."
         code == YoutubeErrorCode.BOT_CHECK -> "YouTube verification required" to
             (if (vpn) "This could be caused by cookies or the VPN IP address. Try fresh cookies or a different VPN/connection, then retry."
-            else "Add cookies in YouTube Sign-in, or try another connection, then retry.")
+            else "Retry or try another connection. Cookies are not used without a VPN.")
         localFailure != null && (detail.isBlank() || code == YoutubeErrorCode.OTHER) -> localTitle to
             (localText.ifBlank { "Import a fresh Netscape cookies.txt file in YouTube Sign-in, then retry." })
         code == YoutubeErrorCode.AGE_RESTRICTED -> "Age-restricted video" to
-            "Sign in to YouTube with an adult account; logged-in cookies may help."
+            (if (vpn) "Sign in to YouTube with an adult account; logged-in cookies may help."
+            else "Use an adult account with access. Cookies are only used when a VPN is connected.")
         code == YoutubeErrorCode.PRIVATE_OR_MEMBERS -> "Private or members-only video" to
-            "Use an account with access; logged-in cookies may help for a private or members-only video."
+            (if (vpn) "Use an account with access; logged-in cookies may help for a private or members-only video."
+            else "Use an account with access. Cookies are only used when a VPN is connected.")
         code == YoutubeErrorCode.REGION_BLOCKED -> "Video unavailable in your region" to
             "Try another connection or region, then retry."
         code == YoutubeErrorCode.UNAVAILABLE -> "Video unavailable" to "Check the link or try again later."
         code == YoutubeErrorCode.HTTP_403 -> "YouTube refused the request (HTTP 403)" to
-            "Retry, or import logged-in cookies; they may help."
+            (if (vpn) "Retry, or import logged-in cookies; they may help."
+            else "Retry or try another connection. Cookies are not used without a VPN.")
         code == YoutubeErrorCode.RATE_LIMITED -> "YouTube rate limit reached" to "Wait and retry later."
-        code == YoutubeErrorCode.NETWORK -> "Network error" to "Retry; if it persists, try another connection or VPN. YouTube may be slow or blocking this route."
+        code == YoutubeErrorCode.JS_CHALLENGE -> "YouTube JavaScript challenge failed" to
+            (if (vpn) "Retry; if it persists, try another connection. This does not mean your cookies expired."
+            else "Retry or try another connection. Cookies are not used without a VPN.")
+        code == YoutubeErrorCode.NETWORK -> "Network error" to
+            (if (vpn) "Retry; if it persists, try another VPN or connection. YouTube may be slow or blocking this route."
+            else "Retry; if it persists, try another connection. YouTube may be slow or blocking this route.")
         else -> "YouTube download failed" to "Retry, or try another quality."
     }
-    val finalAction = if (localText.isNotBlank() && title != localTitle && !action.contains(localText)) "$localText $action" else action
+    val finalAction = if (vpn && localText.isNotBlank() && title != localTitle && !action.contains(localText)) "$localText $action" else action
     val details = when {
         detail.isNotBlank() -> detail
         localText.isNotBlank() -> localText

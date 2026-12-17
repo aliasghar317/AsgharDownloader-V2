@@ -3,9 +3,9 @@ package com.asghar.downloader.adapters
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -25,6 +25,7 @@ import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.ThumbnailCache
 import com.asghar.downloader.utils.DownloadStorage
 import com.asghar.downloader.utils.isYoutubeUrl
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 class DownloadsAdapter(
@@ -77,6 +78,8 @@ class DownloadsAdapter(
     private val thumbExecutor = Executors.newFixedThreadPool(3)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val bitmapCache = android.util.LruCache<String, Bitmap>(24)
+    private val thumbnailInFlight = ConcurrentHashMap<String, MutableSet<ImageView>>()
+    private val thumbnailRetryAt = ConcurrentHashMap<String, Long>()
 
     fun submitAll(rawTasks: List<DownloadStore.Task>) {
         val all = rawTasks.map { DownloadStore.repairCompleted(context, it) }
@@ -452,14 +455,58 @@ class DownloadsAdapter(
             view.setImageBitmap(cached)
             return
         }
+        val youtube = ThumbnailCache.isYoutubeThumbnail(remote)
+        if (!youtube) {
+            thumbExecutor.execute {
+                val bitmap = if (remote.isNotBlank()) ThumbnailCache.loadRemote(context, remote) else null
+                    ?: ThumbnailCache.loadLocal(context, local)
+                if (bitmap != null) {
+                    ThumbnailCache.put(context, key, bitmap)
+                    bitmapCache.put(key, bitmap)
+                    mainHandler.post {
+                        if (view.isAttachedToWindow && view.tag == key) view.setImageBitmap(bitmap)
+                    }
+                }
+            }
+            return
+        }
+        synchronized(thumbnailInFlight) {
+            val waiting = thumbnailInFlight[key]
+            if (waiting != null) { waiting.add(view); return }
+            if ((thumbnailRetryAt[key] ?: 0L) > SystemClock.elapsedRealtime()) {
+                if (local.isNotBlank()) {
+                    val localKey = "local:$local"
+                    if ((thumbnailRetryAt[localKey] ?: 0L) <= SystemClock.elapsedRealtime()) {
+                        thumbnailRetryAt[localKey] = SystemClock.elapsedRealtime() + 60_000L
+                        thumbExecutor.execute {
+                            val bitmap = ThumbnailCache.loadLocal(context, local) ?: return@execute
+                            ThumbnailCache.put(context, key, bitmap)
+                            bitmapCache.put(key, bitmap)
+                            mainHandler.post { if (view.isAttachedToWindow && view.tag == key) view.setImageBitmap(bitmap) }
+                        }
+                    }
+                }
+                return
+            }
+            thumbnailInFlight[key] = linkedSetOf(view)
+        }
         thumbExecutor.execute {
-            val bitmap = if (remote.isNotBlank()) ThumbnailCache.loadRemote(context, remote) else null
-                ?: ThumbnailCache.loadLocal(context, local)
+            val bitmap = ThumbnailCache.loadRemote(context, remote) ?: ThumbnailCache.loadLocal(context, local)
+            val waiting = synchronized(thumbnailInFlight) {
+                val views = thumbnailInFlight.remove(key).orEmpty().toList()
+                if (bitmap == null) {
+                    val now = SystemClock.elapsedRealtime()
+                    thumbnailRetryAt.entries.removeAll { it.value <= now }
+                    if (thumbnailRetryAt.size >= 128) thumbnailRetryAt.clear()
+                    thumbnailRetryAt[key] = now + 60_000L
+                } else thumbnailRetryAt.remove(key)
+                views
+            }
             if (bitmap != null) {
                 ThumbnailCache.put(context, key, bitmap)
                 bitmapCache.put(key, bitmap)
                 mainHandler.post {
-                    if (view.isAttachedToWindow && view.tag == key) view.setImageBitmap(bitmap)
+                    waiting.forEach { if (it.isAttachedToWindow && it.tag == key) it.setImageBitmap(bitmap) }
                 }
             }
         }

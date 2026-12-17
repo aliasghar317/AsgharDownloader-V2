@@ -12,8 +12,16 @@ import java.io.File
 fun isVpnActive(context: Context): Boolean {
     return try {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-        cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true ||
-            cm.allNetworks.any { network -> cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+        val active = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        if (active?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return true
+        // A configured VPN app alone is not a connection. Android tracks a connected tunnel
+        // as a VPN network with an interface; do not use the old intent hint or a physical route.
+        cm.allNetworks.any { network ->
+            val caps = cm.getNetworkCapabilities(network)
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
+                (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true ||
+                    !cm.getLinkProperties(network)?.interfaceName.isNullOrBlank())
+        }
     } catch (e: Exception) {
         Log.w("YoutubeNetworkRoute", "Could not detect VPN state", e)
         false

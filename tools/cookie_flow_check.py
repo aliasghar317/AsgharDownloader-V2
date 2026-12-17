@@ -419,6 +419,7 @@ def main():
         primary = kotlin_constant(src, "PRIMARY_YOUTUBE_EXTRACTOR_ARGS")
         mobile = kotlin_constant(src, "MOBILE_YOUTUBE_EXTRACTOR_ARGS")
         cookie_clients = kotlin_constant(src, "COOKIE_YOUTUBE_CLIENTS")
+        cookie_recovery = kotlin_constant(src, "COOKIE_RECOVERY_CLIENTS")
         legacy_clients = kotlin_constant(src, "LEGACY_YOUTUBE_CLIENTS")
         check("the exact token-free mobile extractor options are primary",
               primary == "youtube:player_client=visionos;player_skip=configs,webpage,initial_data;formats=missing_pot", primary)
@@ -429,9 +430,9 @@ def main():
               'versionSupportsIosProducer' in extractor and 'LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS' in extractor)
         check("fast and full share the same primary options", "return PRIMARY_YOUTUBE_EXTRACTOR_ARGS" in extractor and
               'request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))' in request)
-        check("the cookie fallback contains web_embedded", "web_embedded" in cookie_clients.split(","))
-        check("the cookie fallback contains web_creator", "web_creator" in cookie_clients.split(","))
-        check("the cookie fallback retains web", "web" in cookie_clients.split(","))
+        check("the cookie primary is a single embedded client", cookie_clients == "web_embedded")
+        check("cookie recovery uses a distinct web client", cookie_recovery == "web")
+        check("the cookie route does not queue web_creator or TV clients", not {"web_creator", "tv", "tv_samsung", "tv_downgraded"}.intersection((cookie_clients + "," + cookie_recovery).split(",")))
         check("the cookie fallback does not pass clients yt-dlp strips for authenticated cookies",
               not {"android", "ios", "visionos"}.intersection(cookie_clients.split(",")))
         check("the final anonymous legacy fallback is distinct from primary and recovery", legacy_clients == "web")
@@ -448,28 +449,31 @@ def main():
         check("the watch page is available as a separate anonymous fallback", 'if (cookieSet == NO_COOKIES_WEBPAGE)' in extractor)
         check("the Android/iOS fallback skips the webpage and redundant initial data", "player_skip=configs,webpage,initial_data" in mobile)
         check("missing PO-token formats are not dropped", primary.endswith(";formats=missing_pot"))
-        check("the fast cookie fallback skips configs and initial data", 'if (fast) "configs,initial_data"' in extractor)
-        check("the full cookie fallback retains the webpage and skips initial data", 'else "initial_data"' in extractor)
+        check("cookie primary and recovery skip redundant configs and initial data", 'player_client=$COOKIE_YOUTUBE_CLIENTS;player_skip=configs,initial_data' in extractor and
+              'player_client=$COOKIE_RECOVERY_CLIENTS;player_skip=configs,initial_data' in extractor)
+        check("JavaScript is skipped only on the distinct cookie recovery route", 'cookieSet.endsWith(COOKIE_JSLESS_SUFFIX)' in extractor and
+              'player_skip=configs,webpage,initial_data,js' in extractor)
         check("the legacy anonymous fallback retains the webpage", "player_skip=initial_data" in extractor)
         check("the cookie file is only passed for a real cookie attempt",
               'if (cookieFile != null) request.addOption("--cookies", cookieFile.absolutePath)' in request and
               'else request.addOption("--no-cookies")' in request)
 
-        print("5d) explicit custom cookies work with or without VPN; one bounded fallback")
+        print("5d) cookies require a real VPN; anonymous and cookie retries stay separate")
+        provider = read_source("utils/CookieProvider.kt")
         check("VPN is detected synchronously and cookie selection is local", 'isVpnActive(this)' in execute and
-              'if (youtube && (vpn || CookieStore.activeCustomNamePublic(this).isNotEmpty()))' in execute and
-              'CookieProvider.select(this)' in execute)
-        check("VPN-off without selected custom cookies starts anonymously", 'else CookieProvider.none()' in execute and
-              'if (!vpn)' in youtube)
-        check("the bot retry is immediate and bounded", 'code == YoutubeErrorCode.BOT_CHECK && !retry' in youtube and
+              'CookieProvider.forVpn(this, vpn)' in execute and 'if (vpn) select(ctx) else none()' in provider)
+        check("VPN-off ignores even a selected custom set", 'CookieProvider.forVpn(this, connected)' in youtube and
+              'CookieProvider.none()' in youtube and 'vpn || CookieStore.activeCustomNamePublic' not in src)
+        check("the bot retry is immediate and bounded", 'code == YoutubeErrorCode.BOT_CHECK) && !retry && !f.transferStarted' in youtube and
               'retry = true' in youtube and 'starting()' in youtube and 'Thread.sleep' not in youtube)
-        check("a pre-transfer network timeout tries a distinct anonymous client once", 'code == YoutubeErrorCode.NETWORK && !retry && !f.transferStarted' in youtube and
-              'anonymousRoute = if (source == YoutubeCookieSource.NONE && attemptRoute == NO_COOKIES_RECOVERY)' in youtube and
+        check("a pre-transfer network timeout tries a distinct anonymous client once", 'code == YoutubeErrorCode.NETWORK' in youtube and
+              'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in youtube and
               'NO_COOKIES_WEBPAGE else NO_COOKIES_RECOVERY' in youtube)
-        check("the cookie-first bot retry removes cookies", 'if (source != YoutubeCookieSource.NONE)' in youtube and
-              'selection = CookieProvider.none()' in youtube and 'retriedWithoutCookies = true' in youtube)
-        check("the no-cookie bot retry can select usable cookies only when VPN is off", 'if (!vpn)' in youtube and
-              'available.source != YoutubeCookieSource.NONE' in youtube and 'selection = available' in youtube)
+        check("the cookie-first bot retry keeps cookies while VPN is connected", 'if (source != YoutubeCookieSource.NONE && activeVpn)' in youtube and
+              'cookieRecovery = if (code == YoutubeErrorCode.JS_CHALLENGE)' in youtube)
+        check("the no-cookie bot retry stays anonymous when VPN is off", 'VPN off is always anonymous' in src and
+              'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in youtube and
+              'selection = available' not in youtube)
         check("the no-cookie sentinel is defined", kotlin_constant(src, "NO_COOKIES") == "__no_cookies__")
         check("the request and pass default to no cookies", src.count('cookieSet: String = NO_COOKIES') == 2)
         check("cookie pre-checks are never scheduled", 'scheduleSessionCheck' not in execute and
@@ -516,7 +520,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.04 build 34", 'versionCode 34' in gradle and 'versionName "0.04"' in gradle)
+        check("the release is version 0.04 build 35", 'versionCode 35' in gradle and 'versionName "0.04"' in gradle)
 
         print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()

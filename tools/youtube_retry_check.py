@@ -45,21 +45,25 @@ def main():
     print("1) bot checks and pre-transfer network timeouts can retry once; 403 and age are terminal")
     check("HTTP 403 is recognized without matching video IDs containing 403",
           r'\b403\b' in policy and 'text.contains("forbidden")' in policy)
-    check("403 is not a retry trigger", 'code == YoutubeErrorCode.BOT_CHECK && !retry' in execute and
-          'code == YoutubeErrorCode.HTTP_403' not in execute)
+    retry_condition = between(execute, 'if ((code == YoutubeErrorCode.NETWORK', 'retry = true')
+    check("403 is not a retry trigger", 'code == YoutubeErrorCode.BOT_CHECK' in retry_condition and
+          'code == YoutubeErrorCode.HTTP_403' not in retry_condition)
     check("age checks are excluded from bot retries", '!age && (explicitBot' in policy and
           'age -> YoutubeErrorCode.AGE_RESTRICTED' in policy)
     check("the bot retry is one immediate attempt", 'retry = true' in execute and 'starting()' in execute and
           'Thread.sleep' not in execute and 'delay(' not in execute)
-    check("a cookie-first bot retry explicitly removes cookies", 'selection = CookieProvider.none()' in execute and
-          'retriedWithoutCookies = true' in execute)
-    check("a VPN-off anonymous bot retry can use locally usable cookies", 'if (!vpn)' in execute and
-          'available.source != YoutubeCookieSource.NONE' in execute)
+    check("a cookie-first bot retry retains cookies with a real VPN", 'if (source != YoutubeCookieSource.NONE && activeVpn)' in execute and
+          'cookieRecovery = if (code == YoutubeErrorCode.JS_CHALLENGE)' in execute)
+    check("a VPN-off anonymous bot retry never selects saved cookies", 'VPN off is always anonymous' in execute and
+          'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in execute and
+          'selection = available' not in execute)
     check("a retry cannot continue after pause or cancellation", 'if (!current() || paused()) return null' in execute)
-    check("a network fallback is distinct, bounded and never retries transferred bytes", 'code == YoutubeErrorCode.NETWORK && !retry && !f.transferStarted' in execute and
-          'anonymousRoute = if (source == YoutubeCookieSource.NONE && attemptRoute == NO_COOKIES_RECOVERY)' in execute and
+    check("a network fallback is distinct, bounded and never retries transferred bytes", 'code == YoutubeErrorCode.NETWORK' in retry_condition and
+          '!retry && !f.transferStarted' in retry_condition and
+          'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in execute and
           'NO_COOKIES_WEBPAGE else NO_COOKIES_RECOVERY' in execute)
-    check("explicit custom cookies are primary with and without VPN", 'vpn || CookieStore.activeCustomNamePublic(this).isNotEmpty()' in execute)
+    check("custom cookies are primary only on a real connected VPN", 'CookieProvider.forVpn(this, vpn)' in execute and
+          'CookieProvider.forVpn(this, connected)' in execute and 'vpn || CookieStore.activeCustomNamePublic' not in execute)
     check("YouTube captures stderr live and bounds a killed process without touching Facebook", 'execute(request, processId, true, callback)' in run_pass and
           'execute(request, processId, callback)' in run_pass and 'if (platform != "YouTube")' in run_pass and
           'FutureTask<Unit>' in run_pass and 'result.cancel(true)' in run_pass)
@@ -86,7 +90,7 @@ def main():
     check("resumed bytes are distinguished from new bytes", 'downloaded > initial' in service and
           'existingFiles.filter { it.isFile }' in service)
     check("the watchdog runs until real bytes and has a short fast limit",
-          'if (!finished.get() && !transferStarted.get() && current())' in run_pass and
+          'if (finished.get() || transferStarted.get() || !current()) return' in run_pass and
           'if (mode == "fast") 12_000L else 30_000L' in run_pass)
     check("the UI size is not announced before bytes", 'val total = if (downloaded > 0L) tracker.total else 0L' in run_pass)
 

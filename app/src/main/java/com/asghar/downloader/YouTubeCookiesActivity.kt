@@ -23,6 +23,7 @@ import com.asghar.downloader.utils.CookieState
 import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.YoutubeCookieFormat
 import com.asghar.downloader.utils.YoutubeCookieVerification
+import com.asghar.downloader.utils.isVpnActive
 import com.asghar.downloader.utils.RemoteConfig
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
@@ -236,6 +237,11 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         refreshStatus()
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshStatus()
+    }
+
     /** Switches the active cookie set and refreshes the screen. */
     private fun selectSet(name: String) {
         selectedSet = name
@@ -353,6 +359,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         val active = CookieStore.activeCustomNamePublic(this)
         val names = CookieStore.listCustomNames(this)
         val defaultHealth = CookieStore.defaultHealth(this)
+        val vpn = isVpnActive(this)
 
         // ---- list of the custom sets ----
         cookieSetsContainer.removeAllViews()
@@ -365,8 +372,8 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         val defaultActive = active.isEmpty()
         rbDefaultSet.isChecked = defaultActive
         tvDefaultState.text = when {
-            defaultActive && defaultHealth.usable -> "(active)"
-            defaultActive && defaultHealth.expired -> "(active - expired)"
+            defaultActive && defaultHealth.usable -> "(selected)"
+            defaultActive && defaultHealth.expired -> "(selected - expired)"
             defaultHealth.expired -> "(expired)"
             !defaultHealth.exists -> "(removed)"
             !defaultHealth.usable -> "(needs refresh)"
@@ -383,7 +390,10 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         btnClearDefault.visibility = if (defaultHealth.exists) View.VISIBLE else View.GONE
 
         // ---- badge ----
-        if (active.isNotEmpty()) {
+        if (!vpn && (active.isNotEmpty() || defaultHealth.usable)) {
+            tvCookieBadge.text = "COOKIES SAVED (VPN OFF)"
+            tvCookieBadge.setTextColor(0xFFB9A5F4.toInt())
+        } else if (active.isNotEmpty()) {
             val health = CookieStore.customHealth(this, active)
             when {
                 health.expired -> {
@@ -427,6 +437,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
             cookieStatusContainer.visibility = View.VISIBLE
             etCookies.visibility = View.GONE
             tvCookieStatus.text = when {
+                !vpn -> "COOKIES SAVED (VPN OFF)"
                 health.expired -> "COOKIES EXPIRED⚠️"
                 !health.usable -> "COOKIES NEED REFRESH⚠️"
                 !health.signedIn -> "NOT SIGNED IN⚠️"
@@ -434,13 +445,16 @@ class YouTubeCookiesActivity : AppCompatActivity() {
             }
             tvCookieStatus.setTextColor(
                 when {
+                    !vpn -> 0xFFB9A5F4.toInt()
                     health.expired || !health.usable || !health.signedIn -> 0xFFF59E0B.toInt()
                     else -> 0xFF22C55E.toInt()
                 }
             )
             tvCookieStatusSub.text = buildString {
-                if (active.isNotEmpty()) append("Using your set \"$active\".\n")
-                else append("Built-in cookies are active for YouTube downloads.\n")
+                if (isVpnActive(this@YouTubeCookiesActivity)) append("VPN connected: selected cookies are used directly.\n")
+                else append("VPN off: downloads use no cookies. Saved sets are used only with a VPN.\n")
+                if (active.isNotEmpty()) append("Selected set: \"$active\".\n")
+                else append("Built-in cookies are selected for VPN downloads.\n")
                 if (health.cookieCount > 0) append("${health.cookieCount} YouTube/Google cookies.\n")
                 if (active.isNotEmpty() && health.savedAt > 0L) {
                     append("Saved: ${YoutubeCookieFormat.formatExpiry(health.savedAt / 1000L)}.\n")
@@ -523,7 +537,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         verificationMessage = ""
         val generation = ++verificationGeneration
         refreshStatus()
-        val pending = YoutubeCookieVerification.hasLastFailure()
+        val pending = YoutubeCookieVerification.hasLastFailure() && isVpnActive(this)
         if (pending) {
             verificationMessage = "Verifying cookies…"
             refreshStatus()

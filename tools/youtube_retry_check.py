@@ -45,15 +45,16 @@ def main():
     print("1) bot checks and pre-transfer network timeouts can retry once; 403 and age are terminal")
     check("HTTP 403 is recognized without matching video IDs containing 403",
           r'\b403\b' in policy and 'text.contains("forbidden")' in policy)
-    retry_condition = between(execute, 'if ((code == YoutubeErrorCode.NETWORK', 'retry = true')
+    retry_condition = between(execute, 'val cookieRetry =', 'retry = true')
     check("403 is not a retry trigger", 'code == YoutubeErrorCode.BOT_CHECK' in retry_condition and
-          'code == YoutubeErrorCode.HTTP_403' not in retry_condition)
+          'code == YoutubeErrorCode.HTTP_403' not in retry_condition and
+          'YoutubeCookieRoutes.retrySuffix(cookieRecovery, code, raw)' in retry_condition)
     check("age checks are excluded from bot retries", '!age && (explicitBot' in policy and
           'age -> YoutubeErrorCode.AGE_RESTRICTED' in policy)
     check("the bot retry is one immediate attempt", 'retry = true' in execute and 'starting()' in execute and
           'Thread.sleep' not in execute and 'delay(' not in execute)
     check("a cookie-first bot retry retains cookies with a real VPN", 'if (source != YoutubeCookieSource.NONE && activeVpn)' in execute and
-          'cookieRecovery = if (code == YoutubeErrorCode.JS_CHALLENGE)' in execute)
+          'cookieRecovery = cookieRetry' in execute and 'YoutubeCookieRoutes.retrySuffix' in execute)
     check("a VPN-off anonymous bot retry never selects saved cookies", 'VPN off is always anonymous' in execute and
           'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in execute and
           'selection = available' not in execute)
@@ -120,7 +121,7 @@ def main():
           'youtube:player_client=ios_producer;player_skip=configs,webpage,initial_data' in service and
           'youtube:player_client=web_embedded;player_skip=configs,initial_data' in service)
     check("the recovery does not opt into known missing-token formats",
-          'formats=missing_pot' not in between(service, 'private const val RECOVERY_YOUTUBE_EXTRACTOR_ARGS', 'private const val COOKIE_YOUTUBE_CLIENTS'))
+          'formats=missing_pot' not in between(service, 'private const val RECOVERY_YOUTUBE_EXTRACTOR_ARGS', 'private const val COOKIE_RECOVERY_SUFFIX'))
     if ARCHIVE not in sys.path:
         sys.path.insert(0, ARCHIVE)
     from yt_dlp import parse_options

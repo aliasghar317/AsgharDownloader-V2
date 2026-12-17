@@ -46,6 +46,8 @@ fun classifyYoutubeError(raw: String?): YoutubeErrorCode {
     val unavailable = text.contains("video unavailable") || text.contains("video is unavailable") ||
         text.contains("video is not available") || text.contains("video has been removed") ||
         text.contains("removed by the uploader") || text.contains("video has been deleted") ||
+        text.contains("video does not exist") || text.contains("playback on other websites has been disabled") ||
+        text.contains("embedding has been disabled") || Regex("""\b152\s*[-–—]\s*18\b""").containsMatchIn(text) ||
         text.contains("http error 404") || text.contains("404 not found") ||
         (text.contains("not available") && !text.contains("format"))
     val forbidden = Regex("""\b403\b""").containsMatchIn(text) || text.contains("forbidden")
@@ -84,6 +86,20 @@ fun classifyYoutubeError(raw: String?): YoutubeErrorCode {
         network -> YoutubeErrorCode.NETWORK
         else -> YoutubeErrorCode.OTHER
     }
+}
+
+/** A generic player refusal can be client-specific. Confirmed removal/404 is not retried. */
+fun retryableCookieUnavailable(raw: String?): Boolean {
+    val text = raw.orEmpty().lowercase(Locale.ROOT).replace('’', '\'')
+    val terminal = text.contains("video has been removed") || text.contains("removed by the uploader") ||
+        text.contains("video has been deleted") || text.contains("video does not exist") ||
+        text.contains("http error 404") || text.contains("404 not found") || text.contains("private video") ||
+        text.contains("video is private") || text.contains("members-only") || text.contains("members only") ||
+        text.contains("not available in your country") || text.contains("not available in your region") ||
+        text.contains("unavailable in your country") || text.contains("unavailable in your region")
+    return !terminal && (text.contains("video unavailable") || text.contains("video is unavailable") ||
+        text.contains("video is not available") || text.contains("playback on other websites has been disabled") ||
+        text.contains("embedding has been disabled") || Regex("""\b152\s*[-–—]\s*18\b""").containsMatchIn(text))
 }
 
 /** A small allowlist of yt-dlp progress labels; never display arbitrary stdout or cookie data. */
@@ -196,7 +212,9 @@ fun youtubeFailureMessage(
             else "Use an account with access. Cookies are only used when a VPN is connected.")
         code == YoutubeErrorCode.REGION_BLOCKED -> "Video unavailable in your region" to
             "Try another connection or region, then retry."
-        code == YoutubeErrorCode.UNAVAILABLE -> "Video unavailable" to "Check the link or try again later."
+        code == YoutubeErrorCode.UNAVAILABLE -> "Video unavailable" to
+            (if (vpn && retryableCookieUnavailable(raw)) "YouTube refused this player route. Try another VPN/connection or import fresh cookies in YouTube Sign-in, then retry."
+            else "Check the link or try again later.")
         code == YoutubeErrorCode.HTTP_403 -> "YouTube refused the request (HTTP 403)" to
             (if (vpn) "Retry, or import logged-in cookies; they may help."
             else "Retry or try another connection. Cookies are not used without a VPN.")

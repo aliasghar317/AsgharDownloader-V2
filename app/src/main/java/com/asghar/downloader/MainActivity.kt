@@ -1080,8 +1080,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Fills a missing built-in cookie file from the bundled or configured source.
-     * An existing default is never overwritten; downloads do not wait for this work.
+     * Fills a missing built-in cookie file from an optional bundled or explicitly configured source.
+     * Existing defaults are never replaced by a remote fetch; downloads do not wait for this work.
      */
     private fun refreshCookiesFromInternet() {
         if (!DownloadService.isVpnConnected(this)) return

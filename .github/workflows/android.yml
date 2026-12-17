@@ -72,6 +72,9 @@ jobs:
     - name: Check YouTube failure policy and previews
       run: python3 tools/youtube_retry_check.py
 
+    - name: Check VPN cookie routes and default migration
+      run: python3 tools/youtube_cookie_route_check.py
+
     - name: Check YouTube startup, ad waits and resume
       run: python3 tools/youtube_startup_check.py
 

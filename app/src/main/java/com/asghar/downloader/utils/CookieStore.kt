@@ -5,9 +5,9 @@ import android.util.Log
 import java.io.File
 
 /**
- * Persistent cookie storage. The bundled/stored default keeps its existing location and
- * is never overwritten or deleted. Custom sets keep their existing named locations.
- * Cookie values are never written to SharedPreferences or exposed by the UI.
+ * Persistent cookie storage. An optional bundled default can replace an obsolete private
+ * copy; custom sets keep their existing named locations and selection. Cookie values are
+ * never written to SharedPreferences or exposed by the UI.
  */
 object CookieStore {
     private const val TAG = "CookieStore"
@@ -19,6 +19,8 @@ object CookieStore {
     private const val ACTIVE_CUSTOM_FILE = "active_custom.txt"
     private const val PREFS = "cookie_store_prefs"
     private const val KEY_DEFAULT_RETIRED = "default_cookies_retired"
+    private const val KEY_DEFAULT_GENERATION = "default_cookie_generation"
+    private const val DEFAULT_GENERATION = 2
     private const val KEY_ACTIVE_CUSTOM = "active_custom_set"
     private const val KEY_CUSTOM_NAMES = "custom_set_names"
     private const val KEY_LAST_SOURCE = "last_source"
@@ -149,6 +151,7 @@ object CookieStore {
 
     fun defaultHealth(ctx: Context): CookieHealth = synchronized(FILE_LOCK) {
         if (isDefaultRetired(ctx)) {
+            migrateLegacyDefault(ctx)
             return@synchronized CookieHealth(false, false, false, false, 0, 0L,
                 "The built-in cookies are disabled.", CookieState.FILE_MISSING)
         }
@@ -159,14 +162,37 @@ object CookieStore {
         health(YoutubeCookieFormat.validate(text), YoutubeCookieSource.DEFAULT, true)
     }
 
-    /** Creates the existing private default path only when missing; never replaces it. */
+    /** The optional asset is private to builds that include it; never log its contents. */
+    private fun bundledDefault(ctx: Context): ByteArray? {
+        val raw = runCatching { ctx.assets.open(DEFAULT_COOKIES_ASSET).use { it.readBytes() } }.getOrNull() ?: return null
+        if (raw.size > 2 * 1024 * 1024) return null
+        val validation = YoutubeCookieFormat.validate(raw.toString(Charsets.UTF_8))
+        return if (validation.usable) validation.normalized.toByteArray(Charsets.UTF_8) else null
+    }
+
+    /** Drop only the obsolete, unversioned built-in copy. Preserve retirement and named sets. */
+    private fun migrateLegacyDefault(ctx: Context): Boolean {
+        val prefs = prefs(ctx)
+        if (prefs.getInt(KEY_DEFAULT_GENERATION, 0) >= DEFAULT_GENERATION) return true
+        val target = defaultCookiesFile(ctx)
+        if (target.exists() && !target.delete()) return false
+        return prefs.edit().putInt(KEY_DEFAULT_GENERATION, DEFAULT_GENERATION).commit()
+    }
+
+    /** Replace old private copies when a new bundled default is supplied; never revive legacy defaults. */
     private fun materializeDefaultCookies(ctx: Context): File? = synchronized(FILE_LOCK) {
         val target = defaultCookiesFile(ctx)
-        if (target.exists()) return@synchronized target
-        val bytes = runCatching { ctx.assets.open(DEFAULT_COOKIES_ASSET).use { it.readBytes() } }.getOrNull()
-            ?: return@synchronized null
-        if (bytes.isEmpty() || !atomicCreate(target, bytes)) return@synchronized null
-        target
+        val bundled = bundledDefault(ctx)
+        if (bundled != null) {
+            val current = runCatching { if (target.isFile) target.readBytes() else null }.getOrNull()
+            if (current == null || !current.contentEquals(bundled)) {
+                if (!atomicReplace(target, bundled)) return@synchronized null
+            }
+            prefs(ctx).edit().putInt(KEY_DEFAULT_GENERATION, DEFAULT_GENERATION).commit()
+            return@synchronized target
+        }
+        if (!migrateLegacyDefault(ctx)) return@synchronized null
+        target.takeIf { it.isFile }
     }
 
     fun restoreDefaultCookies(ctx: Context): Boolean = synchronized(FILE_LOCK) {
@@ -240,7 +266,7 @@ object CookieStore {
         if (name.isNotEmpty()) deleteCustom(ctx, name) else retireDefaultCookies(ctx)
     }
 
-    /** The default is disabled logically; its file is never deleted. */
+    /** Retirement is logical and survives upgrades; a currently bundled copy is preserved. */
     fun retireDefaultCookies(ctx: Context) {
         prefs(ctx).edit().putBoolean(KEY_DEFAULT_RETIRED, true).commit()
     }
@@ -337,13 +363,18 @@ object CookieStore {
         true
     }
 
-    /** The default can only be created when absent; an existing file is never replaced. */
+    /** Optional explicitly configured remote cookies can fill a missing default, never replace it. */
     fun refreshDefaultCookiesFromInternet(ctx: Context): Boolean = synchronized(FILE_LOCK) {
+        if (!isVpnActive(ctx)) return@synchronized false
+        if (isDefaultRetired(ctx)) {
+            migrateLegacyDefault(ctx)
+            return@synchronized false
+        }
         val target = defaultCookiesFile(ctx)
-        if (target.exists()) return@synchronized false
         if (materializeDefaultCookies(ctx) != null) return@synchronized false
-        if (isDefaultRetired(ctx)) return@synchronized false
+        if (target.exists()) return@synchronized false
         for (url in RemoteConfig.cookiesUrls(ctx.applicationContext)) {
+            if (!isVpnActive(ctx)) return@synchronized false
             val good = runCatching {
                 val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
                     connectTimeout = 15_000
@@ -357,8 +388,10 @@ object CookieStore {
                     else connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 } finally { runCatching { connection.disconnect() } }
             }.getOrNull() ?: continue
+            if (good.length > 2 * 1024 * 1024) continue
             val validation = YoutubeCookieFormat.validate(good)
             if (!validation.usable) continue
+            if (!isVpnActive(ctx)) return@synchronized false
             if (atomicCreate(target, validation.normalized.toByteArray(Charsets.UTF_8))) return@synchronized true
         }
         false

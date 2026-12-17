@@ -28,20 +28,24 @@ object CookieProvider {
     }
 
     /** A saved selection is never used without a real, currently connected VPN. */
-    fun forVpn(ctx: Context, vpn: Boolean): Selection = if (vpn) select(ctx) else none()
+    fun forVpn(ctx: Context, vpn: Boolean): Selection = if (vpn && isVpnActive(ctx)) select(ctx) else none()
 
     private fun select(ctx: Context): Selection = synchronized(CookieStore.FILE_LOCK) {
+        // Also migrate an obsolete default when a custom set is active; it must not
+        // reappear later if that custom set is deleted. This is local, not a probe.
+        val default = CookieStore.defaultHealth(ctx)
         val name = CookieStore.activeCustomNamePublic(ctx)
         if (name.isNotEmpty()) {
             val custom = CookieStore.customHealth(ctx, name)
             if (custom.usable) return@synchronized Selection(YoutubeCookieSource.CUSTOM, name, custom)
-            val default = CookieStore.defaultHealth(ctx)
             if (default.usable) return@synchronized Selection(YoutubeCookieSource.DEFAULT, health = default,
                 intendedProblem = custom, intendedSource = YoutubeCookieSource.CUSTOM, intendedName = name)
             return@synchronized Selection(YoutubeCookieSource.NONE, intendedProblem = custom,
                 intendedSource = YoutubeCookieSource.CUSTOM, intendedName = name)
         }
-        defaultSelection(ctx)
+        if (default.usable) Selection(YoutubeCookieSource.DEFAULT, health = default)
+        else Selection(YoutubeCookieSource.NONE, intendedProblem = if (CookieStore.isDefaultRetired(ctx)) null else default,
+            intendedSource = YoutubeCookieSource.DEFAULT)
     }
 
     fun open(ctx: Context, selection: Selection): Run? = synchronized(CookieStore.FILE_LOCK) {

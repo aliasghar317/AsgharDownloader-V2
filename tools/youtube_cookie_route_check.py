@@ -1,0 +1,127 @@
+"""Offline checks for VPN-only cookie routing, migration and bundled yt-dlp options."""
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / 'app/src/main/java/com/asghar/downloader'
+ARCHIVE = ROOT / 'app/src/main/res/raw/ytdlp'
+FAILURES = []
+
+
+def check(name, condition, detail=''):
+    if condition:
+        print(f'  ok   {name}')
+    else:
+        print(f'  FAIL {name} {detail}')
+        FAILURES.append(name)
+
+
+def read(path):
+    return (SOURCE / path).read_text(encoding='utf-8')
+
+
+def constant(source, name):
+    return re.search(rf'const val {re.escape(name)}\s*=\s*"([^"]+)"', source).group(1)
+
+
+def options(client, skip, webpage_skip=False):
+    text = f'youtube:player_client={client};player_skip={skip}'
+    if webpage_skip:
+        text += ';webpage_skip=player_response'
+    return text + ';formats=missing_pot'
+
+
+def main():
+    routes = read('utils/YoutubeCookieRoutes.kt')
+    policy = read('utils/YoutubePolicy.kt')
+    service = read('services/DownloadService.kt')
+    verification = read('utils/YoutubeCookieVerification.kt')
+    store = read('utils/CookieStore.kt')
+    provider = read('utils/CookieProvider.kt')
+    remote = read('utils/RemoteConfig.kt')
+    primary = constant(routes, 'PRIMARY_CLIENT')
+    recovery = constant(routes, 'RECOVERY_CLIENT')
+
+    print('1) authenticated routes are distinct and do not reuse an unavailable webpage player')
+    check('standard web is primary and embedded is recovery', primary == 'web' and recovery == 'web_embedded')
+    check('both clients support cookies', 'PRIMARY_CLIENT' in routes and 'RECOVERY_CLIENT' in routes)
+    check('only the standard web primary explicitly skips the webpage player response',
+          'webpage_skip=player_response' in routes and routes.count('webpage_skip=player_response') == 1)
+    check('the JS-less retry uses the distinct embedded client without a webpage',
+          'route.endsWith(JSLESS_SUFFIX)' in routes and 'player_client=$RECOVERY_CLIENT;player_skip=configs,webpage,initial_data,js' in routes)
+    check('download and verification share the same options', 'YoutubeCookieRoutes.args(cookieSet)' in service and
+          'YoutubeCookieRoutes.args(suffix)' in verification)
+    check('generic unavailable retries are VPN-cookie only', 'YoutubeErrorCode.UNAVAILABLE -> if (retryableCookieUnavailable(raw))' in routes and
+          'if (source != YoutubeCookieSource.NONE && activeVpn)' in service and 'source == YoutubeCookieSource.NONE && !activeVpn' in service)
+    check('anonymous unavailable errors do not retry', 'YoutubeErrorCode.UNAVAILABLE' not in service.split('val anonymousRetry', 1)[1].split('if ((cookieRetry', 1)[0])
+    check('confirmed removal and 404 are terminal', 'video has been removed' in policy and 'video has been deleted' in policy and
+          'video does not exist' in policy and 'http error 404' in policy and 'return !terminal' in policy)
+    check('the screenshot error and embedded refusals are recognized', '152' in policy and '18' in policy and
+          'playback on other websites has been disabled' in policy and 'embedding has been disabled' in policy)
+    check('a retry is bounded and never follows transferred bytes', 'if ((cookieRetry != null || anonymousRetry) && !retry && !f.transferStarted)' in service and
+          'cookieRecovery = cookieRetry' in service and 'var retried = false' in verification)
+    check('VPN is checked synchronously by provider, download and verification', 'vpn && isVpnActive(ctx)' in provider and
+          'isVpnActive(this)' in service and 'isVpnActive(app)' in verification and 'selection.source != YoutubeCookieSource.NONE' in verification)
+
+    print('2) the actual bundled yt-dlp accepts the options and cookie format')
+    if str(ARCHIVE) not in sys.path:
+        sys.path.insert(0, str(ARCHIVE))
+    from yt_dlp import YoutubeDL, parse_options
+    from yt_dlp.cookies import YoutubeDLCookieJar
+    from yt_dlp.extractor.youtube._base import INNERTUBE_CLIENTS
+    from yt_dlp.extractor.youtube._video import YoutubeIE
+    for client, skip, skip_webpage in ((primary, 'configs,initial_data', True), (recovery, 'configs,initial_data', False),
+                                       (recovery, 'configs,webpage,initial_data,js', False)):
+        value = options(client, skip, skip_webpage)
+        parsed = parse_options(['--extractor-args', value]).ydl_opts['extractor_args']['youtube']
+        check(f'{client} options parse ({skip})', parsed['player_client'] == [client] and
+              parsed['player_skip'] == skip.split(',') and parsed['formats'] == ['missing_pot'] and
+              parsed.get('webpage_skip') == (['player_response'] if skip_webpage else None))
+        check(f'{client} supports cookies', INNERTUBE_CLIENTS[client]['SUPPORTS_COOKIES'])
+    ie = YoutubeIE(YoutubeDL({'quiet': True, 'extractor_args': {'youtube': {'webpage_skip': ['player_response']}}}))
+    check('yt-dlp itself skips the webpage player response when requested', 'player_response' in ie._skipped_webpage_data)
+    header = '# Netscape HTTP Cookie File\n'
+    rows = ('#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t4102444800\tLOGIN_INFO\tfixture-login\n'
+            '.youtube.com\tTRUE\t/\tTRUE\t4102444800\tSAPISID\tfixture-auth\n')
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / 'cookies.txt'
+        path.write_text(header + rows, encoding='utf-8')
+        jar = YoutubeDLCookieJar(str(path))
+        jar.load(ignore_discard=True, ignore_expires=True)
+        ydl = YoutubeDL({'quiet': True})
+        ydl.cookiejar = jar
+        check('the bundled extractor recognizes a synthetic imported login', YoutubeIE(ydl)._has_auth_cookies)
+
+    print('3) obsolete defaults migrate without affecting named sets or retirement')
+    check('a generation invalidates unversioned defaults', 'DEFAULT_GENERATION = 2' in store and 'KEY_DEFAULT_GENERATION' in store and
+          'prefs.getInt(KEY_DEFAULT_GENERATION, 0) >= DEFAULT_GENERATION' in store)
+    check('a bundled replacement is validated and atomically replaces an existing copy', 'bundledDefault(ctx)' in store and
+          'YoutubeCookieFormat.validate(raw.toString(Charsets.UTF_8))' in store and
+          'if (current == null || !current.contentEquals(bundled))' in store and 'atomicReplace(target, bundled)' in store)
+    check('a missing bundled asset clears only the obsolete default path', 'if (target.exists() && !target.delete()) return false' in store and
+          'val target = defaultCookiesFile(ctx)' in store and 'customFilePath' not in store.split('private fun migrateLegacyDefault', 1)[1].split('private fun materializeDefaultCookies', 1)[0])
+    check('retirement and custom selection are preserved', 'if (isDefaultRetired(ctx))' in store and
+          'migrateLegacyDefault(ctx)' in store and 'putBoolean(KEY_DEFAULT_RETIRED, true)' in store and
+          'val name = CookieStore.activeCustomNamePublic(ctx)' in provider and 'if (custom.usable)' in provider)
+    check('the public legacy remote asset cannot restore the old default', 'legacyCookieUrl(named)' in remote and
+          'COOKIE_URLS_FALLBACK' not in remote and 'path.endsWith("/app/src/main/assets/cookies/default_youtube_cookies.txt")' in remote)
+    config = json.loads((ROOT / 'remote-config.json').read_text(encoding='utf-8'))
+    check('public settings do not point at account cookies', not config.get('cookies_url'))
+    asset = 'app/src/main/assets/cookies/default_youtube_cookies.txt'
+    check('the optional default is ignored by Git', asset in (ROOT / '.gitignore').read_text(encoding='utf-8'))
+    tracked = subprocess.run(['git', 'ls-files', '--', asset], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    check('no account cookie asset is tracked', not tracked)
+
+    if FAILURES:
+        print(f'FAILED: {len(FAILURES)} check(s): {", ".join(FAILURES)}')
+        return 1
+    print('All VPN cookie route checks passed (offline).')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

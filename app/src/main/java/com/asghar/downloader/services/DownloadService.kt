@@ -13,6 +13,7 @@ import com.asghar.downloader.utils.DownloadStorage
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.LinkMetadataFetcher
 import com.asghar.downloader.utils.LinkParser
+import com.asghar.downloader.utils.YoutubeCookieRoutes
 import com.asghar.downloader.utils.YoutubeCookieSource
 import com.asghar.downloader.utils.YoutubeCookieVerification
 import com.asghar.downloader.utils.YoutubeDLManager
@@ -67,10 +68,8 @@ class DownloadService : Service() {
             "youtube:player_client=ios_producer;player_skip=configs,webpage,initial_data"
         private const val LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS =
             "youtube:player_client=web_embedded;player_skip=configs,initial_data"
-        private const val COOKIE_YOUTUBE_CLIENTS = "web_embedded"
-        private const val COOKIE_RECOVERY_CLIENTS = "web"
-        private const val COOKIE_RECOVERY_SUFFIX = ":recovery"
-        private const val COOKIE_JSLESS_SUFFIX = ":jsless"
+        private const val COOKIE_RECOVERY_SUFFIX = YoutubeCookieRoutes.RECOVERY_SUFFIX
+        private const val COOKIE_JSLESS_SUFFIX = YoutubeCookieRoutes.JSLESS_SUFFIX
         private const val LEGACY_YOUTUBE_CLIENTS = "web"
 
         private fun isNoCookiesAttempt(name: String) =
@@ -576,6 +575,12 @@ class DownloadService : Service() {
             recordIntended()
             val source = selection.source
             if (source == YoutubeCookieSource.NONE && activeVpn) {
+                if (!isVpnActive(this)) {
+                    selectForVpn(false)
+                    activeVpn = false
+                    onVpn(false)
+                    continue
+                }
                 val missing = intended ?: CookieStore.defaultHealth(this)
                 recordIntended()
                 throw YoutubeTaskFailure("No usable YouTube cookies are available while the VPN is connected. Import cookies in YouTube Sign-in or turn off the VPN to download anonymously.",
@@ -657,15 +662,16 @@ class DownloadService : Service() {
                         if (code == YoutubeErrorCode.COOKIES_ROTATED) true else null)
                 }
                 if (resumeInfo != null) YoutubeResumeCache.clear(workDir)
-                if ((code == YoutubeErrorCode.NETWORK || code == YoutubeErrorCode.JS_CHALLENGE ||
-                        code == YoutubeErrorCode.BOT_CHECK) && !retry && !f.transferStarted) {
+                val cookieRetry = if (source != YoutubeCookieSource.NONE && activeVpn)
+                    YoutubeCookieRoutes.retrySuffix(cookieRecovery, code, raw) else null
+                val anonymousRetry = source == YoutubeCookieSource.NONE && !activeVpn &&
+                    (code == YoutubeErrorCode.NETWORK || code == YoutubeErrorCode.JS_CHALLENGE || code == YoutubeErrorCode.BOT_CHECK)
+                if ((cookieRetry != null || anonymousRetry) && !retry && !f.transferStarted) {
                     retry = true
-                    if (source != YoutubeCookieSource.NONE && activeVpn) {
-                        // Keep the selected cookie file on a connected VPN. A JS failure skips
-                        // challenge-dependent formats on the distinct web client instead of
-                        // running the same expensive solver again.
-                        cookieRecovery = if (code == YoutubeErrorCode.JS_CHALLENGE) COOKIE_JSLESS_SUFFIX
-                            else if (cookieRecovery == COOKIE_RECOVERY_SUFFIX) "" else COOKIE_RECOVERY_SUFFIX
+                    if (cookieRetry != null) {
+                        // Keep the selected cookies; an embedded generic failure can be a
+                        // player restriction, not proof that the video or cookies are dead.
+                        cookieRecovery = cookieRetry
                     } else {
                         // VPN off is always anonymous, including bot and JavaScript failures.
                         anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY) NO_COOKIES_WEBPAGE else NO_COOKIES_RECOVERY
@@ -1080,18 +1086,7 @@ class DownloadService : Service() {
             // The final anonymous fallback keeps the webpage/configs for the web client.
             return "youtube:player_client=$LEGACY_YOUTUBE_CLIENTS;player_skip=initial_data;formats=missing_pot"
         }
-        if (cookieFile != null) {
-            if (cookieSet.endsWith(COOKIE_JSLESS_SUFFIX)) {
-                // Do not rerun a stalled QuickJS solver. Direct URLs may still work; this
-                // deliberately drops formats that require JavaScript rather than hanging.
-                return "youtube:player_client=$COOKIE_RECOVERY_CLIENTS;player_skip=configs,webpage,initial_data,js;formats=missing_pot"
-            }
-            if (cookieSet.endsWith(COOKIE_RECOVERY_SUFFIX)) {
-                return "youtube:player_client=$COOKIE_RECOVERY_CLIENTS;player_skip=configs,initial_data;formats=missing_pot"
-            }
-            // One cookie-capable client and one watch page; skip redundant embedded configs.
-            return "youtube:player_client=$COOKIE_YOUTUBE_CLIENTS;player_skip=configs,initial_data;formats=missing_pot"
-        }
+        if (cookieFile != null) return YoutubeCookieRoutes.args(cookieSet)
         if (versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))) return PRIMARY_YOUTUBE_EXTRACTOR_ARGS
         return MOBILE_YOUTUBE_EXTRACTOR_ARGS
     }

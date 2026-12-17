@@ -83,6 +83,9 @@ lint/reports/
 # yt-dlp binary fetched at build time by :app:downloadLatestYtDlp
 app/src/main/assets/yt-dlp/yt-dlp
 
+# Optional private YouTube default. Never publish account cookies to this public repository.
+app/src/main/assets/cookies/default_youtube_cookies.txt
+
 # Generated preview images of the UI (not part of the app)
 preview/
 

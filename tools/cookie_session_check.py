@@ -52,10 +52,13 @@ def main():
     gradle = read(os.path.join(REPO_ROOT, "app", "build.gradle"))
     workflow = read(os.path.join(REPO_ROOT, ".github", "workflows", "android.yml"))
 
-    print("1) the default is preserved and every run gets a normalized private copy")
+    print("1) obsolete defaults migrate and every run gets a normalized private copy")
     provider = read(os.path.join(UTILS_DIR, "CookieProvider.kt"))
-    check("the stored default is never overwritten", 'if (target.exists()) return@synchronized target' in store and
-          'if (target.exists()) return@synchronized false' in store)
+    check("only a bundled replacement or legacy migration changes the stored default",
+          'if (current == null || !current.contentEquals(bundled))' in store and
+          'if (!atomicReplace(target, bundled)) return@synchronized null' in store and
+          'if (target.exists()) return@synchronized false' in store and
+          'if (target.exists() && !target.delete()) return false' in store)
     check("normalization is applied to each private copy", 'YoutubeCookieFormat.validate' in provider and
           'temporary.writeText(validation.normalized' in provider and 'file.delete()' in provider)
 
@@ -145,6 +148,9 @@ def main():
           'Cookies accepted by YouTube' in verification and 'generation != verificationGeneration' in activity)
     check("verification captures stderr and preserves timeout diagnostics", 'execute(request, processId, true)' in verification and
           'youtubeStage(text)' in verification and 'ASGHAR_STAGE' in verification and 'FutureTask<Unit>' in verification)
+    check("verification shares cookie routes and retries without dropping cookies", 'YoutubeCookieRoutes.args(suffix)' in verification and
+          'YoutubeCookieRoutes.retrySuffix(suffix, code, detail)' in verification and 'var retried = false' in verification and
+          'selection.source != YoutubeCookieSource.NONE' in verification)
     check("signed-in status matches yt-dlp's LOGIN_INFO plus API SID requirement", 'AUTH_NAMES' in format_src and
           'auth.any { it.name == "LOGIN_INFO" }' in format_src and 'auth.any { it.name in AUTH_NAMES }' in format_src)
     check("the download emits one sanitized summary", 'YT download: vpn=$vpn cookies=${youtubeSource.label} result=' in service and

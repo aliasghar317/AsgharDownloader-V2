@@ -197,10 +197,10 @@ if "steps" in data.get("cookies", {}):
     if not isinstance(steps, list) or not all(isinstance(x, str) for x in steps):
         problems.append("the steps of the cookies must be a list of lines")
 
-# The address of the cookies.
+# The optional address of the cookies; do not point at the obsolete public asset.
 url = str(data.get("cookies_url", ""))
-if not url.startswith("https://"):
-    problems.append("the address of the cookies is not a full address")
+if url and (not url.startswith("https://") or url.endswith("/app/src/main/assets/cookies/default_youtube_cookies.txt")):
+    problems.append("the optional cookie source must be HTTPS and not the obsolete public asset")
 
 if problems:
     print("The file has %d problem(s):" % len(problems))

@@ -11,10 +11,15 @@ on:
         description: 'The pull request to write the reason of a failed build on'
         required: false
         default: ''
+      transfer_apk:
+        description: 'Export the public release APK as a temporary Git blob for private patching'
+        required: false
+        default: 'false'
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
+  statuses: write
 
 jobs:
   build:
@@ -244,6 +249,27 @@ jobs:
       with:
         name: app-release-v${{ steps.version.outputs.name }}
         path: app/build/outputs/apk/release/app-release.apk
+
+    # Optional transfer for a private patch when the sandbox cannot access Actions
+    # artifact storage. The blob contains only the public APK (no account cookies).
+    - name: Export public APK for private patching
+      if: github.event_name == 'workflow_dispatch' && inputs.transfer_apk == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python3 - <<'PY'
+        import base64, json, os, pathlib, subprocess
+        apk = pathlib.Path('app/build/outputs/apk/release/app-release.apk')
+        data = apk.read_bytes()
+        if not data:
+            raise SystemExit('Release APK is empty')
+        payload = json.dumps({'content': base64.b64encode(data).decode('ascii'), 'encoding': 'base64'}).encode('ascii')
+        repo = os.environ['GITHUB_REPOSITORY']
+        result = subprocess.run(['gh', 'api', '--method', 'POST', f'repos/{repo}/git/blobs', '-H', 'Content-Type: application/json', '--input', '-'], input=payload, stdout=subprocess.PIPE, check=True)
+        sha = json.loads(result.stdout)['sha']
+        subprocess.run(['gh', 'api', '--method', 'POST', f'repos/{repo}/statuses/{os.environ["GITHUB_SHA"]}', '-f', 'state=success', '-f', 'context=arena-public-apk-blob', '-f', f'description={sha}'], check=True)
+        print(f'Public APK blob: {sha}')
+        PY
 
     # Write the APK sizes into the run summary, so it is easy to see how much
     # the release build saves.

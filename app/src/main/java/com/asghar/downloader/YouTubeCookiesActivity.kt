@@ -375,6 +375,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
             defaultActive && defaultHealth.usable -> "(selected)"
             defaultActive && defaultHealth.expired -> "(selected - expired)"
             defaultHealth.expired -> "(expired)"
+            !defaultHealth.exists && !CookieStore.isDefaultRetired(this) -> "(not bundled)"
             !defaultHealth.exists -> "(removed)"
             !defaultHealth.usable -> "(needs refresh)"
             else -> ""
@@ -386,7 +387,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
                 else -> 0xFF6B7280.toInt()
             }
         )
-        btnRestoreDefault.visibility = if (defaultHealth.exists) View.GONE else View.VISIBLE
+        btnRestoreDefault.visibility = if (defaultHealth.exists || !CookieStore.isDefaultRetired(this)) View.GONE else View.VISIBLE
         btnClearDefault.visibility = if (defaultHealth.exists) View.VISIBLE else View.GONE
 
         // ---- badge ----

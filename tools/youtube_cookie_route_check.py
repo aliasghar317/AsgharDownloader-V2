@@ -66,6 +66,10 @@ def main():
           'cookieRecovery = cookieRetry' in service and 'var retried = false' in verification)
     check('VPN is checked synchronously by provider, download and verification', 'vpn && isVpnActive(ctx)' in provider and
           'isVpnActive(this)' in service and 'isVpnActive(app)' in verification and 'selection.source != YoutubeCookieSource.NONE' in verification)
+    activity = read('YouTubeCookiesActivity.kt')
+    layout = (ROOT / 'app/src/main/res/layout/activity_youtube_cookies.xml').read_text(encoding='utf-8')
+    check('missing public defaults guide users to import instead of anonymous VPN', '(not bundled)' in activity and
+          'VPN-on downloads require cookies' in layout and 'import or paste your own Netscape' in layout)
 
     print('2) the actual bundled yt-dlp accepts the options and cookie format')
     if str(ARCHIVE) not in sys.path:
@@ -102,6 +106,9 @@ def main():
     check('a bundled replacement is validated and atomically replaces an existing copy', 'bundledDefault(ctx)' in store and
           'YoutubeCookieFormat.validate(raw.toString(Charsets.UTF_8))' in store and
           'if (current == null || !current.contentEquals(bundled))' in store and 'atomicReplace(target, bundled)' in store)
+    check('old default failures are cleared only for the replacement', 'clearDefaultResult(ctx)' in store and
+          'remove("$key.refresh")' in store and 'CookieSessionCheck.clearDead(ctx, defaultCookiesFile(ctx))' in store and
+          'prefs.getString(KEY_LAST_SOURCE, null) == YoutubeCookieSource.DEFAULT.label' in store)
     check('a missing bundled asset clears only the obsolete default path', 'if (target.exists() && !target.delete()) return false' in store and
           'val target = defaultCookiesFile(ctx)' in store and 'customFilePath' not in store.split('private fun migrateLegacyDefault', 1)[1].split('private fun materializeDefaultCookies', 1)[0])
     check('retirement and custom selection are preserved', 'if (isDefaultRetired(ctx))' in store and

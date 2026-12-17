@@ -170,12 +170,26 @@ object CookieStore {
         return if (validation.usable) validation.normalized.toByteArray(Charsets.UTF_8) else null
     }
 
+    /** A failure of the old default must not poison its replacement. */
+    private fun clearDefaultResult(ctx: Context) {
+        val prefs = prefs(ctx)
+        val key = metadataKey(YoutubeCookieSource.DEFAULT, "")
+        val edit = prefs.edit().remove("$key.refresh").remove("$key.result").remove("$key.state")
+            .remove("$key.time").remove("$key.imported_at")
+        if (prefs.getString(KEY_LAST_SOURCE, null) == YoutubeCookieSource.DEFAULT.label) {
+            edit.remove(KEY_LAST_SOURCE).remove(KEY_LAST_RESULT).remove(KEY_LAST_TIME).remove(KEY_REFRESH)
+        }
+        edit.commit()
+        CookieSessionCheck.clearDead(ctx, defaultCookiesFile(ctx))
+    }
+
     /** Drop only the obsolete, unversioned built-in copy. Preserve retirement and named sets. */
     private fun migrateLegacyDefault(ctx: Context): Boolean {
         val prefs = prefs(ctx)
         if (prefs.getInt(KEY_DEFAULT_GENERATION, 0) >= DEFAULT_GENERATION) return true
         val target = defaultCookiesFile(ctx)
         if (target.exists() && !target.delete()) return false
+        clearDefaultResult(ctx)
         return prefs.edit().putInt(KEY_DEFAULT_GENERATION, DEFAULT_GENERATION).commit()
     }
 
@@ -187,6 +201,9 @@ object CookieStore {
             val current = runCatching { if (target.isFile) target.readBytes() else null }.getOrNull()
             if (current == null || !current.contentEquals(bundled)) {
                 if (!atomicReplace(target, bundled)) return@synchronized null
+                clearDefaultResult(ctx)
+            } else if (prefs(ctx).getInt(KEY_DEFAULT_GENERATION, 0) < DEFAULT_GENERATION) {
+                clearDefaultResult(ctx)
             }
             prefs(ctx).edit().putInt(KEY_DEFAULT_GENERATION, DEFAULT_GENERATION).commit()
             return@synchronized target

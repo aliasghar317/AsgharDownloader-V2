@@ -49,7 +49,7 @@
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
                 android:paddingBottom="8dp"
-                android:text="YouTube checks the IP address as well as the cookies. A VPN changes the IP, which is why the built-in cookies can stop working. Keep your own cookie sets here and switch to the one that works with the VPN you are using."
+                android:text="VPN-on downloads require cookies. YouTube checks the IP address as well as the cookies; if the built-in set is missing or blocked, import or paste your own Netscape cookies.txt set here."
                 android:textColor="#9CA3AF"
                 android:textSize="12sp" />
 
@@ -94,7 +94,7 @@
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
                 android:paddingBottom="6dp"
-                android:text="No custom sets yet. Import a file or paste cookies below to create one."
+                android:text="No custom sets yet. Import a file or paste cookies below to create one for VPN downloads."
                 android:textColor="#6B7280"
                 android:textSize="12sp" />
 

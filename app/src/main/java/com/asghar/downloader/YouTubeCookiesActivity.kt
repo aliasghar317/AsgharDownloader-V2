@@ -45,6 +45,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
     private lateinit var btnSave: Button
     private lateinit var btnImport: Button
     private lateinit var btnPaste: Button
+    private lateinit var btnVerify: Button
     private lateinit var tvCookieError: TextView
     private lateinit var btnClear: Button
     private lateinit var btnRestoreDefault: Button
@@ -69,6 +70,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
     private var forcePasteBoxOpen: Boolean = false
     private var verificationMessage: String = ""
     private var verificationGeneration = 0
+    private var verifying = false
 
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importFile(uri)
@@ -89,6 +91,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         btnSave = findViewById(R.id.btnSave)
         btnImport = findViewById(R.id.btnImport)
         btnPaste = findViewById(R.id.btnPaste)
+        btnVerify = findViewById(R.id.btnVerify)
         tvCookieError = findViewById(R.id.tvCookieError)
         etCookies.transformationMethod = PasswordTransformationMethod.getInstance()
         etCookies.addTextChangedListener(object : TextWatcher {
@@ -172,6 +175,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
             refreshStatus()
             etCookies.post { etCookies.requestFocus() }
         }
+        btnVerify.setOnClickListener { verifyCookies(manual = true) }
 
         btnClear.setOnClickListener {
             // The original behaviour of this button: it removes the cookies
@@ -246,6 +250,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
     private fun selectSet(name: String) {
         selectedSet = name
         verificationGeneration++
+        verifying = false
         verificationMessage = ""
         tvCookieError.visibility = View.GONE
         forcePasteBoxOpen = etCookies.text?.isNotBlank() == true
@@ -265,6 +270,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
      */
     private fun applyClear(target: String) {
         verificationGeneration++
+        verifying = false
         verificationMessage = ""
         tvCookieError.visibility = View.GONE
         when (target) {
@@ -360,6 +366,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         val names = CookieStore.listCustomNames(this)
         val defaultHealth = CookieStore.defaultHealth(this)
         val vpn = isVpnActive(this)
+        btnVerify.isEnabled = vpn && !verifying
 
         // ---- list of the custom sets ----
         cookieSetsContainer.removeAllViews()
@@ -414,6 +421,9 @@ class YouTubeCookiesActivity : AppCompatActivity() {
                     tvCookieBadge.setTextColor(0xFF22C55E.toInt())
                 }
             }
+        } else if (defaultHealth.usable && !defaultHealth.signedIn) {
+            tvCookieBadge.text = "COOKIES ADDED⚠️"
+            tvCookieBadge.setTextColor(0xFFF59E0B.toInt())
         } else if (defaultHealth.usable) {
             tvCookieBadge.text = "COOKIES ADDED✅"
             tvCookieBadge.setTextColor(0xFF22C55E.toInt())
@@ -452,7 +462,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
                 }
             )
             tvCookieStatusSub.text = buildString {
-                if (isVpnActive(this@YouTubeCookiesActivity)) append("VPN connected: selected cookies are used directly.\n")
+                if (isVpnActive(this@YouTubeCookiesActivity)) append("VPN connected: selected cookies are used directly. Verify checks playable video formats.\n")
                 else append("VPN off: downloads use no cookies. Saved sets are used only with a VPN.\n")
                 if (active.isNotEmpty()) append("Selected set: \"$active\".\n")
                 else append("Built-in cookies are selected for VPN downloads.\n")
@@ -536,22 +546,31 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         etCookies.setText("")
         forcePasteBoxOpen = false
         verificationMessage = ""
-        val generation = ++verificationGeneration
+        verificationGeneration++
+        verifying = false
         refreshStatus()
-        val pending = YoutubeCookieVerification.hasLastFailure() && isVpnActive(this)
-        if (pending) {
-            verificationMessage = "Verifying cookies…"
-            refreshStatus()
-        }
-        val started = YoutubeCookieVerification.verifyLastFailure(this) { _, message ->
+        if (YoutubeCookieVerification.hasLastFailure() && isVpnActive(this)) verifyCookies(manual = false)
+    }
+
+    private fun verifyCookies(manual: Boolean) {
+        if (verifying) return
+        val generation = ++verificationGeneration
+        verificationMessage = "Verifying cookies…"
+        verifying = true
+        refreshStatus()
+        val callback: (Boolean, String) -> Unit = { _, message ->
             runOnUiThread {
                 if (isFinishing || isDestroyed || generation != verificationGeneration) return@runOnUiThread
+                verifying = false
                 verificationMessage = message
                 refreshStatus()
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             }
         }
-        if (pending && !started) {
+        val started = if (manual) YoutubeCookieVerification.verifySelected(this, callback)
+            else YoutubeCookieVerification.verifyLastFailure(this, callback)
+        if (!started) {
+            verifying = false
             verificationMessage = ""
             refreshStatus()
         }
@@ -615,6 +634,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
                 if (selectedSet == name) {
                     selectedSet = ""
                     verificationGeneration++
+                    verifying = false
                     verificationMessage = ""
                 }
                 Toast.makeText(this@YouTubeCookiesActivity, "\"$name\" removed.", Toast.LENGTH_SHORT).show()

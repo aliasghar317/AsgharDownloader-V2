@@ -285,6 +285,17 @@
                         android:textAllCaps="false"
                         android:textColor="#FFFFFF"
                         android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnVerify"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/pause_button_bg"
+                        android:text="Verify cookies"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp" />
                 </LinearLayout>
             </FrameLayout>
 

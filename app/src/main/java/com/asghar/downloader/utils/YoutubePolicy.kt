@@ -18,7 +18,7 @@ fun isYoutubeUrl(url: String): Boolean = try {
 
 enum class YoutubeErrorCode {
     COOKIES_ROTATED, BOT_CHECK, AGE_RESTRICTED, PRIVATE_OR_MEMBERS, REGION_BLOCKED,
-    UNAVAILABLE, HTTP_403, RATE_LIMITED, JS_CHALLENGE, NETWORK, OTHER
+    UNAVAILABLE, FORMATS_UNAVAILABLE, HTTP_403, RATE_LIMITED, JS_CHALLENGE, NETWORK, OTHER
 }
 
 /** Ordered classification of raw yt-dlp output; age checks must never become bot retries. */
@@ -50,6 +50,8 @@ fun classifyYoutubeError(raw: String?): YoutubeErrorCode {
         text.contains("embedding has been disabled") || Regex("""\b152\s*[-–—]\s*18\b""").containsMatchIn(text) ||
         text.contains("http error 404") || text.contains("404 not found") ||
         (text.contains("not available") && !text.contains("format"))
+    val formatsUnavailable = text.contains("requested format is not available") || text.contains("no video formats found") ||
+        text.contains("no playable formats") || text.contains("only images are available") || text.contains("no formats found")
     val forbidden = Regex("""\b403\b""").containsMatchIn(text) || text.contains("forbidden")
     val rate = Regex("""\b429\b""").containsMatchIn(text) || text.contains("too many requests") ||
         text.contains("rate limit") || text.contains("rate-limit") || text.contains("rate_limited") ||
@@ -79,6 +81,7 @@ fun classifyYoutubeError(raw: String?): YoutubeErrorCode {
         age -> YoutubeErrorCode.AGE_RESTRICTED
         privateVideo -> YoutubeErrorCode.PRIVATE_OR_MEMBERS
         region -> YoutubeErrorCode.REGION_BLOCKED
+        formatsUnavailable -> YoutubeErrorCode.FORMATS_UNAVAILABLE
         unavailable -> YoutubeErrorCode.UNAVAILABLE
         forbidden -> YoutubeErrorCode.HTTP_403
         rate -> YoutubeErrorCode.RATE_LIMITED
@@ -215,6 +218,9 @@ fun youtubeFailureMessage(
         code == YoutubeErrorCode.UNAVAILABLE -> "Video unavailable" to
             (if (vpn && retryableCookieUnavailable(raw)) "YouTube refused this player route. Try another VPN/connection or import fresh cookies in YouTube Sign-in, then retry."
             else "Check the link or try again later.")
+        code == YoutubeErrorCode.FORMATS_UNAVAILABLE -> "No playable YouTube format" to
+            (if (vpn) "YouTube returned no playable stream on the cookie routes. Try another VPN/connection or quality; fresh cookies may help. This does not by itself mean your cookies expired."
+            else "Retry, or try another quality.")
         code == YoutubeErrorCode.HTTP_403 -> "YouTube refused the request (HTTP 403)" to
             (if (vpn) "Retry, or import logged-in cookies; they may help."
             else "Retry or try another connection. Cookies are not used without a VPN.")

@@ -1,8 +1,9 @@
-The optional bundled YouTube default is intentionally not tracked in this public repository.
+The public APK bundles default_youtube_cookies.txt as its default YouTube cookie set.
+The file is a Netscape export supplied for distribution with this app. It is not a
+password, but its session cookies can grant account access; anyone who receives the
+APK can extract them. Use a disposable account if sharing it, and replace or revoke
+this export when it is no longer intended to be shared.
 
-For a private build only, copy a Netscape cookies.txt export to:
-  app/src/main/assets/cookies/default_youtube_cookies.txt
-
-This filename is ignored by Git. Do not publish an APK containing personal account cookies.
-Public builds without this asset use no default; import or paste a set in YouTube Sign-in.
-Connected VPNs require cookies; VPN-off YouTube downloads remain anonymous.
+Cookies are only used for YouTube when Android reports a connected VPN. VPN-off
+YouTube downloads remain anonymous. Users can import or paste their own Netscape
+cookies.txt export to replace the selected default on their own device.

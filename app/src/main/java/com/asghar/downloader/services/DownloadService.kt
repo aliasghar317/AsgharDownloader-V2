@@ -70,6 +70,7 @@ class DownloadService : Service() {
             "youtube:player_client=web_embedded;player_skip=configs,initial_data"
         private const val COOKIE_RECOVERY_SUFFIX = YoutubeCookieRoutes.RECOVERY_SUFFIX
         private const val COOKIE_JSLESS_SUFFIX = YoutubeCookieRoutes.JSLESS_SUFFIX
+        private const val COOKIE_TV_SUFFIX = YoutubeCookieRoutes.TV_SUFFIX
         private const val LEGACY_YOUTUBE_CLIENTS = "web"
 
         private fun isNoCookiesAttempt(name: String) =
@@ -510,6 +511,7 @@ class DownloadService : Service() {
         var intendedSource = initial.intendedSource
         var intendedName = initial.intendedName
         var retry = false
+        var cookieRetries = 0
         var cookieRecovery = ""
         var anonymousRoute = NO_COOKIES
         var attemptIndex = 0
@@ -523,6 +525,8 @@ class DownloadService : Service() {
             intendedSource = selection.intendedSource
             intendedName = selection.intendedName
             cookieRecovery = ""
+            cookieRetries = 0
+            retry = false
             anonymousRoute = NO_COOKIES
         }
 
@@ -542,12 +546,14 @@ class DownloadService : Service() {
             val info = YoutubeResumeCache.infoRoute(workDir)
             fun matches(value: String?): Boolean = if (selection.source == YoutubeCookieSource.NONE)
                 value != null && isNoCookiesAttempt(value) else value != null && value in setOf(
-                    selection.route, selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX)
+                    selection.route, selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX,
+                    selection.route + COOKIE_TV_SUFFIX)
             val candidate = if (matches(info)) info else if (matches(saved)) saved else null
             if (selection.source != YoutubeCookieSource.NONE && candidate != null) {
                 cookieRecovery = when (candidate) {
                     selection.route + COOKIE_RECOVERY_SUFFIX -> COOKIE_RECOVERY_SUFFIX
                     selection.route + COOKIE_JSLESS_SUFFIX -> COOKIE_JSLESS_SUFFIX
+                    selection.route + COOKIE_TV_SUFFIX -> COOKIE_TV_SUFFIX
                     else -> ""
                 }
             }
@@ -666,11 +672,13 @@ class DownloadService : Service() {
                     YoutubeCookieRoutes.retrySuffix(cookieRecovery, code, raw) else null
                 val anonymousRetry = source == YoutubeCookieSource.NONE && !activeVpn &&
                     (code == YoutubeErrorCode.NETWORK || code == YoutubeErrorCode.JS_CHALLENGE || code == YoutubeErrorCode.BOT_CHECK)
-                if ((cookieRetry != null || anonymousRetry) && !retry && !f.transferStarted) {
+                val canRetry = if (cookieRetry != null) cookieRetries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES else !retry
+                if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted) {
                     retry = true
                     if (cookieRetry != null) {
-                        // Keep the selected cookies; an embedded generic failure can be a
-                        // player restriction, not proof that the video or cookies are dead.
+                        // Keep the selected cookies. The TV route is used when the web
+                        // clients return only storyboards or no downloadable formats.
+                        cookieRetries++
                         cookieRecovery = cookieRetry
                     } else {
                         // VPN off is always anonymous, including bot and JavaScript failures.

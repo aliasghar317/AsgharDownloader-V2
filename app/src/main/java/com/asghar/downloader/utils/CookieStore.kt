@@ -20,7 +20,7 @@ object CookieStore {
     private const val PREFS = "cookie_store_prefs"
     private const val KEY_DEFAULT_RETIRED = "default_cookies_retired"
     private const val KEY_DEFAULT_GENERATION = "default_cookie_generation"
-    private const val DEFAULT_GENERATION = 2
+    private const val DEFAULT_GENERATION = 3
     private const val KEY_ACTIVE_CUSTOM = "active_custom_set"
     private const val KEY_CUSTOM_NAMES = "custom_set_names"
     private const val KEY_LAST_SOURCE = "last_source"
@@ -162,7 +162,7 @@ object CookieStore {
         health(YoutubeCookieFormat.validate(text), YoutubeCookieSource.DEFAULT, true)
     }
 
-    /** The optional asset is private to builds that include it; never log its contents. */
+    /** The public build bundles this default; never log its contents or expose them in the UI. */
     private fun bundledDefault(ctx: Context): ByteArray? {
         val raw = runCatching { ctx.assets.open(DEFAULT_COOKIES_ASSET).use { it.readBytes() } }.getOrNull() ?: return null
         if (raw.size > 2 * 1024 * 1024) return null

@@ -49,8 +49,8 @@ def main():
     print('1) authenticated routes are distinct and do not reuse an unavailable webpage player')
     check('standard web is primary and embedded is recovery', primary == 'web' and recovery == 'web_embedded')
     check('both clients support cookies', 'PRIMARY_CLIENT' in routes and 'RECOVERY_CLIENT' in routes)
-    check('only the standard web primary explicitly skips the webpage player response',
-          'webpage_skip=player_response' in routes and routes.count('webpage_skip=player_response') == 1)
+    check('the standard web and TV format routes explicitly skip the webpage player response',
+          'webpage_skip=player_response' in routes and routes.count('webpage_skip=player_response') == 2)
     check('the JS-less retry uses the distinct embedded client without a webpage',
           'route.endsWith(JSLESS_SUFFIX)' in routes and 'player_client=$RECOVERY_CLIENT;player_skip=configs,webpage,initial_data,js' in routes)
     check('download and verification share the same options', 'YoutubeCookieRoutes.args(cookieSet)' in service and
@@ -62,8 +62,9 @@ def main():
           'video does not exist' in policy and 'http error 404' in policy and 'return !terminal' in policy)
     check('the screenshot error and embedded refusals are recognized', '152' in policy and '18' in policy and
           'playback on other websites has been disabled' in policy and 'embedding has been disabled' in policy)
-    check('a retry is bounded and never follows transferred bytes', 'if ((cookieRetry != null || anonymousRetry) && !retry && !f.transferStarted)' in service and
-          'cookieRecovery = cookieRetry' in service and 'var retried = false' in verification)
+    check('cookie retries are bounded and never follow transferred bytes', 'cookieRetries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in service and
+          'if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted)' in service and
+          'cookieRecovery = cookieRetry' in service and 'retries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in verification)
     check('VPN is checked synchronously by provider, download and verification', 'vpn && isVpnActive(ctx)' in provider and
           'isVpnActive(this)' in service and 'isVpnActive(app)' in verification and 'selection.source != YoutubeCookieSource.NONE' in verification)
     activity = read('YouTubeCookiesActivity.kt')
@@ -76,10 +77,15 @@ def main():
         sys.path.insert(0, str(ARCHIVE))
     from yt_dlp import YoutubeDL, parse_options
     from yt_dlp.cookies import YoutubeDLCookieJar
-    from yt_dlp.extractor.youtube._base import INNERTUBE_CLIENTS
+    from yt_dlp.extractor.youtube._base import INNERTUBE_CLIENTS, StreamingProtocol
     from yt_dlp.extractor.youtube._video import YoutubeIE
+    format_client = constant(routes, 'FORMAT_CLIENT')
+    check('the TV format fallback supports cookies and needs no GVS token', format_client == 'tv_downgraded' and
+          INNERTUBE_CLIENTS[format_client]['SUPPORTS_COOKIES'] and
+          not INNERTUBE_CLIENTS[format_client]['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required)
     for client, skip, skip_webpage in ((primary, 'configs,initial_data', True), (recovery, 'configs,initial_data', False),
-                                       (recovery, 'configs,webpage,initial_data,js', False)):
+                                       (recovery, 'configs,webpage,initial_data,js', False),
+                                       (format_client, 'configs,initial_data', True)):
         value = options(client, skip, skip_webpage)
         parsed = parse_options(['--extractor-args', value]).ydl_opts['extractor_args']['youtube']
         check(f'{client} options parse ({skip})', parsed['player_client'] == [client] and
@@ -88,6 +94,31 @@ def main():
         check(f'{client} supports cookies', INNERTUBE_CLIENTS[client]['SUPPORTS_COOKIES'])
     ie = YoutubeIE(YoutubeDL({'quiet': True, 'extractor_args': {'youtube': {'webpage_skip': ['player_response']}}}))
     check('yt-dlp itself skips the webpage player response when requested', 'player_response' in ie._skipped_webpage_data)
+    check('no-format failures trigger a distinct TV retry and never become cookie rotation',
+          'YoutubeErrorCode.FORMATS_UNAVAILABLE -> if (current == TV_SUFFIX) null else TV_SUFFIX' in routes and
+          'text.contains("requested format is not available")' in policy and
+          'code == YoutubeErrorCode.FORMATS_UNAVAILABLE' in policy)
+    opts = parse_options(['--simulate', '--skip-download', '--no-check-formats', '-f',
+                          'bestvideo[height<=720]+bestaudio/best[height<=720]/best', '--print',
+                          'video:ASGHAR_COOKIE_PLAYABLE:%(format_id)s', '--quiet', '--no-warnings']).ydl_opts
+    def simulated(formats):
+        output = []
+        with YoutubeDL(opts) as ydl:
+            ydl.to_stdout = lambda text, *args, **kwargs: output.append(str(text))
+            try:
+                ydl.process_ie_result({'id': 'fixture', 'title': 'fixture', 'extractor': 'fixture',
+                                       'webpage_url': 'https://example.invalid/fixture', 'formats': formats})
+            except Exception as error:
+                return output, str(error)
+        return output, ''
+    storyboard = {'format_id': 'sb0', 'url': 'https://example.invalid/sb', 'ext': 'mhtml',
+                  'protocol': 'mhtml', 'vcodec': 'none', 'acodec': 'none'}
+    playable = {'format_id': '18', 'url': 'https://example.invalid/18', 'ext': 'mp4', 'protocol': 'https',
+                'vcodec': 'avc1', 'acodec': 'mp4a', 'height': 360}
+    check('storyboards alone reproduce the screenshot error and never emit a playable marker',
+          simulated([storyboard])[0] == [] and 'Requested format is not available' in simulated([storyboard])[1])
+    check('a playable format emits the verification marker even in simulation',
+          simulated([playable]) == (['ASGHAR_COOKIE_PLAYABLE:18'], ''))
     header = '# Netscape HTTP Cookie File\n'
     rows = ('#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t4102444800\tLOGIN_INFO\tfixture-login\n'
             '.youtube.com\tTRUE\t/\tTRUE\t4102444800\tSAPISID\tfixture-auth\n')
@@ -101,7 +132,7 @@ def main():
         check('the bundled extractor recognizes a synthetic imported login', YoutubeIE(ydl)._has_auth_cookies)
 
     print('3) obsolete defaults migrate without affecting named sets or retirement')
-    check('a generation invalidates unversioned defaults', 'DEFAULT_GENERATION = 2' in store and 'KEY_DEFAULT_GENERATION' in store and
+    check('a generation invalidates unversioned defaults', 'DEFAULT_GENERATION = 3' in store and 'KEY_DEFAULT_GENERATION' in store and
           'prefs.getInt(KEY_DEFAULT_GENERATION, 0) >= DEFAULT_GENERATION' in store)
     check('a bundled replacement is validated and atomically replaces an existing copy', 'bundledDefault(ctx)' in store and
           'YoutubeCookieFormat.validate(raw.toString(Charsets.UTF_8))' in store and
@@ -119,9 +150,8 @@ def main():
     config = json.loads((ROOT / 'remote-config.json').read_text(encoding='utf-8'))
     check('public settings do not point at account cookies', not config.get('cookies_url'))
     asset = 'app/src/main/assets/cookies/default_youtube_cookies.txt'
-    check('the optional default is ignored by Git', asset in (ROOT / '.gitignore').read_text(encoding='utf-8'))
-    tracked = subprocess.run(['git', 'ls-files', '--', asset], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-    check('no account cookie asset is tracked', not tracked)
+    check('the public default is not ignored by Git', asset not in (ROOT / '.gitignore').read_text(encoding='utf-8'))
+    check('the public default is present for every build', (ROOT / asset).is_file())
 
     if FAILURES:
         print(f'FAILED: {len(FAILURES)} check(s): {", ".join(FAILURES)}')

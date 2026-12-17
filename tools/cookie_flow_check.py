@@ -433,7 +433,7 @@ def main():
               'request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))' in request)
         check("the cookie primary is the standard web client", cookie_clients == "web")
         check("cookie recovery uses a distinct embedded client", cookie_recovery == "web_embedded")
-        check("the cookie route does not queue web_creator or TV clients", not {"web_creator", "tv", "tv_samsung", "tv_downgraded"}.intersection((cookie_clients + "," + cookie_recovery).split(",")))
+        check("the cookie primary and embedded route do not queue web_creator or TV clients", not {"web_creator", "tv", "tv_samsung", "tv_downgraded"}.intersection((cookie_clients + "," + cookie_recovery).split(",")))
         check("the cookie fallback does not pass clients yt-dlp strips for authenticated cookies",
               not {"android", "ios", "visionos"}.intersection(cookie_clients.split(",")))
         check("the final anonymous legacy fallback is distinct from primary and recovery", legacy_clients == "web")
@@ -467,7 +467,8 @@ def main():
         check("VPN-off ignores even a selected custom set", 'CookieProvider.forVpn(this, connected)' in youtube and
               'CookieProvider.none()' in youtube and 'vpn || CookieStore.activeCustomNamePublic' not in src)
         check("the bot retry is immediate and bounded", 'code == YoutubeErrorCode.BOT_CHECK' in youtube and
-              'if ((cookieRetry != null || anonymousRetry) && !retry && !f.transferStarted)' in youtube and
+              'if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted)' in youtube and
+              'cookieRetries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in youtube and
               'retry = true' in youtube and 'starting()' in youtube and 'Thread.sleep' not in youtube)
         check("a pre-transfer network timeout tries a distinct anonymous client once", 'code == YoutubeErrorCode.NETWORK' in youtube and
               'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in youtube and
@@ -523,7 +524,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.04 build 37", 'versionCode 37' in gradle and 'versionName "0.04"' in gradle)
+        check("the release is version 0.04 build 38", 'versionCode 38' in gradle and 'versionName "0.04"' in gradle)
 
         print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()

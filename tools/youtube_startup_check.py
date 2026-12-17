@@ -73,9 +73,10 @@ def main():
           'if (mode == "fast") 12_000L else 30_000L' in run_pass and
           'request.addOption("--extractor-retries", "0")' in request and
           'request.addOption("--socket-timeout", if (fast) "6" else "12")' in request)
-    check('bot checks and pre-transfer network timeouts share one bounded retry',
+    check('bot checks and pre-transfer network timeouts have bounded retries',
           'code == YoutubeErrorCode.BOT_CHECK' in execute and 'code == YoutubeErrorCode.NETWORK' in execute and
-          'if ((cookieRetry != null || anonymousRetry) && !retry && !f.transferStarted)' in execute and
+          'if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted)' in execute and
+          'cookieRetries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in execute and
           'retry = true' in execute and 'Thread.sleep' not in execute)
 
     print('2) resume uses the working route and stable partial filenames')

@@ -16,6 +16,9 @@ import kotlin.concurrent.thread
 /** In-memory last failure and one metadata-only verification after a valid import. */
 object YoutubeCookieVerification {
     private val lastFailedUrl = AtomicReference<String?>(null)
+    private val running = AtomicBoolean(false)
+    private const val TEST_URL = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+    private const val PLAYABLE_MARK = "ASGHAR_COOKIE_PLAYABLE:"
 
     fun hasLastFailure(): Boolean = !lastFailedUrl.get().isNullOrBlank()
 
@@ -38,12 +41,30 @@ object YoutubeCookieVerification {
 
     /** Consumes the URL once, so rapid imports cannot start duplicate verifications. */
     fun verifyLastFailure(context: Context, callback: (Boolean, String) -> Unit): Boolean {
-        val app = context.applicationContext
-        if (!isVpnActive(app)) return false
+        if (!isVpnActive(context) || running.get()) return false
         val url = lastFailedUrl.getAndSet(null) ?: return false
+        return start(context, url, callback)
+    }
+
+    /** Explicit verification uses the last failure if available, otherwise a public YouTube video. */
+    fun verifySelected(context: Context, callback: (Boolean, String) -> Unit): Boolean {
+        if (!isVpnActive(context)) {
+            callback(false, "Connect a VPN to verify YouTube cookies. VPN-off downloads do not use cookies.")
+            return false
+        }
+        return start(context, lastFailedUrl.get() ?: TEST_URL, callback)
+    }
+
+    private fun start(context: Context, url: String, callback: (Boolean, String) -> Unit): Boolean {
+        val app = context.applicationContext
+        if (!running.compareAndSet(false, true)) {
+            callback(false, "Cookie verification is already running.")
+            return true
+        }
         val selection = CookieProvider.forVpn(app, true)
         val run = if (selection.source != YoutubeCookieSource.NONE) CookieProvider.open(app, selection) else null
         if (run == null) {
+            running.set(false)
             if (!isVpnActive(app)) return false
             callback(false, "Cookies could not be verified. Import a valid Netscape cookies.txt file and try again.")
             return true
@@ -55,7 +76,7 @@ object YoutubeCookieVerification {
                     return@thread
                 }
                 var suffix = ""
-                var retried = false
+                var retries = 0
                 while (true) {
                     if (!isVpnActive(app)) {
                         callback(false, "Verification skipped: cookies are only used when a VPN is connected.")
@@ -81,12 +102,13 @@ object YoutubeCookieVerification {
                         }
                         run.commitIfChanged()
                         CookieStore.recordResult(app, selection.source, selection.name, "OK", selection.health?.validation(), false)
-                        callback(true, "Cookies accepted by YouTube")
+                        callback(true, "Playable video formats found with the selected cookies")
                         return@thread
                     }
-                    val next = if (!retried) YoutubeCookieRoutes.retrySuffix(suffix, code, detail) else null
+                    val next = if (retries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES)
+                        YoutubeCookieRoutes.retrySuffix(suffix, code, detail) else null
                     if (next != null && isVpnActive(app)) {
-                        retried = true
+                        retries++
                         suffix = next
                         continue
                     }
@@ -98,6 +120,7 @@ object YoutubeCookieVerification {
                 callback(false, youtubeFailureMessage(classifyYoutubeError(e.message), e.message, vpn = isVpnActive(app)).render())
             } finally {
                 run.close()
+                running.set(false)
             }
         }
         return true
@@ -112,6 +135,7 @@ object YoutubeCookieVerification {
         val warning = AtomicReference("")
         val stage = AtomicReference("")
         val rotation = AtomicReference("")
+        val playable = AtomicBoolean(false)
         val timedOut = AtomicBoolean(false)
         val timeoutAt = AtomicLong(0L)
         val jsDeadlineScheduled = AtomicBoolean(false)
@@ -127,6 +151,8 @@ object YoutubeCookieVerification {
             val request = YoutubeDLRequest(url)
             request.addOption("--simulate")
             request.addOption("--skip-download")
+            request.addOption("-f", "bestvideo[height<=720]+bestaudio/best[height<=720]/best")
+            request.addOption("--print", "video:$PLAYABLE_MARK%(format_id)s")
             request.addOption("--no-playlist")
             request.addOption("--no-update")
             request.addOption("--no-check-formats")
@@ -148,7 +174,11 @@ object YoutubeCookieVerification {
             val result = FutureTask<Unit> {
                 YoutubeDL.getInstance().execute(request, processId, true) { _, _, line ->
                     val text = line.orEmpty().trim()
-                    if (text.contains("ERROR:", true)) raw.set(text)
+                    if (text.startsWith(PLAYABLE_MARK)) {
+                        val format = text.removePrefix(PLAYABLE_MARK).trim()
+                        if (format.isNotBlank() && format != "NA" && !format.startsWith("sb")) playable.set(true)
+                    }
+                    if (text.startsWith("ERROR:", true)) raw.set(text)
                     val code = classifyYoutubeError(text)
                     if ((text.startsWith("WARNING:", true) && code in setOf(YoutubeErrorCode.NETWORK, YoutubeErrorCode.JS_CHALLENGE)) ||
                         text.contains("ASGHAR_JS_TIMEOUT")) warning.set(text)
@@ -185,7 +215,10 @@ object YoutubeCookieVerification {
                     throw e.cause ?: e
                 }
             }
-            return outcome(success = !timedOut.get() && rotation.get().isBlank())
+            if (!timedOut.get() && rotation.get().isBlank() && !playable.get() && raw.get().isBlank()) {
+                raw.set("Requested format is not available. No playable video format was returned.")
+            }
+            return outcome(success = !timedOut.get() && rotation.get().isBlank() && playable.get())
         } catch (e: Exception) {
             val diagnostic = if (raw.get().isBlank() && e.message.isNullOrBlank()) warning.get() else raw.get()
             val text = listOf(diagnostic, e.message.orEmpty()).filter { it.isNotBlank() }.distinct().joinToString("\n")

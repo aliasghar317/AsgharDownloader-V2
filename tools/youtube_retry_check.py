@@ -60,7 +60,7 @@ def main():
           'selection = available' not in execute)
     check("a retry cannot continue after pause or cancellation", 'if (!current() || paused()) return null' in execute)
     check("a network fallback is distinct, bounded and never retries transferred bytes", 'code == YoutubeErrorCode.NETWORK' in retry_condition and
-          '!retry && !f.transferStarted' in retry_condition and
+          'canRetry && !f.transferStarted' in execute and 'cookieRetries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in execute and
           'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in execute and
           'NO_COOKIES_WEBPAGE else NO_COOKIES_RECOVERY' in execute)
     check("custom cookies are primary only on a real connected VPN", 'CookieProvider.forVpn(this, vpn)' in execute and

@@ -16,7 +16,8 @@ class YoutubePolicyTest {
         assertTrue(retryableCookieUnavailable(refusal))
         val message = youtubeFailureMessage(YoutubeErrorCode.UNAVAILABLE, refusal, vpn = true)
         assertEquals("-Ecn2pbTcFU: This video is unavailable. Error code: 152 - 18", message.details)
-        assertTrue(message.action.contains("does not by itself mean your cookies expired"))
+        assertTrue(message.action.contains("Try another VPN/connection"))
+        assertFalse(message.action.contains("cookies expired"))
         assertFalse(message.action.contains("import fresh cookies"))
         val combined = "$refusal\nERROR: [youtube] No video formats found"
         assertEquals(YoutubeErrorCode.UNAVAILABLE, classifyYoutubeError(combined))
@@ -80,6 +81,50 @@ class YoutubePolicyTest {
         assertEquals("Network error • Action: Retry.", DownloadStatusText.forRow("Network error\nDetails:\nAction: Retry."))
     }
 
+    @Test fun cookieWarningNeverHidesAConcreteFailure() {
+        val warning = "WARNING: [youtube] The provided YouTube account cookies are no longer valid. They have likely been rotated in the browser as a security measure."
+        assertTrue(youtubeDiagnosticRank("ERROR: HTTP Error 403: Forbidden") < youtubeDiagnosticRank("ERROR: Requested format is not available"))
+        assertTrue(youtubeDiagnosticRank("ERROR: Requested format is not available") < youtubeDiagnosticRank(warning))
+        assertTrue(youtubeDiagnosticRank("ERROR: Age-restricted video") < youtubeDiagnosticRank("ERROR: Sign in to confirm you're not a bot"))
+        assertEquals(YoutubeErrorCode.HTTP_403, classifyYoutubeError("$warning\nERROR: HTTP Error 403: Forbidden"))
+        assertEquals(YoutubeErrorCode.FORMATS_UNAVAILABLE, classifyYoutubeError("$warning\nERROR: Requested format is not available"))
+        assertEquals(YoutubeErrorCode.NETWORK, classifyYoutubeError("$warning\nERROR: unable to download webpage: timed out"))
+        assertEquals(YoutubeErrorCode.BOT_CHECK, classifyYoutubeError("$warning\nERROR: Sign in to confirm you're not a bot"))
+        assertEquals("HTTP Error 403: Forbidden", sanitizeYoutubeError("$warning\nERROR: HTTP Error 403: Forbidden\nERROR: No video formats found"))
+        assertEquals("yt-dlp reported that the YouTube login cookie was cleared during the request.", sanitizeYoutubeError(warning))
+        assertEquals(YoutubeErrorCode.OTHER, classifyYoutubeError("This does not by itself mean your cookies expired."))
+        val message = youtubeFailureMessage(YoutubeErrorCode.COOKIES_ROTATED, warning, vpn = true)
+        assertFalse(message.title.contains("expired"))
+        assertFalse(message.action.contains("expired"))
+    }
+
+    @Test fun anonymousFallbackIsAvailableAfterCookieFailureOnVpnOnly() {
+        assertTrue(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false))
+        assertTrue(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.CUSTOM, false, false))
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(false, YoutubeCookieSource.CUSTOM, false, false))
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.NONE, false, false))
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, true, false))
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, true))
+        assertTrue(YoutubeCookieRoutes.args("").contains("player_skip=configs,webpage,initial_data"))
+        assertTrue(YoutubeCookieRoutes.args(YoutubeCookieRoutes.RECOVERY_SUFFIX).contains("player_skip=configs,initial_data"))
+    }
+
+    @Test fun liveStagesIdentifyTheActualWorkInsteadOfGenericPreparation() {
+        assertEquals("YouTube player API", youtubeStage("[youtube] abc: Downloading web embedded player API JSON"))
+        assertEquals("YouTube player script", youtubeStage("[youtube] abc: Downloading player 12345678-main"))
+        assertEquals("YouTube JavaScript challenge", youtubeStage("ASGHAR_JS_START"))
+        assertEquals("YouTube extraction", youtubeStage("ASGHAR_JS_END"))
+        assertEquals("video stream", youtubeStage("[download] Destination: video.mp4"))
+    }
+
+    @Test fun oldCookieExpiryWordingIsNotDisplayedOnFailedRows() {
+        val stored = "Video unavailable\nAction: Try another VPN/connection or retry later; this does not by itself mean your cookies expired.\nDetails: HTTP Error 403: Forbidden"
+        val row = DownloadStatusText.forRow(stored)
+        assertTrue(row.startsWith("HTTP Error 403: Forbidden"))
+        assertTrue(row.contains("Try another VPN/connection"))
+        assertFalse(row.contains("cookies expired"))
+    }
+
     @Test fun anonymousPolicyAndSanitizationRemainSeparate() {
         assertTrue(isYoutubeUrl("https://www.youtube.com/watch?v=-Ecn2pbTcFU"))
         assertTrue(isYoutubeUrl("https://youtu.be/-Ecn2pbTcFU"))
@@ -91,7 +136,7 @@ class YoutubePolicyTest {
         assertFalse(youtubeFailureMessage(YoutubeErrorCode.UNAVAILABLE, refusal, vpn = false).action.contains("cookies expired"))
         assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.HTTP_403, "HTTP Error 403: Forbidden"))
         assertEquals(YoutubeCookieRoutes.WEB_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeErrorCode.HTTP_403, "HTTP Error 403: Forbidden"))
-        assertTrue(youtubeFailureMessage(YoutubeErrorCode.HTTP_403, "HTTP Error 403", vpn = true).action.contains("does not by itself mean your cookies expired"))
+        assertFalse(youtubeFailureMessage(YoutubeErrorCode.HTTP_403, "HTTP Error 403", vpn = true).action.contains("cookies expired"))
         assertTrue(youtubeFailureMessage(YoutubeErrorCode.BOT_CHECK, "Sign in to confirm you're not a bot", vpn = true).action.contains("VPN IP"))
         assertEquals(YoutubeCookieRoutes.JSLESS_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.NETWORK, "ASGHAR_TIMEOUT"))
         assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.JSLESS_SUFFIX, YoutubeErrorCode.NETWORK, "ASGHAR_TIMEOUT"))

@@ -8,19 +8,25 @@ import android.util.Log
 import org.json.JSONObject
 import java.io.File
 
+/** A VPN transport plus an Android-connected interface/capability, never a configured app or IP guess. */
+internal fun connectedVpnNetwork(vpnTransport: Boolean, validated: Boolean, internet: Boolean, interfaceName: String?): Boolean =
+    vpnTransport && (validated || internet || !interfaceName.isNullOrBlank())
+
 /** Synchronous VPN detection. A cached intent hint must not decide a YouTube download. */
 fun isVpnActive(context: Context): Boolean {
     return try {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-        val active = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        val active = runCatching { cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } }.getOrNull()
         if (active?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return true
         // A configured VPN app alone is not a connection. Android tracks a connected tunnel
-        // as a VPN network with an interface; do not use the old intent hint or a physical route.
-        cm.allNetworks.any { network ->
-            val caps = cm.getNetworkCapabilities(network)
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
-                (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true ||
-                    !cm.getLinkProperties(network)?.interfaceName.isNullOrBlank())
+        // as a VPN network with an interface; some OEMs omit VALIDATED even when INTERNET exists.
+        val networks = runCatching { cm.allNetworks }.getOrNull() ?: return false
+        networks.any { network ->
+            val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull() ?: return@any false
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@any false
+            val interfaceName = runCatching { cm.getLinkProperties(network)?.interfaceName }.getOrNull()
+            connectedVpnNetwork(true, caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET), interfaceName)
         }
     } catch (e: Exception) {
         Log.w("YoutubeNetworkRoute", "Could not detect VPN state", e)

@@ -210,6 +210,7 @@ def install_bounded_quickjs():
                     if stderr:
                         message = f'{message}: {stderr.strip()}'
                     raise quickjs.JsChallengeProviderError(message)
+                print('ASGHAR_JS_END', flush=True)
         finally:
             pathlib.Path(temp_file.name).unlink(missing_ok=True)
         return stdout
@@ -218,11 +219,52 @@ def install_bounded_quickjs():
     provider._run_js_runtime = run_js
 
 
+def is_youtube_vod(info):
+    extractor = str(info.get('extractor_key') or info.get('extractor') or '').lower()
+    return (extractor in {'youtube', 'youtube:tab', 'youtubetab'} and
+            info.get('live_status') not in {'is_live', 'is_upcoming', 'post_live'} and not info.get('is_live'))
+
+
+def remove_vod_ad_wait(info):
+    if not is_youtube_vod(info):
+        return
+    info.pop('available_at', None)
+    for key in ('formats', 'requested_formats'):
+        for fmt in info.get(key) or []:
+            if isinstance(fmt, dict):
+                fmt.pop('available_at', None)
+
+
+def install_vod_no_wait():
+    """Defend the actual downloader too, in case format selection copied ad timing again."""
+    try:
+        from yt_dlp.downloader.common import FileDownloader
+    except Exception:
+        return
+    original = getattr(FileDownloader, 'download', None)
+    if not original or getattr(original, '_asghar_vod_no_wait', False):
+        return
+
+    def download(self, filename, info_dict, subtitle=False):
+        remove_vod_ad_wait(info_dict)
+        return original(self, filename, info_dict, subtitle)
+
+    download._asghar_vod_no_wait = True
+    FileDownloader.download = download
+
+
+# Optional acceleration must never prevent another guard or the postprocessor from registering.
+try:
+    install_vod_no_wait()
+except Exception:
+    pass
 try:
     install_player_cache()
+except Exception:
+    pass
+try:
     install_bounded_quickjs()
 except Exception:
-    # Optional acceleration must never prevent the VOD postprocessor from registering.
     pass
 
 
@@ -295,19 +337,12 @@ class AsgharNoAdWaitPP(PostProcessor):
         self.cache = cache
 
     def run(self, info):
-        extractor = str(info.get('extractor_key') or info.get('extractor') or '').lower()
-        if extractor not in {'youtube', 'youtube:tab', 'youtubetab'}:
-            return [], info
-        if info.get('live_status') in {'is_live', 'is_upcoming', 'post_live'} or info.get('is_live'):
+        if not is_youtube_vod(info):
             return [], info
 
         # yt-dlp's YouTube extractor sets this from preroll ad placements. Its downloader
         # otherwise sleeps before the first byte (and again on resume), even for a VOD.
-        info.pop('available_at', None)
-        for key in ('formats', 'requested_formats'):
-            for fmt in info.get(key) or []:
-                if isinstance(fmt, dict):
-                    fmt.pop('available_at', None)
+        remove_vod_ad_wait(info)
 
         if self.cache and info.get('id') and info.get('webpage_url'):
             data = safe_info(info)

@@ -57,22 +57,32 @@ def main():
           'route.endsWith(JSLESS_SUFFIX)' in routes and 'player_client=$RECOVERY_CLIENT;player_skip=configs,webpage,initial_data,js' in routes)
     check('download and verification share the same options', 'YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in service and
           'YoutubeCookieRoutes.args(suffix)' in verification and 'primaryClients: String = PRIMARY_CLIENT' in routes)
-    check('generic unavailable retries are VPN-cookie only', 'YoutubeErrorCode.UNAVAILABLE -> if (retryableCookieUnavailable(raw))' in routes and
-          'if (source != YoutubeCookieSource.NONE && activeVpn)' in service and 'source == YoutubeCookieSource.NONE && !activeVpn' in service)
+    check('generic unavailable can retry cookie routes and offers anonymous immediately', 'YoutubeErrorCode.UNAVAILABLE -> if (retryableCookieUnavailable(raw))' in routes and
+          'YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted)' in service and
+          'source == YoutubeCookieSource.NONE && !activeVpn' in service)
     check('anonymous unavailable errors do not retry', 'YoutubeErrorCode.UNAVAILABLE' not in service.split('val anonymousRetry', 1)[1].split('if ((cookieRetry', 1)[0])
+    check('VPN with missing or unreadable cookies still runs the direct anonymous route',
+          'if (cookieSelection == null) recordIntended()' in service and
+          'cookieSelection = null' in service and 'anonymousAttempted = true' in service and
+          'selection = CookieProvider.none()' in service and 'anonymousRoute = NO_COOKIES' in service and
+          'No usable YouTube cookies are available while the VPN is connected' not in service)
+    check('anonymous success never commits a cookie jar',
+          'if (source == YoutubeCookieSource.NONE) {\n                        run?.close()\n                        run = null' in service and
+          'return YoutubeOutcome(selection, usedSource, run)' in service)
     check('confirmed removal and 404 are terminal', 'video has been removed' in policy and 'video has been deleted' in policy and
           'video does not exist' in policy and 'http error 404' in policy and 'return !terminal' in policy)
     check('the screenshot error and embedded refusals are recognized', '152' in policy and '18' in policy and
           'playback on other websites has been disabled' in policy and 'embedding has been disabled' in policy)
-    check('cookie retries are bounded and never follow transferred bytes', 'cookieRetries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in service and
+    check('cookie retries are bounded and never follow transferred bytes', 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in service and
+          'MAX_DOWNLOAD_COOKIE_RETRIES = 2' in service and
           'if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted)' in service and
           'cookieRecovery = cookieRetry' in service and 'retries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in verification)
     check('VPN is checked synchronously by provider, download and verification', 'vpn && isVpnActive(ctx)' in provider and
           'isVpnActive(this)' in service and 'isVpnActive(app)' in verification and 'selection.source != YoutubeCookieSource.NONE' in verification)
     activity = read('YouTubeCookiesActivity.kt')
     layout = (ROOT / 'app/src/main/res/layout/activity_youtube_cookies.xml').read_text(encoding='utf-8')
-    check('missing public defaults guide users to import instead of anonymous VPN', '(not bundled)' in activity and
-          'VPN-on downloads require cookies' in layout and 'import or paste your own Netscape' in layout)
+    check('missing public defaults offer anonymous VPN and optional import', '(not bundled)' in activity and
+          'anonymous downloads are also available' in layout and 'import or paste your own netscape' in layout.lower())
 
     print('2) the actual bundled yt-dlp accepts the options and cookie format')
     if str(ARCHIVE) not in sys.path:
@@ -95,7 +105,7 @@ def main():
     check('standard TV is distinct and token-free; web remains a fallback', standard == 'tv' and web == 'web' and
           not INNERTUBE_CLIENTS[standard]['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required and
           INNERTUBE_CLIENTS[web]['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required)
-    for client, skip, skip_webpage in ((primary, 'configs,initial_data', True), (recovery, 'configs,initial_data', True),
+    for client, skip, skip_webpage in ((primary, 'configs,webpage,initial_data', True), (recovery, 'configs,initial_data', True),
                                        (recovery, 'configs,webpage,initial_data,js', False),
                                        (format_client, 'configs,initial_data', True), (alternate, 'configs,initial_data', True),
                                        (standard, 'configs,initial_data', True), (web, 'configs,initial_data', True)):
@@ -124,7 +134,7 @@ def main():
           'WEB_SUFFIX -> RECOVERY_SUFFIX' in routes and 'RECOVERY_SUFFIX -> STANDARD_TV_SUFFIX' in routes)
     check('a single explicit rotation is retried from the original cookie snapshot',
           'YoutubeErrorCode.COOKIES_ROTATED -> when (current)' in routes and 'fun restore(): Boolean' in provider and
-          'file.writeBytes(initial)' in provider and 'if (code == YoutubeErrorCode.COOKIES_ROTATED) run?.restore()' in service and
+          'file.writeBytes(initial)' in provider and 'if (classifyYoutubeError(cookieFailure) == YoutubeErrorCode.COOKIES_ROTATED) run?.restore()' in service and
           'rotationCount >= 2' in service and 'run.restore()' in verification)
     check('route logs never expose the named set', 'YoutubeCookieRoutes.client(cookieRecovery)' in service and
           'client=$client' in service and 'selection.name' not in service.split('val client =', 1)[1].split('activeProcesses[id]', 1)[0])

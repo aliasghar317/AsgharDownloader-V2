@@ -144,7 +144,7 @@ def main():
                         "YoutubeDLManager.kt", "DownloadService.kt", "YouTubeCookiesActivity.kt",
                         "CookieProvider.kt", "YoutubeCookieFormat.kt", "YoutubePolicy.kt", "YoutubeCookieRoutes.kt",
                         "DownloadStatusText.kt", "YoutubeCookieVerification.kt", "YoutubeNetworkRoute.kt", "LinkParser.kt",
-                        "YoutubePolicyTest.kt", "YoutubeCookieFormatTest.kt"):
+                        "YoutubePolicyTest.kt", "YoutubeCookieFormatTest.kt", "YoutubeNetworkRouteTest.kt"):
             continue
         text = strip_noise(open(path, encoding="utf-8").read())
         depth = 0

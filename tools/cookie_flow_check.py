@@ -455,7 +455,7 @@ def main():
         check("the watch page is available as a separate anonymous fallback", 'if (cookieSet == NO_COOKIES_WEBPAGE)' in extractor)
         check("the Android/iOS fallback skips the webpage and redundant initial data", "player_skip=configs,webpage,initial_data" in mobile)
         check("missing PO-token formats are not dropped", primary.endswith(";formats=missing_pot"))
-        check("cookie primary and recovery skip redundant configs and initial data", 'player_client=$primaryClients;player_skip=configs,initial_data' in routes and
+        check("cookie primary skips the watch page; distinct recovery retains it", 'player_client=$primaryClients;player_skip=configs,webpage,initial_data' in routes and
               'player_client=$RECOVERY_CLIENT;player_skip=configs,initial_data' in routes and
               'webpage_skip=player_response' in routes and 'YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in extractor)
         check("JavaScript is skipped only on the distinct cookie recovery route", 'route.endsWith(JSLESS_SUFFIX)' in routes and
@@ -473,13 +473,15 @@ def main():
               'CookieProvider.none()' in youtube and 'vpn || CookieStore.activeCustomNamePublic' not in src)
         check("the bot retry is immediate and bounded", 'code == YoutubeErrorCode.BOT_CHECK' in youtube and
               'if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted)' in youtube and
-              'cookieRetries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in youtube and
-              'retry = true' in youtube and 'starting()' in youtube and 'Thread.sleep' not in youtube)
+              'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in youtube and
+              'retry = true' in youtube and 'starting(' in youtube and 'Thread.sleep' not in youtube)
         check("a pre-transfer network timeout tries a distinct anonymous client once", 'code == YoutubeErrorCode.NETWORK' in youtube and
               'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in youtube and
               'NO_COOKIES_WEBPAGE else NO_COOKIES_RECOVERY' in youtube)
-        check("the cookie-first bot retry keeps cookies while VPN is connected", 'if (source != YoutubeCookieSource.NONE && activeVpn)' in youtube and
-              'YoutubeCookieRoutes.retrySuffix(cookieRecovery, code, raw)' in youtube and 'cookieRecovery = cookieRetry' in youtube)
+        check("VPN cookie failure immediately offers anonymous without discarding the cookie jar",
+              'YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted)' in youtube and
+              'selection = CookieProvider.none()' in youtube and 'anonymousRoute = NO_COOKIES' in youtube and
+              'if (!activeVpn || cookieSelection == null)' in youtube and 'cookieRecovery = cookieRetry' in youtube)
         check("cookie retries reuse a private jar and do not commit failed downloads", 'if (run == null) run = CookieProvider.open(this, selection)' in youtube and
               'if (!handedOff) run?.close()' in youtube and 'commitIfChanged()' in src and 'fun restore(): Boolean' in provider)
         check("the no-cookie bot retry stays anonymous when VPN is off", 'VPN off is always anonymous' in src and

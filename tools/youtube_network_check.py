@@ -79,7 +79,9 @@ def main():
           'android.permission.INTERNET' in manifest)
     check('VPN is detected synchronously on active and other connected networks',
           'fun isVpnActive(context: Context): Boolean {' in network and 'return try {' in network and
-          'cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }' in network and 'cm.allNetworks.any' in network and
+          'cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }' in network and 'networks.any' in network and
+          'connectedVpnNetwork(true, caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)' in network and
+          'caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)' in network and
           'TRANSPORT_VPN' in network and 'catch (e: Exception)' in network and 'false' in network)
     check('only YouTube with an active VPN selects physical, before building the first request',
           'val vpnConnected = platform == "YouTube" && isVpnActive(this)' in run_pass and

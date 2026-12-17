@@ -18,6 +18,10 @@ object YoutubeCookieRoutes {
     const val WEB_SUFFIX = ":web"
     const val MAX_COOKIE_RETRIES = 3
 
+    /** A VPN cookie failure must not block the direct token-free route; never retry transferred bytes. */
+    fun shouldTryAnonymousAfterCookies(vpn: Boolean, source: YoutubeCookieSource, attempted: Boolean, transferred: Boolean): Boolean =
+        vpn && source != YoutubeCookieSource.NONE && !attempted && !transferred
+
     /** Names only; never include the named cookie set or its contents in diagnostics. */
     fun client(route: String): String = when {
         route.endsWith(STANDARD_TV_SUFFIX) -> STANDARD_TV_CLIENT
@@ -43,9 +47,10 @@ object YoutubeCookieRoutes {
         route.endsWith(RECOVERY_SUFFIX) ->
             "youtube:player_client=$RECOVERY_CLIENT;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
         else ->
-            // Keep the watch page for signed-in visitor data and player script/STS,
-            // but never reuse its potentially stale or unavailable player response.
-            "youtube:player_client=$primaryClients;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
+            // Start with the signed-in player APIs only. The watch page can be several MB
+            // and is not a preflight for every download; the distinct recovery retains it.
+            // Never reuse its potentially stale player response when a fallback needs it.
+            "youtube:player_client=$primaryClients;player_skip=configs,webpage,initial_data;webpage_skip=player_response;formats=missing_pot"
     }
 
     /** The suffix to use when a previous build saved the downgraded TV route explicitly. */

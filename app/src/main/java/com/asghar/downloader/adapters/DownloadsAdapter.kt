@@ -310,8 +310,9 @@ class DownloadsAdapter(
             "4k" -> "4K"; "1080p" -> "1080P"; "720p" -> "720P"; "480p" -> "480P"
             "360p" -> "360P"; "240p" -> "240P"; "mp3" -> "MP3"; else -> task.quality.uppercase()
         }
-        b.tvFileName.text = DownloadStore.cleanTitle(task.title)
-            .ifBlank { word("starting", "Starting") }
+        val title = DownloadStore.cleanTitle(task.title).ifBlank { word("starting", "Starting") }
+        b.tvFileName.text = if (task.status == "failed" && DownloadStore.isPlaceholderTitle(task.title))
+            word("failed", "Download failed") else title
         b.tvFileName.isSelected = true
         b.tvFileName.typeface = android.graphics.Typeface.DEFAULT
         holder.itemView.setOnLongClickListener { showDeleteDialog(task); true }

@@ -462,7 +462,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
                 }
             )
             tvCookieStatusSub.text = buildString {
-                if (isVpnActive(this@YouTubeCookiesActivity)) append("VPN connected: selected cookies are used directly. Verify checks playable video formats.\n")
+                if (isVpnActive(this@YouTubeCookiesActivity)) append("VPN connected: selected cookies are tried first; anonymous fallback is available. Verify checks playable video formats.\n")
                 else append("VPN off: downloads use no cookies. Saved sets are used only with a VPN.\n")
                 if (active.isNotEmpty()) append("Selected set: \"$active\".\n")
                 else append("Built-in cookies are selected for VPN downloads.\n")

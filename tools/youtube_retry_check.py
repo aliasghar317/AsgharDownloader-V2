@@ -46,21 +46,24 @@ def main():
     check("HTTP 403 is recognized without matching video IDs containing 403",
           r'\b403\b' in policy and 'text.contains("forbidden")' in policy)
     retry_condition = between(execute, 'val cookieRetry =', 'retry = true')
-    check("403 retries are limited to cookie routes and never anonymous", 'code == YoutubeErrorCode.BOT_CHECK' in retry_condition and
+    check("403 can use anonymous immediately after cookies, with bounded cookie routes afterward", 'code == YoutubeErrorCode.BOT_CHECK' in retry_condition and
           'code == YoutubeErrorCode.HTTP_403' not in retry_condition and
-          'YoutubeCookieRoutes.retrySuffix(cookieRecovery, code, raw)' in retry_condition)
-    check("age checks are excluded from bot retries", '!age && !youtubePlayerRefusal(text) && (explicitBot' in policy and
+          'YoutubeCookieRoutes.retrySuffix(cookieRecovery, cookieCode, cookieRaw)' in retry_condition and
+          'shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted)' in execute)
+    check("age checks are excluded from bot retries", '!age && (explicitBot' in policy and
           'age -> YoutubeErrorCode.AGE_RESTRICTED' in policy)
     check("the bot retry is one immediate attempt", 'retry = true' in execute and 'starting()' in execute and
           'Thread.sleep' not in execute and 'delay(' not in execute)
-    check("a cookie-first bot retry retains cookies with a real VPN", 'if (source != YoutubeCookieSource.NONE && activeVpn)' in execute and
+    check("a cookie-first bot retry retains cookies while offering anonymous with a real VPN",
+          'shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted)' in execute and
+          'if (!activeVpn || cookieSelection == null)' in execute and
           'cookieRecovery = cookieRetry' in execute and 'YoutubeCookieRoutes.retrySuffix' in execute)
     check("a VPN-off anonymous bot retry never selects saved cookies", 'VPN off is always anonymous' in execute and
           'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in execute and
           'selection = available' not in execute)
     check("a retry cannot continue after pause or cancellation", 'if (!current() || paused()) return null' in execute)
     check("a network fallback is distinct, bounded and never retries transferred bytes", 'code == YoutubeErrorCode.NETWORK' in retry_condition and
-          'canRetry && !f.transferStarted' in execute and 'cookieRetries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in execute and
+          'canRetry && !f.transferStarted' in execute and 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute and
           'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in execute and
           'NO_COOKIES_WEBPAGE else NO_COOKIES_RECOVERY' in execute)
     check("custom cookies are primary only on a real connected VPN", 'CookieProvider.forVpn(this, vpn)' in execute and
@@ -69,11 +72,15 @@ def main():
           'execute(request, processId, callback)' in run_pass and 'if (platform != "YouTube")' in run_pass and
           'FutureTask<Unit>' in run_pass and 'result.cancel(true)' in run_pass)
     check("a 403 from the stream is not blamed on cookies", 'This can be a route or VPN IP refusal.' in policy and
-          'does not by itself mean your cookies expired' in policy and 'code == YoutubeErrorCode.HTTP_403' in policy)
+          'does not by itself mean your cookies expired' not in policy and 'code == YoutubeErrorCode.HTTP_403' in policy)
     check("timeout details preserve a safe stage and do not assume the phone internet is down", 'ASGHAR_STAGE:' in policy and
           'Last step: $it.' in policy and 'YouTube may be slow or blocking this route.' in policy)
     check("network warnings are retained if merged stderr has no exception message", 'lastWarning.set(routeLine)' in run_pass and
           'lastError.compareAndSet("", lastWarning.get())' in run_pass and 'unable to download webpage' in policy)
+    check("later generic errors cannot replace a concrete YouTube diagnostic",
+          'lastError.updateAndGet' in run_pass and 'youtubeDiagnosticRank(routeLine) <= youtubeDiagnosticRank(previous)' in run_pass and
+          'bestDiagnosticRank < diagnosticRank' in execute and 'bestDiagnosticRank <= 2' in execute and
+          'rotationCount >= 2' in execute)
 
     print("2) title, thumbnail and Destination do not stop the watchdog")
     info = between(run_pass, 'INFO_RE.find(text)', 'DESTINATION_RE.find(text)')

@@ -93,10 +93,28 @@ object YoutubeDLManager {
     // a second time.
     private val autoUpdateRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     private val activeOperations = java.util.concurrent.atomic.AtomicInteger(0)
+    private val automaticConnections = mutableSetOf<java.net.HttpURLConnection>()
 
-    /** Prevent a nightly update from competing with a download or cookie verification. */
-    fun beginOperation() = synchronized(RUNTIME_LOCK) { activeOperations.incrementAndGet(); Unit }
+    /** Stop already-started automatic requests as soon as a download or verification starts. */
+    fun beginOperation() {
+        val pending = synchronized(RUNTIME_LOCK) {
+            activeOperations.incrementAndGet()
+            automaticConnections.toList().also { automaticConnections.clear() }
+        }
+        pending.forEach { connection -> runCatching { connection.disconnect() } }
+    }
     fun endOperation() { activeOperations.updateAndGet { (it - 1).coerceAtLeast(0) } }
+
+    private fun registerAutomaticConnection(connection: java.net.HttpURLConnection, automatic: Boolean): Boolean =
+        synchronized(RUNTIME_LOCK) {
+            if (!automatic) true
+            else if (activeOperations.get() > 0) false
+            else { automaticConnections.add(connection); true }
+        }
+
+    private fun releaseAutomaticConnection(connection: java.net.HttpURLConnection) {
+        synchronized(RUNTIME_LOCK) { automaticConnections.remove(connection) }
+    }
 
     /**
      * Cached runtime version. Reading it costs one extra yt-dlp process launch, so it is
@@ -698,11 +716,14 @@ object YoutubeDLManager {
         // 1) Find the latest nightly release.
         var release: NightlyRelease? = null
         for (attempt in 0 until 3) {
-            release = fetchLatestNightly(app)
+            if (automatic && activeOperations.get() > 0) return UpdateResult.DEFERRED
+            release = fetchLatestNightly(app, automatic)
             if (release != null) break
+            if (automatic && activeOperations.get() > 0) return UpdateResult.DEFERRED
             Log.w(TAG, "Could not reach GitHub (attempt ${attempt + 1})")
             if (attempt < 2) Thread.sleep(1200L * (attempt + 1))
         }
+        if (automatic && activeOperations.get() > 0) return UpdateResult.DEFERRED
         // GitHub was asked and did not answer. Nothing was downloaded, so
         // the message about 3 MB would be wrong here.
         val latest = release ?: return UpdateResult.GITHUB_UNREACHABLE
@@ -812,9 +833,14 @@ object YoutubeDLManager {
         )
         for (address in addresses) {
             for (attempt in 0 until 3) {
-                if (downloadFile(address, temp)) {
+                if (automatic && activeOperations.get() > 0) return UpdateResult.DEFERRED
+                if (downloadFile(address, temp, automatic)) {
                     downloaded = true
                     break
+                }
+                if (automatic && activeOperations.get() > 0) {
+                    runCatching { temp.delete() }
+                    return UpdateResult.DEFERRED
                 }
                 Log.w(TAG, "yt-dlp download failed (attempt ${attempt + 1} of ${address})")
                 runCatching { temp.delete() }
@@ -822,6 +848,7 @@ object YoutubeDLManager {
             }
             if (downloaded) break
         }
+        if (automatic && activeOperations.get() > 0) return UpdateResult.DEFERRED
         if (!downloaded) {
             // The file could not be downloaded. Before it is called a
             // failure, the engine that is really on the phone is looked at
@@ -1070,12 +1097,20 @@ object YoutubeDLManager {
         if (autoUpdateRunning.getAndSet(true)) return
         Thread {
             try {
+                // Give a download tap priority before even checking GitHub. The bundled
+                // runtime is already ready; no network work is needed to start a video.
+                Thread.sleep(5_000L)
+                if (activeOperations.get() > 0) return@Thread
                 if (!hasInternet(app)) {
                     Log.i(TAG, "No internet: the engine is left as it is")
                     return@Thread
                 }
                 // Automatic nightly downloads can be several MB and retry six times. They must
-                // not compete with a video on mobile data; the manual Update button still works.
+                // not compete with VPN traffic or mobile data; the manual Update button still works.
+                if (isVpnActive(app)) {
+                    Log.i(TAG, "Automatic engine update deferred on VPN")
+                    return@Thread
+                }
                 if (!isUnmetered(app)) {
                     Log.i(TAG, "Automatic engine update deferred on metered data")
                     return@Thread
@@ -1152,17 +1187,19 @@ object YoutubeDLManager {
      * The timeouts are much bigger than the ones of the library, because a
      * slow connection needs more time for the answer of the API.
      */
-    private fun fetchLatestNightly(context: Context): NightlyRelease? {
+    private fun fetchLatestNightly(context: Context, automatic: Boolean = false): NightlyRelease? {
+        var conn: java.net.HttpURLConnection? = null
         return try {
             val url = java.net.URL(NIGHTLY_API_URL)
-            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
                 connectTimeout = 20_000
                 readTimeout = 30_000
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "AsgharDownloader")
             }
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
+            conn = connection
+            if (!registerAutomaticConnection(connection, automatic)) return null
+            val text = connection.inputStream.bufferedReader().use { it.readText() }
             val json = org.json.JSONObject(text)
             val tag = json.optString("tag_name")
             val name = json.optString("name", tag)
@@ -1195,8 +1232,13 @@ object YoutubeDLManager {
             val version = VERSION_RE.find(tag)?.groupValues?.get(1) ?: tag
             NightlyRelease(tag, name, version, downloadUrl, assetApiUrl)
         } catch (e: Throwable) {
-            Log.w(TAG, "Could not read the latest yt-dlp release", e)
+            if (!automatic || activeOperations.get() == 0) Log.w(TAG, "Could not read the latest yt-dlp release", e)
             null
+        } finally {
+            conn?.let {
+                if (automatic) releaseAutomaticConnection(it)
+                runCatching { it.disconnect() }
+            }
         }
     }
 
@@ -1205,10 +1247,11 @@ object YoutubeDLManager {
      * connection. The library only allows 5 and 10 seconds, which is what
      * made the update button look broken.
      */
-    private fun downloadFile(url: String, target: File): Boolean {
+    private fun downloadFile(url: String, target: File, automatic: Boolean = false): Boolean {
         var connection: java.net.HttpURLConnection? = null
         return try {
-            connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            if (automatic && activeOperations.get() > 0) return false
+            val request = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
                 connectTimeout = 45_000
                 readTimeout = 180_000
                 instanceFollowRedirects = true
@@ -1222,17 +1265,20 @@ object YoutubeDLManager {
                     setRequestProperty("Accept", "*/*")
                 }
             }
+            connection = request
+            if (!registerAutomaticConnection(request, automatic)) return false
             // A redirect that is not followed would hand over a small page
             // instead of the file, so the answer is checked.
-            val code = connection.responseCode
+            val code = request.responseCode
             if (code !in 200..299) {
                 Log.w(TAG, "The download of yt-dlp was refused with the code $code")
                 return false
             }
-            connection.inputStream.use { input ->
+            request.inputStream.use { input ->
                 target.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
+                        if (automatic && activeOperations.get() > 0) return false
                         val read = input.read(buffer)
                         if (read <= 0) break
                         output.write(buffer, 0, read)
@@ -1242,7 +1288,7 @@ object YoutubeDLManager {
             // The file has to be complete. When the server says how big it
             // is, that number is checked; a file that stops in the middle
             // would be a broken runtime.
-            val expected = connection.getHeaderField("Content-Length")?.toLongOrNull()
+            val expected = request.getHeaderField("Content-Length")?.toLongOrNull()
             val actual = target.length()
             if (expected != null && expected > 0 && actual != expected) {
                 Log.w(TAG, "The download of yt-dlp was cut short ($actual of $expected bytes)")
@@ -1250,11 +1296,14 @@ object YoutubeDLManager {
             }
             true
         } catch (e: Throwable) {
-            Log.w(TAG, "yt-dlp download failed", e)
+            if (!automatic || activeOperations.get() == 0) Log.w(TAG, "yt-dlp download failed", e)
             false
         } finally {
             try {
-                connection?.disconnect()
+                connection?.let {
+                    if (automatic) releaseAutomaticConnection(it)
+                    it.disconnect()
+                }
             } catch (ignored: Throwable) {
             }
         }
@@ -1330,8 +1379,10 @@ object YoutubeDLManager {
                     val cachedLatest = latestSeen(app)
                     val latestFull = if (cachedLatest.isNotBlank()) {
                         cachedLatest
+                    } else if (activeOperations.get() > 0) {
+                        ""
                     } else {
-                        val latest = fetchLatestNightly(app)
+                        val latest = fetchLatestNightly(app, automatic = true)
                         if (latest == null) {
                             ""
                         } else {

@@ -19,7 +19,10 @@ object DownloadStatusText {
         }
         val detail = detailLines.filter { it.isNotBlank() }.joinToString(" ")
         val rawAction = actionLines.filter { it.isNotBlank() }.joinToString(" ")
-        val action = rawAction.takeUnless { it.equals("No additional error details were provided.", true) }.orEmpty()
+        // Older tasks can retain a cropped, misleading negative cookie phrase. Keep the
+        // useful action but never show that clause on existing or new failed rows.
+        val action = rawAction.replace(Regex("""(?i)(?:[;.]\s*)?(?:this\s+)?does not(?: by itself)? mean your cookies expired\.?"""), "")
+            .trim().takeUnless { it.equals("No additional error details were provided.", true) }.orEmpty()
         val title = titleLines.joinToString(" ")
         if (detail.isBlank()) {
             return listOf(title, action.takeIf { it.isNotBlank() }?.let { "Action: $it" }.orEmpty())

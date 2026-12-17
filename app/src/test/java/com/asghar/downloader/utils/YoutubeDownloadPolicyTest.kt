@@ -6,16 +6,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class YoutubeDownloadPolicyTest {
-    @Test fun vpnOffUsesOneFastDirectAttemptWithoutCookieRetries() {
+    @Test fun everyTaskStartsFastAndAnonymousRegardlessOfVpnHint() {
         assertEquals("fast", YoutubeDownloadPolicy.mode(false, YoutubeCookieSource.NONE))
         assertEquals("fast", YoutubeDownloadPolicy.mode(true, YoutubeCookieSource.NONE))
-        assertEquals(12_000L, YoutubeDownloadPolicy.timeoutMs(false, YoutubeCookieSource.NONE))
-        assertEquals(12_000L, YoutubeDownloadPolicy.timeoutMs(true, YoutubeCookieSource.NONE))
+        assertEquals(30_000L, YoutubeDownloadPolicy.timeoutMs(false, YoutubeCookieSource.NONE))
+        assertEquals(30_000L, YoutubeDownloadPolicy.timeoutMs(true, YoutubeCookieSource.NONE))
+        assertEquals(12, YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS)
         assertFalse(YoutubeDownloadPolicy.retryCookie(false, YoutubeCookieSource.NONE, false, 0L,
             YoutubeErrorCode.BOT_CHECK, "Sign in to confirm you're not a bot"))
         assertFalse(YoutubeDownloadPolicy.retryCookie(false, YoutubeCookieSource.CUSTOM, false, 0L,
             YoutubeErrorCode.NETWORK, "timed out"))
         assertFalse(YoutubeDownloadPolicy.anonymousAfterCookies(false, YoutubeCookieSource.CUSTOM, false, false, 45_000L))
+    }
+
+    @Test fun connectedVpnIsProbedAfterFourSecondsWithoutInterruptingAWorkingDirectTransfer() {
+        assertEquals(4_000L, YoutubeDownloadPolicy.VPN_DETECTION_MS)
+        assertEquals(250L, YoutubeDownloadPolicy.VPN_POLL_MS)
+        assertFalse(YoutubeDownloadPolicy.probeDue(3_999L))
+        assertTrue(YoutubeDownloadPolicy.probeDue(4_000L))
+        assertEquals(4_000L, YoutubeDownloadPolicy.probeRemaining(0L))
+        assertEquals(1L, YoutubeDownloadPolicy.probeRemaining(3_999L))
+        assertEquals(0L, YoutubeDownloadPolicy.probeRemaining(4_000L))
+        assertFalse(YoutubeDownloadPolicy.handoffToCookies(3_999L, true, false))
+        assertTrue(YoutubeDownloadPolicy.handoffToCookies(4_000L, true, false))
+        assertFalse(YoutubeDownloadPolicy.handoffToCookies(4_000L, false, false))
+        assertFalse(YoutubeDownloadPolicy.handoffToCookies(4_000L, true, true))
+        assertFalse(YoutubeDownloadPolicy.handoffToCookies(4_000L, true, false, alreadyTried = true))
     }
 
     @Test fun vpnCookiesGetFortyFiveSecondsAndNeverSwitchImmediately() {
@@ -42,7 +58,8 @@ class YoutubeDownloadPolicyTest {
         assertFalse(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false, 44_999L))
         assertTrue(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false, 45_000L))
         assertFalse(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, true, false, 45_000L))
-        assertFalse(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, true, 45_000L))
+        assertTrue(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, true, 45_000L))
+        assertFalse(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, true, 44_999L))
     }
 
     @Test fun cookieRetriesAreSpacedAndDisconnectMustBeStable() {

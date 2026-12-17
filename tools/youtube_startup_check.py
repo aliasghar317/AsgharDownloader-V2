@@ -84,11 +84,12 @@ def main():
     check('the primary skips watch-page, initial data and configs',
           'player_skip=configs,webpage,initial_data' in service and
           'cookieSet == NO_COOKIES_WEBPAGE' in extractor and
-          'val mode = YoutubeDownloadPolicy.mode(vpn, initial.source)' in execute)
-    check('engine retries are disabled and the watchdog is bounded',
-          'if (mode == "fast") 12_000L else 30_000L' in run_pass and
+          'val mode = YoutubeDownloadPolicy.mode(false, YoutubeCookieSource.NONE)' in execute)
+    check('engine retries are disabled and the working direct watchdog/socket are preserved',
+          'timeoutMs ?: YoutubeDownloadPolicy.DIRECT_TIMEOUT_MS' in run_pass and
+          'DIRECT_TIMEOUT_MS = 30_000L' in text(SOURCE / 'utils/YoutubeDownloadPolicy.kt') and
           'request.addOption("--extractor-retries", "0")' in request and
-          'request.addOption("--socket-timeout", if (fast) "6" else "12")' in request)
+          'request.addOption("--socket-timeout", YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())' in request)
     check('VPN-off bot checks and network timeouts stay on one direct client; cookie retries are bounded',
           'val anonymousRetry' not in execute and 'anonymousRoute = if (attemptRoute' not in execute and
           'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in execute and
@@ -115,8 +116,9 @@ def main():
           'val processId = "dl-$id-${System.nanoTime()}"' in service and
           'running[id] = processId' in service and 'if (running[id] != processId) return' in service and
           'running.remove(id, process)' in service)
-    check('a paused task cannot unbind another task: physical binding is per-task and VPN-only',
+    check('a paused task cannot unbind another task: physical binding is per-task and cookie/VPN-only',
           'YoutubeNetworkRoute.prepare(workDir, null)' in run_pass and
+          'cookieFile != null && (vpnAtStart ?: isVpnActive(this))' in run_pass and
           'val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null' in run_pass and
           'usePhysicalRoute = physicalRoute != null && YoutubeNetworkRoute.prepare(workDir, physicalRoute)' in run_pass and
           'bindProcessToNetwork' not in service)

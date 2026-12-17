@@ -400,13 +400,11 @@ def main():
             check("it is not the built-in one", "abc" not in content)
         check("the set is signed in", store.custom_health(store.active_custom_name())[2])
 
-        print("5) the fast route uses the same set")
-        # The fast route passes the active set to yt-dlp and picks the clients
-        # that support cookies.
+        print("5) named cookies are available only for the separate VPN handoff")
         fast_file = store.cookies_file_for(store.active_custom_name())
-        check("fast route has a cookie file", fast_file is not None)
+        check("a named cookie file is available for a connected VPN", fast_file is not None)
         with_cookies = fast_file is not None
-        check("fast route uses the cookie clients", with_cookies is True)
+        check("the cookie file can be passed to a separate authenticated route", with_cookies is True)
 
         print("5b) the mobile and authenticated client lists of DownloadService.kt")
         src = read_source("DownloadService.kt")
@@ -432,12 +430,12 @@ def main():
               'versionSupportsIosProducer' in extractor and 'LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS' in extractor)
         check("fast and full share the same primary options", "return PRIMARY_YOUTUBE_EXTRACTOR_ARGS" in extractor and
               'request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))' in request)
-        check("the exact authenticated client list is defined and used by downloads",
-              service_cookie_clients == "android,ios,web_embedded,web" and cookie_clients == service_cookie_clients and
+        check("the exact authenticated client is defined and used by downloads",
+              service_cookie_clients == "tv_downgraded" and cookie_clients == service_cookie_clients and
               'if (cookieFile != null) return YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in extractor)
         check("cookie recovery uses a distinct embedded client", cookie_recovery == "web_embedded")
-        check("the cookie primary allows mobile alongside embedded and web, but not visionOS or web_creator",
-              cookie_clients.split(",") == ["android", "ios", "web_embedded", "web"] and
+        check("the cookie primary is token-free TV, not anonymous visionOS or web_creator",
+              cookie_clients == "tv_downgraded" and
               not {"web_creator", "visionos"}.intersection((cookie_clients + "," + cookie_recovery).split(",")))
         check("the TV fallbacks stay separate and cookie-capable", 'FORMAT_CLIENT = "tv_downgraded"' in routes and
               'ALTERNATE_FORMAT_CLIENT = "tv_samsung"' in routes and 'STANDARD_TV_CLIENT = "tv"' in routes)
@@ -455,7 +453,7 @@ def main():
         check("the watch page is available as a separate anonymous fallback", 'if (cookieSet == NO_COOKIES_WEBPAGE)' in extractor)
         check("the Android/iOS fallback skips the webpage and redundant initial data", "player_skip=configs,webpage,initial_data" in mobile)
         check("missing PO-token formats are not dropped", primary.endswith(";formats=missing_pot"))
-        check("cookie primary skips the watch page; distinct recovery retains it", 'player_client=$primaryClients;player_skip=configs,webpage,initial_data' in routes and
+        check("cookie primary retains watch data but not its player response; recovery is distinct", 'player_client=$primaryClients;player_skip=configs,initial_data' in routes and
               'player_client=$RECOVERY_CLIENT;player_skip=configs,initial_data' in routes and
               'webpage_skip=player_response' in routes and 'YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in extractor)
         check("JavaScript is skipped only on the distinct cookie recovery route", 'route.endsWith(JSLESS_SUFFIX)' in routes and
@@ -467,16 +465,21 @@ def main():
 
         print("5d) cookies require a real VPN; anonymous and cookie retries stay separate")
         provider = read_source("utils/CookieProvider.kt")
-        check("VPN is detected synchronously and cookie selection is local", 'isVpnActive(this)' in execute and
-              'CookieProvider.forVpn(this, vpn)' in execute and 'if (vpn && isVpnActive(ctx)) select(ctx) else none()' in provider)
-        check("VPN-off ignores even a selected custom set", 'CookieProvider.forVpn(this, connected)' in youtube and
-              'CookieProvider.none()' in youtube and 'vpn || CookieStore.activeCustomNamePublic' not in src)
+        check("VPN is detected independently and cookie selection is local", 'isVpnActive(this)' in youtube and
+              'CookieProvider.forVpn(this, true)' in youtube and 'if (vpn && isVpnActive(ctx)) select(ctx) else none()' in provider)
+        check("every YouTube task starts without cookies, ignoring intent hints and selected sets", 'val initialSelection = CookieProvider.none()' in execute and
+              'var vpn = if (youtube) false else vpnHint || isVpnActive(this)' in execute and
+              'YoutubeDownloadPolicy.mode(false, YoutubeCookieSource.NONE)' in youtube and
+              'vpn || CookieStore.activeCustomNamePublic' not in src)
         check("VPN-off bot failures do not switch anonymous clients", 'anonymousRoute = NO_COOKIES' in youtube and
               'anonymousRoute = if (attemptRoute' not in youtube and 'val anonymousRetry' not in youtube and
               'selection = available' not in youtube and 'Downloading directly…' in youtube)
         check("a VPN-off network timeout never switches anonymous clients", 'anonymousRoute = if (attemptRoute' not in youtube and
               'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in youtube and
               'YoutubeDownloadPolicy.mode(activeVpn, source)' in youtube)
+        check("a genuine VPN is checked at four seconds without delaying direct startup", 'VPN_DETECTION_MS = 4_000L' in read_source('utils/YoutubeDownloadPolicy.kt') and
+              'fun probeVpn(transferred: Boolean)' in youtube and 'if (probeCompleted || !YoutubeDownloadPolicy.probeDue(taskElapsed())) return false' in youtube and
+              'probeVpn(transferStarted.get())' in src and 'if (!probeCompleted && !awaitVpnProbe()) return null' in youtube)
         check("VPN cookies get a bounded window before anonymous fallback",
               'YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)' in youtube and
               'selection = CookieProvider.none()' in youtube and 'anonymousRoute = NO_COOKIES' in youtube and
@@ -532,7 +535,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.05 build 41", 'versionCode 41' in gradle and 'versionName "0.05"' in gradle)
+        check("the release is version 0.05 build 42", 'versionCode 42' in gradle and 'versionName "0.05"' in gradle)
 
         print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()

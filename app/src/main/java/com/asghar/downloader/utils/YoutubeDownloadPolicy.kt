@@ -1,11 +1,25 @@
 package com.asghar.downloader.utils
 
-/** The VPN-off route is fixed for a task; cookie work is bounded only when a VPN was actually detected. */
+/** Every task starts direct; a connected VPN can hand off to cookies once, after four seconds. */
 object YoutubeDownloadPolicy {
-    const val DIRECT_TIMEOUT_MS = 12_000L
+    // The working v0.04 direct request used the normal 30-second watchdog and a 12-second socket.
+    // Fast means the single token-free visionOS request, not a shorter timeout on mobile data.
+    const val DIRECT_TIMEOUT_MS = 30_000L
+    const val DIRECT_SOCKET_SECONDS = 12
+    const val VPN_DETECTION_MS = 4_000L
+    const val VPN_POLL_MS = 250L
     const val COOKIE_WINDOW_MS = 45_000L
     const val COOKIE_RETRY_DELAY_MS = 10_000L
     const val VPN_DISCONNECT_GRACE_MS = 5_000L
+
+    fun probeDue(elapsedMs: Long): Boolean = elapsedMs >= VPN_DETECTION_MS
+
+    fun probeRemaining(elapsedMs: Long): Long = (VPN_DETECTION_MS - elapsedMs).coerceAtLeast(0L)
+
+    /** Do not interrupt a direct transfer that is already receiving real bytes. */
+    fun handoffToCookies(elapsedMs: Long, cookiesAvailable: Boolean, transferred: Boolean,
+                         alreadyTried: Boolean = false): Boolean =
+        probeDue(elapsedMs) && cookiesAvailable && !transferred && !alreadyTried
 
     fun mode(vpn: Boolean, source: YoutubeCookieSource): String =
         if (vpn && source != YoutubeCookieSource.NONE) "full" else "fast"
@@ -25,9 +39,10 @@ object YoutubeDownloadPolicy {
     fun retryDelayMs(elapsedMs: Long): Long =
         minOf(COOKIE_RETRY_DELAY_MS, (COOKIE_WINDOW_MS - elapsedMs).coerceAtLeast(0L))
 
+    /** Failed cookie transfers can fall back too; existing partial bytes are preserved. */
     fun anonymousAfterCookies(vpn: Boolean, source: YoutubeCookieSource, attempted: Boolean, transferred: Boolean,
                               elapsedMs: Long = 0L): Boolean =
-        vpn && source != YoutubeCookieSource.NONE && !attempted && !transferred && elapsedMs >= COOKIE_WINDOW_MS
+        vpn && source != YoutubeCookieSource.NONE && !attempted && elapsedMs >= COOKIE_WINDOW_MS
 
     fun disconnectedFor(disconnectedSince: Long?, now: Long): Boolean =
         disconnectedSince != null && now - disconnectedSince >= VPN_DISCONNECT_GRACE_MS

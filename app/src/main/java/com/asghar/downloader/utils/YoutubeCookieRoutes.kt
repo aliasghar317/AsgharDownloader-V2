@@ -2,9 +2,9 @@ package com.asghar.downloader.utils
 
 /** Shared by downloads and metadata verification; never used for anonymous requests. */
 object YoutubeCookieRoutes {
-    // Mobile and web are requested together. Bundled yt-dlp filters Android/iOS when
-    // cookies are present; embedded and web remain cookie-capable, followed by TV fallbacks.
-    const val PRIMARY_CLIENT = "android,ios,web_embedded,web"
+    // The token-free downgraded TV client supports cookies. Keep it primary; embedded and
+    // web remain distinct recoveries when this client is unavailable or explicitly refused.
+    const val PRIMARY_CLIENT = "tv_downgraded"
     const val RECOVERY_CLIENT = "web_embedded"
     const val FORMAT_CLIENT = "tv_downgraded"
     const val ALTERNATE_FORMAT_CLIENT = "tv_samsung"
@@ -48,10 +48,9 @@ object YoutubeCookieRoutes {
         route.endsWith(RECOVERY_SUFFIX) ->
             "youtube:player_client=$RECOVERY_CLIENT;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
         else ->
-            // Start with the signed-in player APIs only. The watch page can be several MB
-            // and is not a preflight for every download; the distinct recovery retains it.
-            // Never reuse its potentially stale player response when a fallback needs it.
-            "youtube:player_client=$primaryClients;player_skip=configs,webpage,initial_data;webpage_skip=player_response;formats=missing_pot"
+            // Keep the watch page for signed-in visitor data and TV player script/STS, but never
+            // reuse its potentially stale player response. This applies only after VPN detection.
+            "youtube:player_client=$primaryClients;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
     }
 
     /** The suffix to use when a previous build saved the downgraded TV route explicitly. */

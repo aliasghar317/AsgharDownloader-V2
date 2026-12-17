@@ -29,8 +29,8 @@ class YoutubePolicyTest {
     }
 
     @Test fun exactRefusalRetriesTokenFreeTvAndBypassesEmbedded() {
-        assertEquals("android,ios,web_embedded,web", YoutubeCookieRoutes.client(""))
-        assertTrue(YoutubeCookieRoutes.args("").contains("player_client=android,ios,web_embedded,web"))
+        assertEquals("tv_downgraded", YoutubeCookieRoutes.client(""))
+        assertTrue(YoutubeCookieRoutes.args("").contains("player_client=tv_downgraded"))
         assertEquals("tv_downgraded", YoutubeCookieRoutes.client(YoutubeCookieRoutes.TV_SUFFIX))
         assertTrue(YoutubeCookieRoutes.args(YoutubeCookieRoutes.TV_SUFFIX).contains("player_client=tv_downgraded"))
         assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.UNAVAILABLE, refusal))
@@ -106,8 +106,9 @@ class YoutubePolicyTest {
         assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(false, YoutubeCookieSource.CUSTOM, false, false, 45_000L))
         assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.NONE, false, false, 45_000L))
         assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, true, false, 45_000L))
-        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, true, 45_000L))
-        assertTrue(YoutubeCookieRoutes.args("").contains("player_skip=configs,webpage,initial_data"))
+        assertTrue(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, true, 45_000L))
+        assertTrue(YoutubeCookieRoutes.args("").contains("player_skip=configs,initial_data"))
+        assertFalse(YoutubeCookieRoutes.args("").contains("player_skip=configs,webpage,initial_data"))
         assertTrue(YoutubeCookieRoutes.args(YoutubeCookieRoutes.RECOVERY_SUFFIX).contains("player_skip=configs,initial_data"))
     }
 

@@ -40,7 +40,7 @@ fun isVpnActive(context: Context): Boolean {
     }
 }
 
-/** Per-task physical routing for VPN YouTube downloads; other downloads keep Android default. */
+/** Optional per-task physical routing for VPN cookie passes; direct downloads keep Android default. */
 object YoutubeNetworkRoute {
     const val FILE = ".asghar_network"
 

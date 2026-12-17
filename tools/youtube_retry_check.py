@@ -58,7 +58,7 @@ def main():
           'age -> YoutubeErrorCode.AGE_RESTRICTED' in policy)
     check("cookie retries are spaced and pause-aware", 'retry = true' in execute and 'waitForRetry(delay)' in execute and
           'Thread.sleep(minOf(250L, remaining))' in execute and 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute)
-    check("a cookie-first bot retry retains cookies and never switches the visible mode",
+    check("a cookie bot retry retains cookies and never switches the visible mode",
           'if (code == YoutubeErrorCode.COOKIES_ROTATED) run?.restore()' in execute and
           'cookieRecovery = cookieRetry' in execute and 'YoutubeCookieRoutes.retrySuffix' in execute and
           'Trying YouTube cookies…' in execute and 'Trying another YouTube cookie route' not in execute)
@@ -68,9 +68,13 @@ def main():
           'if (!vpnStillConnected())' in execute and 'if (vpnAtStart == true && cookieFile != null && !transferStarted.get())' in run_pass)
     check("network cookie retries are bounded and never follow transferred bytes", 'YoutubeErrorCode.NETWORK' in download_policy and
           '!transferred' in download_policy and 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute)
-    check("custom cookies are primary only on a real connected VPN", 'CookieProvider.forVpn(this, vpn)' in execute and
-          'CookieProvider.forVpn(this, connected)' in execute and 'vpn || CookieStore.activeCustomNamePublic' not in execute and
-          'var vpn = if (youtube) isVpnActive(this) else vpnHint || isVpnActive(this)' in execute)
+    check("custom cookies are primary only after the independent real-VPN probe", 'CookieProvider.forVpn(this, true)' in execute and
+          'val initialSelection = CookieProvider.none()' in execute and 'vpn || CookieStore.activeCustomNamePublic' not in execute and
+          'var vpn = if (youtube) false else vpnHint || isVpnActive(this)' in execute and
+          'fun probeVpn(transferred: Boolean)' in execute and 'YoutubeDownloadPolicy.probeDue(taskElapsed())' in execute)
+    check("a connected VPN hands off only after four seconds and never interrupts direct bytes", 'VPN_DETECTION_MS = 4_000L' in download_policy and
+          'probeVpn(transferStarted.get())' in run_pass and '!transferStarted.get() && !result.isDone' in run_pass and
+          'COOKIE_HANDOFF_MARK' in execute and 'if (!probeCompleted && !awaitVpnProbe()) return null' in execute)
     check("YouTube captures stderr live and bounds a killed process without touching Facebook", 'execute(request, processId, true, callback)' in run_pass and
           'execute(request, processId, callback)' in run_pass and 'if (platform != "YouTube")' in run_pass and
           'FutureTask<Unit>' in run_pass and 'result.cancel(true)' in run_pass)
@@ -100,9 +104,10 @@ def main():
           'transferStarted.set(true)' in run_pass)
     check("resumed bytes are distinguished from new bytes", 'downloaded > initial' in service and
           'existingFiles.filter { it.isFile }' in service)
-    check("the watchdog runs until real bytes and has a short fast limit",
+    check("the watchdog runs until real bytes and preserves the working direct limit",
           'if (finished.get() || transferStarted.get() || !current()) return' in run_pass and
-          'if (mode == "fast") 12_000L else 30_000L' in run_pass)
+          'timeoutMs ?: YoutubeDownloadPolicy.DIRECT_TIMEOUT_MS' in run_pass and
+          'DIRECT_TIMEOUT_MS = 30_000L' in download_policy)
     check("the UI size is not announced before bytes", 'val total = if (downloaded > 0L) tracker.total else 0L' in run_pass)
 
     print("3) previews do not block YouTube extraction or Facebook")

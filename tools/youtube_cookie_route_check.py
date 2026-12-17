@@ -47,12 +47,15 @@ def main():
     recovery = constant(routes, 'RECOVERY_CLIENT')
 
     print('1) authenticated routes are distinct and do not reuse an unavailable webpage player')
-    check('mobile plus embedded/web is primary and embedded is a distinct recovery',
-          primary == 'android,ios,web_embedded,web' and recovery == 'web_embedded' and
+    check('token-free TV is primary and embedded is a distinct recovery',
+          primary == 'tv_downgraded' and recovery == 'web_embedded' and
           constant(service, 'COOKIE_YOUTUBE_CLIENTS') == primary)
     check('all cookie clients are explicit', all(name in routes for name in ('PRIMARY_CLIENT', 'RECOVERY_CLIENT', 'STANDARD_TV_CLIENT', 'WEB_CLIENT')))
     check('web, embedded and all TV routes explicitly skip the webpage player response',
           'webpage_skip=player_response' in routes and routes.count('webpage_skip=player_response') == 6)
+    check('the TV primary retains signed-in watch data without using its stale player response',
+          'player_client=$primaryClients;player_skip=configs,initial_data;webpage_skip=player_response' in routes and
+          'player_client=$primaryClients;player_skip=configs,webpage' not in routes)
     check('the JS-less retry uses the distinct embedded client without a webpage',
           'route.endsWith(JSLESS_SUFFIX)' in routes and 'player_client=$RECOVERY_CLIENT;player_skip=configs,webpage,initial_data,js' in routes)
     check('download and verification share the same options', 'YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in service and
@@ -106,7 +109,7 @@ def main():
     check('standard TV is distinct and token-free; web remains a fallback', standard == 'tv' and web == 'web' and
           not INNERTUBE_CLIENTS[standard]['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required and
           INNERTUBE_CLIENTS[web]['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required)
-    for client, skip, skip_webpage in ((primary, 'configs,webpage,initial_data', True), (recovery, 'configs,initial_data', True),
+    for client, skip, skip_webpage in ((primary, 'configs,initial_data', True), (recovery, 'configs,initial_data', True),
                                        (recovery, 'configs,webpage,initial_data,js', False),
                                        (format_client, 'configs,initial_data', True), (alternate, 'configs,initial_data', True),
                                        (standard, 'configs,initial_data', True), (web, 'configs,initial_data', True)):
@@ -115,12 +118,12 @@ def main():
         check(f'{client} options parse ({skip})', parsed['player_client'] == client.split(',') and
               parsed['player_skip'] == skip.split(',') and parsed['formats'] == ['missing_pot'] and
               parsed.get('webpage_skip') == (['player_response'] if skip_webpage else None))
+        check(f'{client} supports cookies', INNERTUBE_CLIENTS[client]['SUPPORTS_COOKIES'])
         if client == primary:
-            check('mobile clients are requested; bundled yt-dlp only keeps embedded and web when authenticated',
+            check('the cookie primary is token-free; mobile and web are not implicitly selected',
+                  not INNERTUBE_CLIENTS[primary]['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required and
                   not INNERTUBE_CLIENTS['android']['SUPPORTS_COOKIES'] and not INNERTUBE_CLIENTS['ios']['SUPPORTS_COOKIES'] and
                   INNERTUBE_CLIENTS['web_embedded']['SUPPORTS_COOKIES'] and INNERTUBE_CLIENTS['web']['SUPPORTS_COOKIES'])
-        else:
-            check(f'{client} supports cookies', INNERTUBE_CLIENTS[client]['SUPPORTS_COOKIES'])
     ie = YoutubeIE(YoutubeDL({'quiet': True, 'extractor_args': {'youtube': {'webpage_skip': ['player_response']}}}))
     check('yt-dlp itself skips the webpage player response when requested', 'player_response' in ie._skipped_webpage_data)
     check('no-format failures trigger distinct TV retries before web',
@@ -180,7 +183,7 @@ def main():
             extractor._downloader.cookiejar = jar
             extractor._jsc_director = SimpleNamespace(providers={})
             selected = extractor._get_requested_clients('https://www.youtube.com/watch?v=fixture', {}, False)
-            expected = ['web_embedded', 'web'] if client == primary else [client]
+            expected = [client]
             check(f'yt-dlp selects the cookie-capable clients from {client}', selected == expected and extractor.is_authenticated)
 
     print('3) obsolete defaults migrate without affecting named sets or retirement')

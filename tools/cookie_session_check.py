@@ -10,9 +10,11 @@ reason instead of sitting on "Starting" for minutes:
 The script reads the real sources, so a change that breaks one of the rules
 fails the build before an APK is produced.
 """
+import hashlib
 import os
 import re
 import sys
+import tempfile
 
 FAILURES = []
 
@@ -126,9 +128,23 @@ def main():
     check("file import and paste share validation", 'OpenDocument' in activity and 'CookieStore.saveCookies' in activity and
           'handleSave' in activity and '@+id/btnImport' in layout and '@+id/btnPaste' in layout and
           'Paste the full Netscape cookies.txt export here' in layout and 'Do not paste only one cookie' in layout)
+    check("blank Save after import does not falsely report an empty file", 'if (draft.isBlank())' in activity and
+          'Cookies are already saved.' in activity and 'Paste the full Netscape cookies.txt export or tap Import file first.' in activity and
+          'Import file saves immediately.' in layout)
+    check("unsaved drafts stay visible across verification callbacks", 'forcePasteBoxOpen = true' in activity and
+          'etCookies.text.isBlank()' in activity and 'forcePasteBoxOpen = false' in activity and
+          'forcePasteBoxOpen = false\n    }' not in activity)
+    check("import timestamp and cookie expiry are separate and identical exports are detectable", 'imported_at' in store and
+          'sameAsActive' in store and 'fingerprint(normalized' in format_src and 'sorted()' in format_src and
+          'Saved: ${YoutubeCookieFormat.formatExpiry(health.savedAt / 1000L)}' in activity and
+          'Earliest login expiry:' in activity and 'Export ID:' in activity)
     check("verification is single-use metadata only and never creates a Downloads row", 'getAndSet(null)' in verification and
           '--simulate' in verification and '--skip-download' in verification and 'DownloadStore' not in verification and
           'Cookies accepted by YouTube' in verification and 'generation != verificationGeneration' in activity)
+    check("verification captures stderr and preserves timeout diagnostics", 'execute(request, processId, true)' in verification and
+          'youtubeStage(text)' in verification and 'ASGHAR_STAGE' in verification and 'FutureTask<Unit>' in verification)
+    check("signed-in status matches yt-dlp's LOGIN_INFO plus API SID requirement", 'AUTH_NAMES' in format_src and
+          'auth.any { it.name == "LOGIN_INFO" }' in format_src and 'auth.any { it.name in AUTH_NAMES }' in format_src)
     check("the download emits one sanitized summary", 'YT download: vpn=$vpn cookies=${youtubeSource.label} result=' in service and
           'reason=$youtubeReason' in service and service.count('YT download:') == 1 and
           'state == "paused" || state == "cancelled"' in service)
@@ -136,6 +152,42 @@ def main():
     adapter = read(os.path.join(SOURCE_DIR, "adapters", "DownloadsAdapter.kt"))
     check("Downloads can display the full sanitized failure", '@+id/tvErrorExpanded' in downloads_layout and
           'b.tvErrorExpanded.text = task.error' in adapter and 'b.tvErrorExpanded.visibility = View.VISIBLE' in adapter)
+
+    print("4c) real bundled Netscape parsing and order-independent export IDs")
+    archive = os.path.join(REPO_ROOT, 'app', 'src', 'main', 'res', 'raw', 'ytdlp')
+    if archive not in sys.path:
+        sys.path.insert(0, archive)
+    from yt_dlp.cookies import YoutubeDLCookieJar
+    from yt_dlp.extractor.youtube._base import YoutubeBaseInfoExtractor
+    import inspect
+    auth_source = inspect.getsource(YoutubeBaseInfoExtractor._has_auth_cookies.fget)
+    check('the bundled yt-dlp itself requires LOGIN_INFO and an API SID',
+          'LOGIN_INFO' in auth_source and 'yt_sapisid or yt_1psapisid or yt_3psapisid' in auth_source)
+    header = '# Netscape HTTP Cookie File'
+    rows = [
+        '#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t4102444800\tLOGIN_INFO\tfixture-login',
+        '.youtube.com\tTRUE\t/\tTRUE\t4102444800\tSAPISID\tfixture-auth',
+        '.google.com\tTRUE\t/\tTRUE\t0\tPREF\tfixture-preference',
+    ]
+    def export_id(content):
+        data = [line for line in content.splitlines() if line.strip() and not
+                (line.lstrip().startswith('#') and not line.lstrip().lower().startswith('#httponly_'))]
+        data = [line for line in data if line.split('\t', 1)[0].removeprefix('#HttpOnly_').lstrip('.') in
+                {'youtube.com', 'google.com'} or line.split('\t', 1)[0].removeprefix('#HttpOnly_').endswith(('.youtube.com', '.google.com'))]
+        return hashlib.sha256('\n'.join(sorted(data)).encode()).hexdigest()[:8]
+    with tempfile.TemporaryDirectory() as directory:
+        file = os.path.join(directory, 'cookies.txt')
+        with open(file, 'w', encoding='utf-8') as handle:
+            handle.write(header + '\n' + '\n'.join(rows) + '\n')
+        jar = YoutubeDLCookieJar(file)
+        jar.load(ignore_discard=True, ignore_expires=True)
+        cookies = {cookie.name: cookie for cookie in jar}
+        check('the bundled yt-dlp reads the same HttpOnly, login and session cookie format',
+              {'LOGIN_INFO', 'SAPISID', 'PREF'} <= cookies.keys() and cookies['PREF'].expires is None)
+    check('export ID ignores comments and row order but detects changed cookie values',
+          export_id(header + '\n' + '\n'.join(rows)) == export_id('# another header\n' + '\n'.join(reversed(rows))) and
+          export_id(header + '\n' + '\n'.join(rows)) == export_id(header + '\n' + '\n'.join(rows + ['.example.com\tTRUE\t/\tTRUE\t0\tOTHER\tignored'])) and
+          export_id(header + '\n' + '\n'.join(rows)) != export_id(header + '\n' + '\n'.join(rows).replace('fixture-auth', 'different-auth')))
 
     print("5) the app can be told apart from the old build")
     check("the app shows its own build", "tvAppBuild" in downloads)

@@ -68,13 +68,14 @@ def main():
           'if (mode == "fast") 12_000L else 30_000L' in run_pass and
           'request.addOption("--extractor-retries", "0")' in request and
           'request.addOption("--socket-timeout", if (fast) "6" else "12")' in request)
-    check('only a bot failure can trigger the service retry',
-          'code == YoutubeErrorCode.BOT_CHECK && !retry' in execute and 'retry = true' in execute and
-          'Thread.sleep' not in execute)
+    check('bot checks and pre-transfer network timeouts share one bounded retry',
+          'code == YoutubeErrorCode.BOT_CHECK && !retry' in execute and
+          'code == YoutubeErrorCode.NETWORK && !retry && !f.transferStarted' in execute and
+          'retry = true' in execute and 'Thread.sleep' not in execute)
 
     print('2) resume uses the working route and stable partial filenames')
     check('a working route is saved on real bytes and successful completion',
-          'rememberWorkingRoute()' in run_pass and 'YoutubeResumeCache.rememberRoute(workDir, route(selection), source == YoutubeCookieSource.NONE)' in execute)
+          'rememberWorkingRoute()' in run_pass and 'YoutubeResumeCache.rememberRoute(workDir, attemptRoute, source == YoutubeCookieSource.NONE)' in execute)
     check('resume only uses a manifest matching the selected cookie source',
           'val saved = YoutubeResumeCache.readRoute(workDir)' in execute and 'val info = YoutubeResumeCache.infoRoute(workDir)' in execute and
           'value != null && isNoCookiesAttempt(value) else value == route(selection)' in execute)

@@ -95,6 +95,7 @@ class CookieStore:
         "SID", "__Secure-1PSID", "__Secure-3PSID", "SAPISID", "LOGIN_INFO",
         "__Secure-1PAPISID", "__Secure-3PAPISID", "APISID", "HSID", "SSID",
     }
+    AUTH_NAMES = {"SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID"}
 
     def __init__(self, root):
         self.root = root
@@ -160,7 +161,7 @@ class CookieStore:
                 expiry = int(float(fields[4]))
             except ValueError:
                 continue
-            lines.append((fields[0], expiry, fields[5]))
+            lines.append((fields[0], expiry, fields[5], fields[6]))
         if not lines:
             return (False, False, False, 0)
         now = 1_700_000_000
@@ -169,7 +170,8 @@ class CookieStore:
         expiry = min([l[1] for l in sign_in if l[1] > 0], default=0)
         if not alive:
             return (False, True, False, 0)
-        return (True, False, bool(sign_in), expiry)
+        auth = [l[2] for l in alive if l[3] and l[0].lstrip('.') in {'youtube.com', 'www.youtube.com'}]
+        return (True, False, 'LOGIN_INFO' in auth and bool(self.AUTH_NAMES.intersection(auth)), expiry)
 
     def custom_health(self, name):
         p = self.path(name)
@@ -197,7 +199,7 @@ class CookieStore:
                 expiry = int(float(fields[4]))
             except ValueError:
                 continue
-            lines.append((fields[0], expiry, fields[5]))
+            lines.append((fields[0], expiry, fields[5], fields[6]))
         if not lines:
             return (False, "not recognised")
         if not any("youtube.com" in l[0] or "google.com" in l[0] for l in lines):
@@ -206,7 +208,8 @@ class CookieStore:
         alive = [l for l in lines if l[1] == 0 or l[1] > now]
         if not alive:
             return (False, "expired")
-        signed_in = any(l[2] in self.SIGN_IN_NAMES for l in lines)
+        auth = [l[2] for l in alive if l[3] and l[0].lstrip('.') in {'youtube.com', 'www.youtube.com'}]
+        signed_in = 'LOGIN_INFO' in auth and bool(self.AUTH_NAMES.intersection(auth))
 
         final = (name or "").strip() or "Set %d" % (len(self.names) + 1)
         final = "".join(c if (c.isalnum() or c in " _-") else " " for c in final)
@@ -345,6 +348,7 @@ def main():
                 "# Netscape HTTP Cookie File\n"
                 ".youtube.com\tTRUE\t/\tTRUE\t1830481272\tSID\tabc\n"
                 ".youtube.com\tTRUE\t/\tTRUE\t1830481272\tLOGIN_INFO\tCAg\n"
+                ".youtube.com\tTRUE\t/\tTRUE\t1830481272\tSAPISID\tauth\n"
                 ".youtube.com\tTRUE\t/\tTRUE\t1830481272\t__Secure-3PSID\tdef\n"
             )
 
@@ -353,6 +357,7 @@ def main():
             "# Netscape HTTP Cookie File\n"
             ".youtube.com\tTRUE\t/\tTRUE\t1830481272\tSID\tnew\n"
             ".youtube.com\tTRUE\t/\tTRUE\t1830481272\tLOGIN_INFO\tCAgnew\n"
+            ".youtube.com\tTRUE\t/\tTRUE\t1830481272\tSAPISID\tnewauth\n"
             ".youtube.com\tTRUE\t/\tTRUE\t1830481272\t__Secure-3PSID\tnewdef\n"
         )
 
@@ -450,13 +455,17 @@ def main():
               'if (cookieFile != null) request.addOption("--cookies", cookieFile.absolutePath)' in request and
               'else request.addOption("--no-cookies")' in request)
 
-        print("5d) VPN cookie priority and the only bot-check retry")
+        print("5d) explicit custom cookies work with or without VPN; one bounded fallback")
         check("VPN is detected synchronously and cookie selection is local", 'isVpnActive(this)' in execute and
-              'if (youtube && vpn) CookieProvider.select(this) else CookieProvider.none()' in execute)
-        check("VPN-off downloads start without cookies", 'else CookieProvider.none()' in execute and
+              'if (youtube && (vpn || CookieStore.activeCustomNamePublic(this).isNotEmpty()))' in execute and
+              'CookieProvider.select(this)' in execute)
+        check("VPN-off without selected custom cookies starts anonymously", 'else CookieProvider.none()' in execute and
               'if (!vpn)' in youtube)
         check("the bot retry is immediate and bounded", 'code == YoutubeErrorCode.BOT_CHECK && !retry' in youtube and
               'retry = true' in youtube and 'starting()' in youtube and 'Thread.sleep' not in youtube)
+        check("a pre-transfer network timeout tries a distinct anonymous client once", 'code == YoutubeErrorCode.NETWORK && !retry && !f.transferStarted' in youtube and
+              'anonymousRoute = if (source == YoutubeCookieSource.NONE && attemptRoute == NO_COOKIES_RECOVERY)' in youtube and
+              'NO_COOKIES_WEBPAGE else NO_COOKIES_RECOVERY' in youtube)
         check("the cookie-first bot retry removes cookies", 'if (source != YoutubeCookieSource.NONE)' in youtube and
               'selection = CookieProvider.none()' in youtube and 'retriedWithoutCookies = true' in youtube)
         check("the no-cookie bot retry can select usable cookies only when VPN is off", 'if (!vpn)' in youtube and
@@ -507,7 +516,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.04 build 33", 'versionCode 33' in gradle and 'versionName "0.04"' in gradle)
+        check("the release is version 0.04 build 34", 'versionCode 34' in gradle and 'versionName "0.04"' in gradle)
 
         print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()

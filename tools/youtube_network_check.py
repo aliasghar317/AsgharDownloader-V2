@@ -98,6 +98,9 @@ def main():
           'else request.addOption("--no-cookies")' in request and
           'YoutubeNetworkRoute.defaultProxy(this)?.let { request.addOption("--proxy", it) }' in request and
           '--source-address' not in service and '--force-ipv4' not in service and '--proxy=' not in request)
+    check('only YouTube merges stderr and bounds process cleanup; Facebook retains its old call',
+          'if (platform != "YouTube")' in run_pass and 'execute(request, processId, callback)' in run_pass and
+          'execute(request, processId, true, callback)' in run_pass and 'result.cancel(true)' in run_pass)
 
     print('2) the real bundled options preserve Android proxy routing')
     if str(ARCHIVE) not in sys.path:

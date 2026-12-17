@@ -42,7 +42,7 @@ def main():
     extractor = between(service, "private fun youtubeExtractorArgs(", "private fun versionSupportsVisionOs(")
     request = between(service, "private fun buildRequest(", "private fun extractRealDetail(")
 
-    print("1) only bot checks can retry; 403 and age are terminal")
+    print("1) bot checks and pre-transfer network timeouts can retry once; 403 and age are terminal")
     check("HTTP 403 is recognized without matching video IDs containing 403",
           r'\b403\b' in policy and 'text.contains("forbidden")' in policy)
     check("403 is not a retry trigger", 'code == YoutubeErrorCode.BOT_CHECK && !retry' in execute and
@@ -56,8 +56,19 @@ def main():
     check("a VPN-off anonymous bot retry can use locally usable cookies", 'if (!vpn)' in execute and
           'available.source != YoutubeCookieSource.NONE' in execute)
     check("a retry cannot continue after pause or cancellation", 'if (!current() || paused()) return null' in execute)
+    check("a network fallback is distinct, bounded and never retries transferred bytes", 'code == YoutubeErrorCode.NETWORK && !retry && !f.transferStarted' in execute and
+          'anonymousRoute = if (source == YoutubeCookieSource.NONE && attemptRoute == NO_COOKIES_RECOVERY)' in execute and
+          'NO_COOKIES_WEBPAGE else NO_COOKIES_RECOVERY' in execute)
+    check("explicit custom cookies are primary with and without VPN", 'vpn || CookieStore.activeCustomNamePublic(this).isNotEmpty()' in execute)
+    check("YouTube captures stderr live and bounds a killed process without touching Facebook", 'execute(request, processId, true, callback)' in run_pass and
+          'execute(request, processId, callback)' in run_pass and 'if (platform != "YouTube")' in run_pass and
+          'FutureTask<Unit>' in run_pass and 'result.cancel(true)' in run_pass)
     check("a 403 from the stream is not blamed on cookies", 'logged-in cookies; they may help' in policy and
           'code == YoutubeErrorCode.HTTP_403' in policy)
+    check("timeout details preserve a safe stage and do not assume the phone internet is down", 'ASGHAR_STAGE:' in policy and
+          'Last step: $it.' in policy and 'YouTube may be slow or blocking this route.' in policy)
+    check("network warnings are retained if merged stderr has no exception message", 'lastWarning.set(routeLine)' in run_pass and
+          'lastError.compareAndSet("", lastWarning.get())' in run_pass and 'unable to download webpage' in policy)
 
     print("2) title, thumbnail and Destination do not stop the watchdog")
     info = between(run_pass, 'INFO_RE.find(text)', 'DESTINATION_RE.find(text)')

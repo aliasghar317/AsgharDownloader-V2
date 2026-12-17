@@ -59,7 +59,8 @@ fun classifyYoutubeError(raw: String?): YoutubeErrorCode {
         text.contains("connection reset") || text.contains("connection refused") || text.contains("connection aborted") ||
         text.contains("urlopen error") || text.contains("ssl error") || text.contains("certificate verify failed") ||
         text.contains("no internet") || text.contains("network error") || text.contains("err_network") ||
-        Regex("""\b(?:500|502|503|504)\b""").containsMatchIn(text)
+        text.contains("unable to download webpage") || text.contains("unable to download api page") ||
+        text.contains("unable to download video data") || Regex("""\b(?:500|502|503|504)\b""").containsMatchIn(text)
     return when {
         rotated -> YoutubeErrorCode.COOKIES_ROTATED
         !age && (explicitBot || (genericLogin && !privateVideo)) -> YoutubeErrorCode.BOT_CHECK
@@ -74,13 +75,36 @@ fun classifyYoutubeError(raw: String?): YoutubeErrorCode {
     }
 }
 
+/** A small allowlist of yt-dlp progress labels; never display arbitrary stdout or cookie data. */
+fun youtubeStage(line: String): String? {
+    val text = line.lowercase(Locale.ROOT)
+    return when {
+        (text.contains("downloading") && text.contains("player api json")) ||
+            (text.contains("unable to download api page") && text.contains("player")) -> "YouTube player API"
+        text.contains("downloading webpage") || text.contains("unable to download webpage") -> "YouTube webpage"
+        text.contains("downloading") && text.contains("player") && text.contains("js") -> "YouTube player script"
+        text.contains("jsc") || text.contains("solving js") || text.contains("signature") -> "YouTube JavaScript challenge"
+        text.contains("[download]") && text.contains("destination") -> "video stream"
+        text.contains("[youtube]") && text.contains("extracting url") -> "YouTube extraction"
+        else -> null
+    }
+}
+
 /** Keep the real ERROR line, but never expose paths, cookie values or tokens. */
 fun sanitizeYoutubeError(raw: String?): String {
     if (raw.isNullOrBlank()) return ""
-    if (raw.trim() == "ASGHAR_TIMEOUT") return "YouTube did not respond in time."
     val lines = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
+    if (lines.any { it == "ASGHAR_TIMEOUT" }) {
+        val diagnostic = lines.lastOrNull { it.contains("ERROR:", true) && !it.contains("ASGHAR_TIMEOUT", true) }
+            ?: lines.lastOrNull { it.startsWith("WARNING:", true) && classifyYoutubeError(it) == YoutubeErrorCode.NETWORK }
+        val stage = lines.lastOrNull { it.startsWith("ASGHAR_STAGE:") }?.substringAfter(':')?.takeIf {
+            it in setOf("YouTube player API", "YouTube webpage", "YouTube player script", "YouTube JavaScript challenge", "video stream", "YouTube extraction")
+        }
+        val detail = if (diagnostic != null) sanitizeYoutubeError(diagnostic) else stage?.let { "Last step: $it." }.orEmpty()
+        val message = "YouTube did not respond in time."
+        return if (detail.isNotBlank() && detail != message) "$message $detail" else message
+    }
     val error = lines.lastOrNull { it.contains("ERROR:", ignoreCase = true) }
-    if (error == null && lines.any { it == "ASGHAR_TIMEOUT" }) return "YouTube did not respond in time."
     val rotation = lines.firstOrNull { classifyYoutubeError(it) == YoutubeErrorCode.COOKIES_ROTATED }
     val fallback = lines.firstOrNull { !it.startsWith("WARNING:", true) && !it.startsWith("ASGHAR_", true) }
     var line = error ?: rotation ?: fallback ?: ""
@@ -153,7 +177,7 @@ fun youtubeFailureMessage(
         code == YoutubeErrorCode.HTTP_403 -> "YouTube refused the request (HTTP 403)" to
             "Retry, or import logged-in cookies; they may help."
         code == YoutubeErrorCode.RATE_LIMITED -> "YouTube rate limit reached" to "Wait and retry later."
-        code == YoutubeErrorCode.NETWORK -> "Network error" to "Check your internet connection and retry."
+        code == YoutubeErrorCode.NETWORK -> "Network error" to "Retry; if it persists, try another connection or VPN. YouTube may be slow or blocking this route."
         else -> "YouTube download failed" to "Retry, or try another quality."
     }
     val finalAction = if (localText.isNotBlank() && title != localTitle && !action.contains(localText)) "$localText $action" else action

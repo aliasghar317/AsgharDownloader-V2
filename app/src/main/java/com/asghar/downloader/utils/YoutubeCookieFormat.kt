@@ -1,5 +1,6 @@
 package com.asghar.downloader.utils
 
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -39,6 +40,7 @@ object YoutubeCookieFormat {
         "__Secure-1PSID", "__Secure-3PSID", "__Secure-1PAPISID", "__Secure-3PAPISID",
         "__Secure-1PSIDTS", "__Secure-3PSIDTS", "__Secure-1PSIDCC", "__Secure-3PSIDCC"
     )
+    private val AUTH_NAMES = setOf("SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID")
 
     private data class Cookie(
         val domain: String,
@@ -73,13 +75,16 @@ object YoutubeCookieFormat {
         }
         val login = alive.filter { it.name in LOGIN_NAMES && it.value.isNotBlank() }
         val earliest = login.map { it.expiry }.filter { it > 0L }.minOrNull() ?: 0L
+        // Match yt-dlp's YouTube authentication check: LOGIN_INFO plus an API SID for www.youtube.com.
+        val auth = alive.filter { it.value.isNotBlank() && it.domain.removePrefix(".") in setOf("youtube.com", "www.youtube.com") }
+        val signedIn = auth.any { it.name == "LOGIN_INFO" } && auth.any { it.name in AUTH_NAMES }
         val normalized = buildString {
             append(HEADER).append('\n')
             cookies.forEach { append(it.line).append('\n') }
         }
         return CookieValidation(
             CookieState.OK, normalized, relevant.size, earliest,
-            relevant.maxOf { it.expiry }, login.isNotEmpty()
+            relevant.maxOf { it.expiry }, signedIn
         )
     }
 
@@ -129,6 +134,18 @@ object YoutubeCookieFormat {
         CookieState.NO_YOUTUBE_COOKIES -> "No youtube.com or google.com cookies were found. Export cookies while on youtube.com."
         CookieState.ALL_EXPIRED -> "All YouTube/Google cookies have expired. Newest expiry: ${formatExpiry(validation.newestExpiry)}. Export fresh cookies and import them again."
         CookieState.OK -> ""
+    }
+
+    /** A short, non-secret ID for comparing exports; order and comments are not significant. */
+    fun fingerprint(normalized: String): String {
+        if (normalized.isBlank()) return ""
+        val data = normalized.lineSequence().filter { it.isNotBlank() && !isComment(it) }.filter { line ->
+            val domain = line.substringBefore('\t').removePrefix(HTTP_ONLY).lowercase(Locale.ROOT)
+            isYoutubeCookieDomain(domain)
+        }.sorted().joinToString("\n")
+        if (data.isEmpty()) return ""
+        return MessageDigest.getInstance("SHA-256").digest(data.toByteArray(Charsets.UTF_8))
+            .take(4).joinToString("") { "%02x".format(it) }
     }
 
     fun formatExpiry(seconds: Long): String {

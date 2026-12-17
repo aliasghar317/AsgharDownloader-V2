@@ -210,6 +210,16 @@
                 android:textColorHint="#5A6178"
                 android:textSize="13sp" />
 
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="6dp"
+                android:text="Import file saves immediately. Save is for pasted cookies. The expiry comes from the browser and can stay the same for the same session."
+                android:textColor="#9CA3AF"
+                android:textSize="11sp" />
+
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -235,7 +245,8 @@
                 <LinearLayout
                     android:id="@+id/cookieStatusContainer"
                     android:layout_width="match_parent"
-                    android:layout_height="190dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="190dp"
                     android:background="@drawable/edittext_bg"
                     android:gravity="center"
                     android:orientation="vertical"

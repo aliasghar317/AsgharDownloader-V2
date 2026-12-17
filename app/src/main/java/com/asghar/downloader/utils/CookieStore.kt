@@ -39,7 +39,9 @@ object CookieStore {
         val problem: String,
         val state: CookieState = if (usable) CookieState.OK else if (expired) CookieState.ALL_EXPIRED else CookieState.FILE_MISSING,
         val newestExpiry: Long = 0L,
-        val json: Boolean = false
+        val json: Boolean = false,
+        val savedAt: Long = 0L,
+        val fingerprint: String = ""
     ) {
         fun validation(): CookieValidation = CookieValidation(
             state, cookieCount = cookieCount, earliestLoginExpiry = signInExpiry,
@@ -47,7 +49,7 @@ object CookieStore {
         )
     }
 
-    data class SaveResult(val ok: Boolean, val message: String, val health: CookieHealth? = null)
+    data class SaveResult(val ok: Boolean, val message: String, val health: CookieHealth? = null, val sameAsActive: Boolean = false)
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun defaultCookiesFile(ctx: Context): File = File(ctx.filesDir, DEFAULT_COOKIES_FILE)
@@ -116,7 +118,8 @@ object CookieStore {
         activeCustomName(ctx)
     }
 
-    private fun health(validation: CookieValidation, source: YoutubeCookieSource, exists: Boolean): CookieHealth = CookieHealth(
+    private fun health(validation: CookieValidation, source: YoutubeCookieSource, exists: Boolean,
+        savedAt: Long = 0L): CookieHealth = CookieHealth(
         exists = exists,
         usable = validation.usable,
         expired = validation.state == CookieState.ALL_EXPIRED,
@@ -124,11 +127,13 @@ object CookieStore {
         cookieCount = validation.cookieCount,
         signInExpiry = validation.earliestLoginExpiry,
         problem = if (validation.state == CookieState.OK && !validation.signedIn)
-            "No sign-in cookie was found - these look like signed-out cookies."
+            "No complete sign-in cookie pair was found - these look like signed-out cookies."
         else YoutubeCookieFormat.issue(validation, source),
         state = validation.state,
         newestExpiry = validation.newestExpiry,
-        json = validation.json
+        json = validation.json,
+        savedAt = savedAt,
+        fingerprint = if (validation.usable) YoutubeCookieFormat.fingerprint(validation.normalized) else ""
     )
 
     fun customHealth(ctx: Context, name: String): CookieHealth = synchronized(FILE_LOCK) {
@@ -137,7 +142,9 @@ object CookieStore {
         if (!file.isFile) return@synchronized health(CookieValidation(CookieState.FILE_MISSING), YoutubeCookieSource.CUSTOM, false)
         val text = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
         if (text == null) return@synchronized health(CookieValidation(CookieState.FILE_MISSING), YoutubeCookieSource.CUSTOM, true)
-        health(YoutubeCookieFormat.validate(text), YoutubeCookieSource.CUSTOM, true)
+        val key = metadataKey(YoutubeCookieSource.CUSTOM, name)
+        val savedAt = prefs(ctx).getLong("$key.imported_at", 0L).takeIf { it > 0L } ?: file.lastModified()
+        health(YoutubeCookieFormat.validate(text), YoutubeCookieSource.CUSTOM, true, savedAt)
     }
 
     fun defaultHealth(ctx: Context): CookieHealth = synchronized(FILE_LOCK) {
@@ -173,6 +180,9 @@ object CookieStore {
         if (!validation.usable) return@synchronized SaveResult(false, YoutubeCookieFormat.issue(validation), health(validation, YoutubeCookieSource.CUSTOM, true))
         val names = customNames(ctx).toMutableList()
         val active = activeCustomName(ctx)
+        val fingerprint = YoutubeCookieFormat.fingerprint(validation.normalized)
+        val sameAsActive = active.isNotEmpty() && fingerprint.isNotEmpty() &&
+            customHealth(ctx, active).fingerprint == fingerprint
         var finalName = name.trim().ifEmpty { active.ifEmpty { "Set ${names.size + 1}" } }
         finalName = finalName.replace(Regex("[^A-Za-z0-9 _()-]"), " ").replace(Regex("\\s+"), " ").trim()
         if (finalName.isEmpty()) finalName = active.ifEmpty { "Set ${names.size + 1}" }
@@ -198,8 +208,9 @@ object CookieStore {
         CookieSessionCheck.clearDead(ctx, file)
         recordResult(ctx, YoutubeCookieSource.CUSTOM, finalName, "IMPORTED", validation, false)
         val expiry = if (validation.earliestLoginExpiry > 0L) YoutubeCookieFormat.formatExpiry(validation.earliestLoginExpiry) else "not available"
-        SaveResult(true, "Saved \"$finalName\". ${validation.cookieCount} YouTube/Google cookies; earliest login expiry: $expiry.",
-            health(validation, YoutubeCookieSource.CUSTOM, true))
+        val duplicate = if (sameAsActive) " This export matches your active set \"$active\"; the same browser session can have the same expiry." else ""
+        SaveResult(true, "Saved \"$finalName\". ${validation.cookieCount} YouTube/Google cookies; earliest login expiry: $expiry.$duplicate",
+            customHealth(ctx, finalName), sameAsActive)
     }
 
     fun selectCustom(ctx: Context, name: String): Boolean = synchronized(FILE_LOCK) {
@@ -303,6 +314,7 @@ object CookieStore {
             .putLong("$key.time", System.currentTimeMillis())
             .putBoolean("$key.refresh", flag)
             .apply {
+                if (result == "IMPORTED") putLong("$key.imported_at", System.currentTimeMillis())
                 if (validation != null) {
                     putString("$key.state", validation.state.name)
                     putInt("$key.count", validation.cookieCount)

@@ -22,6 +22,7 @@ import com.asghar.downloader.views.AnimatedProgressBar
 import com.asghar.downloader.databinding.ItemDownloadBinding
 import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.utils.DownloadStore
+import com.asghar.downloader.utils.DownloadStatusText
 import com.asghar.downloader.utils.ThumbnailCache
 import com.asghar.downloader.utils.DownloadStorage
 import com.asghar.downloader.utils.isYoutubeUrl
@@ -333,7 +334,15 @@ class DownloadsAdapter(
         b.tvMeta.typeface = boldFace
         b.btnPause.typeface = boldFace
         b.tvQualityBadge.typeface = boldFace
-        b.tvErrorExpanded.visibility = View.GONE
+
+        fun statusStrip(text: String, failed: Boolean = false) {
+            val value = DownloadStatusText.forRow(text)
+            b.tvError.visibility = if (value.isBlank()) View.GONE else View.VISIBLE
+            // Do not reset a running marquee on every 600 ms store refresh.
+            if (b.tvError.text.toString() != value) b.tvError.text = value
+            b.tvError.isSelected = value.isNotBlank()
+            b.tvError.setTextColor(if (failed) 0xFFFF8A80.toInt() else 0xFFE0C068.toInt())
+        }
 
         when (task.status) {
             "paused", "cancelled" -> {
@@ -341,7 +350,7 @@ class DownloadsAdapter(
                 b.tvStatus.text = if (task.status == "cancelled") stateWord("cancelled", "Cancelled")
                     else "${stateWord("paused", "Paused")} · ${task.progress}%"
                 b.tvStatus.setTextColor(0xFFFFD700.toInt())
-                b.tvError.visibility = View.GONE
+                statusStrip("")
                 b.btnPause.text = if (task.status == "cancelled") word("retry", "Retry") else word("resume", "Resume")
                 b.btnPause.textSize = 8.0f
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
@@ -352,17 +361,7 @@ class DownloadsAdapter(
                 setProgress(b.progress, task.progress)
                 b.tvStatus.text = stateWord("failed", "Failed")
                 b.tvStatus.setTextColor(0xFFFF5B5B.toInt())
-                if (task.error.isNotBlank() && isYoutubeUrl(task.url)) {
-                    b.tvError.visibility = View.GONE
-                    b.tvErrorExpanded.text = task.error
-                    b.tvErrorExpanded.visibility = View.VISIBLE
-                } else if (task.error.isNotBlank()) {
-                    b.tvError.visibility = View.VISIBLE
-                    b.tvError.text = task.error
-                    b.tvError.isSelected = true
-                } else {
-                    b.tvError.visibility = View.GONE
-                }
+                statusStrip(task.error, failed = true)
                 b.btnPause.text = word("retry", "Retry")
                 b.btnPause.textSize = 8.5f
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
@@ -376,7 +375,7 @@ class DownloadsAdapter(
                     "$watched% ${stateWord("watched", "watched")}"
                 else stateWord("finished", "Finished")
                 b.tvStatus.setTextColor(0xFF20E6A1.toInt())
-                b.tvError.visibility = View.GONE
+                statusStrip("")
                 b.btnPause.text = word("play", "Play")
                 b.btnPause.textSize = 8.5f
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)
@@ -400,13 +399,7 @@ class DownloadsAdapter(
                     if (hasBytes) "Downloading…" else "Starting…"
                 }
                 b.tvStatus.setTextColor(0xFFE0C068.toInt())
-                if (!hasBytes && live.isEmpty() && task.error.isNotBlank()) {
-                    b.tvError.visibility = View.VISIBLE
-                    b.tvError.text = task.error
-                    b.tvError.isSelected = true
-                } else {
-                    b.tvError.visibility = View.GONE
-                }
+                if (!hasBytes && live.isEmpty()) statusStrip(task.error) else statusStrip("")
                 b.btnPause.text = word("pause", "Pause")
                 b.btnPause.textSize = 8.5f
                 b.btnPause.setBackgroundResource(R.drawable.gold_circle_btn_bg)

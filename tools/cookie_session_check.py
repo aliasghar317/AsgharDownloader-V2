@@ -159,8 +159,10 @@ def main():
           'state == "paused" || state == "cancelled"' in service)
     downloads_layout = read(os.path.join(REPO_ROOT, "app", "src", "main", "res", "layout", "item_download.xml"))
     adapter = read(os.path.join(SOURCE_DIR, "adapters", "DownloadsAdapter.kt"))
-    check("Downloads can display the full sanitized failure", '@+id/tvErrorExpanded' in downloads_layout and
-          'b.tvErrorExpanded.text = task.error' in adapter and 'b.tvErrorExpanded.visibility = View.VISIBLE' in adapter)
+    check("Downloads puts the full sanitized failure in the original marquee, not a separate panel", '@+id/tvError' in downloads_layout and
+          'android:ellipsize="marquee"' in downloads_layout and 'tvErrorExpanded' not in downloads_layout and
+          'statusStrip(task.error, failed = true)' in adapter and 'DownloadStatusText.forRow(text)' in adapter and
+          'b.tvError.isSelected = value.isNotBlank()' in adapter and 'b.tvError.text.toString() != value' in adapter)
 
     print("4c) real bundled Netscape parsing and order-independent export IDs")
     archive = os.path.join(REPO_ROOT, 'app', 'src', 'main', 'res', 'raw', 'ytdlp')

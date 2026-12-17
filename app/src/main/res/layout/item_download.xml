@@ -339,7 +339,7 @@
         android:focusableInTouchMode="true"
         android:freezesText="true"
         android:scrollHorizontally="true"
-        android:textColor="#FF8A80"
+        android:textColor="#FFE0C068"
         android:textSize="9sp"
         android:visibility="gone"
         app:layout_constraintLeft_toLeftOf="@id/glErrorLeft"
@@ -403,21 +403,4 @@
         app:layout_constraintBottom_toBottomOf="@id/glPauseBottom" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
-
-    <TextView
-        android:id="@+id/tvErrorExpanded"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="14dp"
-        android:layout_marginEnd="14dp"
-        android:layout_marginBottom="6dp"
-        android:background="#11131A"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
-        android:textColor="#FF8A80"
-        android:textSize="12sp"
-        android:lineSpacingExtra="2dp"
-        android:visibility="gone" />
 </LinearLayout>

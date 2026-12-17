@@ -1468,6 +1468,8 @@ class MainActivity : AppCompatActivity() {
                             "yt-dlp updated to $date"
                         YoutubeDLManager.UpdateResult.ALREADY_LATEST ->
                             "yt-dlp is already up to date ($date)."
+                        YoutubeDLManager.UpdateResult.DEFERRED ->
+                            "A download or cookie check is running. Try updating after it finishes."
                         YoutubeDLManager.UpdateResult.NO_INTERNET ->
                             "No internet connection. Connect and try again."
                         YoutubeDLManager.UpdateResult.GITHUB_UNREACHABLE ->
@@ -1670,18 +1672,14 @@ class MainActivity : AppCompatActivity() {
         binding.btnDownload.isEnabled = false
         thread(name = "engine-init") {
             // Startup is strictly offline: only initialize the bundled engine.
-            val initialized = YoutubeDLManager.init(this@MainActivity)
+            val initialized = YoutubeDLManager.ready || YoutubeDLManager.init(this@MainActivity) || YoutubeDLManager.init(this@MainActivity)
             val ok = initialized && YoutubeDLManager.ready
-            // The engine is brought up to date in the background. Nothing is
-            // said about it: the person sees the new date in the version
-            // line on the Downloads screen, and nothing else changes.
-            if (ok) {
-                runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
-            }
             runOnUiThread {
                 engineReady = ok
                 binding.tvEngineStatus.text = if (ok) "Downloader ready" else "Downloader unavailable"
                 binding.btnDownload.isEnabled = ok
+                // The first download has priority; the manager defers updates while it runs.
+                if (ok) runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
             }
         }
     }

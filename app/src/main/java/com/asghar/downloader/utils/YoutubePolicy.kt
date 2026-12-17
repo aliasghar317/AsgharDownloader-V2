@@ -47,7 +47,7 @@ fun classifyYoutubeError(raw: String?): YoutubeErrorCode {
         text.contains("video is not available") || text.contains("video has been removed") ||
         text.contains("removed by the uploader") || text.contains("video has been deleted") ||
         text.contains("video does not exist") || text.contains("playback on other websites has been disabled") ||
-        text.contains("embedding has been disabled") || Regex("""\b152\s*[-–—]\s*18\b""").containsMatchIn(text) ||
+        text.contains("embedding has been disabled") || youtubePlayerRefusal(text) ||
         text.contains("http error 404") || text.contains("404 not found") ||
         (text.contains("not available") && !text.contains("format"))
     val formatsUnavailable = text.contains("requested format is not available") || text.contains("no video formats found") ||
@@ -81,7 +81,7 @@ fun classifyYoutubeError(raw: String?): YoutubeErrorCode {
         age -> YoutubeErrorCode.AGE_RESTRICTED
         privateVideo -> YoutubeErrorCode.PRIVATE_OR_MEMBERS
         region -> YoutubeErrorCode.REGION_BLOCKED
-        formatsUnavailable -> YoutubeErrorCode.FORMATS_UNAVAILABLE
+        formatsUnavailable && !youtubePlayerRefusal(text) -> YoutubeErrorCode.FORMATS_UNAVAILABLE
         unavailable -> YoutubeErrorCode.UNAVAILABLE
         forbidden -> YoutubeErrorCode.HTTP_403
         rate -> YoutubeErrorCode.RATE_LIMITED
@@ -90,6 +90,10 @@ fun classifyYoutubeError(raw: String?): YoutubeErrorCode {
         else -> YoutubeErrorCode.OTHER
     }
 }
+
+/** yt-dlp has also observed this exact code from web_embedded; it is not a cookie diagnosis. */
+fun youtubePlayerRefusal(raw: String?): Boolean =
+    Regex("""\b152\s*[-–—]\s*18\b""").containsMatchIn(raw.orEmpty())
 
 /** A generic player refusal can be client-specific. Confirmed removal/404 is not retried. */
 fun retryableCookieUnavailable(raw: String?): Boolean {
@@ -102,7 +106,7 @@ fun retryableCookieUnavailable(raw: String?): Boolean {
         text.contains("unavailable in your country") || text.contains("unavailable in your region")
     return !terminal && (text.contains("video unavailable") || text.contains("video is unavailable") ||
         text.contains("video is not available") || text.contains("playback on other websites has been disabled") ||
-        text.contains("embedding has been disabled") || Regex("""\b152\s*[-–—]\s*18\b""").containsMatchIn(text))
+        text.contains("embedding has been disabled") || youtubePlayerRefusal(text))
 }
 
 /** A small allowlist of yt-dlp progress labels; never display arbitrary stdout or cookie data. */
@@ -142,7 +146,8 @@ fun sanitizeYoutubeError(raw: String?): String {
         return if (detail.isNotBlank() && detail != message) "$message $detail" else message
     }
     if (lines.any { it.contains("ASGHAR_JS_TIMEOUT", true) }) return "The YouTube JavaScript challenge did not finish in time."
-    val error = lines.lastOrNull { it.contains("ERROR:", ignoreCase = true) }
+    val error = lines.lastOrNull { it.contains("ERROR:", ignoreCase = true) && youtubePlayerRefusal(it) }
+        ?: lines.lastOrNull { it.contains("ERROR:", ignoreCase = true) }
     val rotation = lines.firstOrNull { classifyYoutubeError(it) == YoutubeErrorCode.COOKIES_ROTATED }
     val fallback = lines.firstOrNull { !it.startsWith("WARNING:", true) && !it.startsWith("ASGHAR_", true) }
     var line = error ?: rotation ?: fallback ?: ""
@@ -216,7 +221,7 @@ fun youtubeFailureMessage(
         code == YoutubeErrorCode.REGION_BLOCKED -> "Video unavailable in your region" to
             "Try another connection or region, then retry."
         code == YoutubeErrorCode.UNAVAILABLE -> "Video unavailable" to
-            (if (vpn && retryableCookieUnavailable(raw)) "YouTube refused this player route. Try another VPN/connection or import fresh cookies in YouTube Sign-in, then retry."
+            (if (vpn && retryableCookieUnavailable(raw)) "YouTube refused this player route. Try another VPN/connection or retry later. This does not by itself mean your cookies expired."
             else "Check the link or try again later.")
         code == YoutubeErrorCode.FORMATS_UNAVAILABLE -> "No playable YouTube format" to
             (if (vpn) "YouTube returned no playable stream on the cookie routes. Try another VPN/connection or quality; fresh cookies may help. This does not by itself mean your cookies expired."

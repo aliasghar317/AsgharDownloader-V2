@@ -70,9 +70,11 @@ object YoutubeCookieVerification {
             return true
         }
         thread(name = "youtube-cookie-verification", isDaemon = true) {
+            YoutubeDLManager.beginOperation()
             try {
-                if (!YoutubeDLManager.ready && !YoutubeDLManager.init(app)) {
-                    callback(false, "The download engine could not be initialized; cookies were saved but could not be verified.")
+                if (!YoutubeDLManager.ready && !YoutubeDLManager.init(app) && !YoutubeDLManager.init(app)) {
+                    val detail = YoutubeDLManager.initializationError.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()
+                    callback(false, "The download engine could not be initialized; cookies were saved but could not be verified.$detail")
                     return@thread
                 }
                 var suffix = ""
@@ -121,6 +123,7 @@ object YoutubeCookieVerification {
             } finally {
                 run.close()
                 running.set(false)
+                YoutubeDLManager.endOperation()
             }
         }
         return true

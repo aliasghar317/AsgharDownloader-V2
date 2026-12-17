@@ -49,8 +49,8 @@ def main():
     print('1) authenticated routes are distinct and do not reuse an unavailable webpage player')
     check('standard web is primary and embedded is recovery', primary == 'web' and recovery == 'web_embedded')
     check('both clients support cookies', 'PRIMARY_CLIENT' in routes and 'RECOVERY_CLIENT' in routes)
-    check('the standard web and TV format routes explicitly skip the webpage player response',
-          'webpage_skip=player_response' in routes and routes.count('webpage_skip=player_response') == 2)
+    check('the standard web and both TV routes explicitly skip the webpage player response',
+          'webpage_skip=player_response' in routes and routes.count('webpage_skip=player_response') == 3)
     check('the JS-less retry uses the distinct embedded client without a webpage',
           'route.endsWith(JSLESS_SUFFIX)' in routes and 'player_client=$RECOVERY_CLIENT;player_skip=configs,webpage,initial_data,js' in routes)
     check('download and verification share the same options', 'YoutubeCookieRoutes.args(cookieSet)' in service and
@@ -80,12 +80,17 @@ def main():
     from yt_dlp.extractor.youtube._base import INNERTUBE_CLIENTS, StreamingProtocol
     from yt_dlp.extractor.youtube._video import YoutubeIE
     format_client = constant(routes, 'FORMAT_CLIENT')
+    alternate = constant(routes, 'ALTERNATE_FORMAT_CLIENT')
     check('the TV format fallback supports cookies and needs no GVS token', format_client == 'tv_downgraded' and
           INNERTUBE_CLIENTS[format_client]['SUPPORTS_COOKIES'] and
           not INNERTUBE_CLIENTS[format_client]['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required)
+    check('Samsung TV is a distinct cookie-capable fallback with no GVS token', alternate == 'tv_samsung' and
+          INNERTUBE_CLIENTS[alternate]['SUPPORTS_COOKIES'] and
+          not INNERTUBE_CLIENTS[alternate]['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required and
+          INNERTUBE_CLIENTS[alternate]['INNERTUBE_CONTEXT']['client']['deviceMake'] == 'Samsung')
     for client, skip, skip_webpage in ((primary, 'configs,initial_data', True), (recovery, 'configs,initial_data', False),
                                        (recovery, 'configs,webpage,initial_data,js', False),
-                                       (format_client, 'configs,initial_data', True)):
+                                       (format_client, 'configs,initial_data', True), (alternate, 'configs,initial_data', True)):
         value = options(client, skip, skip_webpage)
         parsed = parse_options(['--extractor-args', value]).ydl_opts['extractor_args']['youtube']
         check(f'{client} options parse ({skip})', parsed['player_client'] == [client] and
@@ -95,9 +100,14 @@ def main():
     ie = YoutubeIE(YoutubeDL({'quiet': True, 'extractor_args': {'youtube': {'webpage_skip': ['player_response']}}}))
     check('yt-dlp itself skips the webpage player response when requested', 'player_response' in ie._skipped_webpage_data)
     check('no-format failures trigger a distinct TV retry and never become cookie rotation',
-          'YoutubeErrorCode.FORMATS_UNAVAILABLE -> if (current == TV_SUFFIX) null else TV_SUFFIX' in routes and
-          'text.contains("requested format is not available")' in policy and
+          'YoutubeErrorCode.FORMATS_UNAVAILABLE -> when (current)' in routes and
+          'TV_SUFFIX -> SAMSUNG_SUFFIX' in routes and 'text.contains("requested format is not available")' in policy and
           'code == YoutubeErrorCode.FORMATS_UNAVAILABLE' in policy)
+    check('152 - 18 skips embedded and goes directly to the two TV clients',
+          'youtubePlayerRefusal' in policy and '152 - 18 from web_embedded' in routes and
+          '"", RECOVERY_SUFFIX, JSLESS_SUFFIX -> TV_SUFFIX' in routes and 'TV_SUFFIX -> SAMSUNG_SUFFIX' in routes)
+    check('route logs never expose the named set', 'YoutubeCookieRoutes.client(cookieRecovery)' in service and
+          'client=$client' in service and 'selection.name' not in service.split('val client =', 1)[1].split('activeProcesses[id]', 1)[0])
     opts = parse_options(['--simulate', '--skip-download', '--no-check-formats', '-f',
                           'bestvideo[height<=720]+bestaudio/best[height<=720]/best', '--print',
                           'video:ASGHAR_COOKIE_PLAYABLE:%(format_id)s', '--quiet', '--no-warnings']).ydl_opts

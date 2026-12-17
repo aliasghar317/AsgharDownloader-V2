@@ -71,6 +71,7 @@ class DownloadService : Service() {
         private const val COOKIE_RECOVERY_SUFFIX = YoutubeCookieRoutes.RECOVERY_SUFFIX
         private const val COOKIE_JSLESS_SUFFIX = YoutubeCookieRoutes.JSLESS_SUFFIX
         private const val COOKIE_TV_SUFFIX = YoutubeCookieRoutes.TV_SUFFIX
+        private const val COOKIE_SAMSUNG_SUFFIX = YoutubeCookieRoutes.SAMSUNG_SUFFIX
         private const val LEGACY_YOUTUBE_CLIENTS = "web"
 
         private fun isNoCookiesAttempt(name: String) =
@@ -336,6 +337,7 @@ class DownloadService : Service() {
         var youtubeSucceeded = false
         var youtubeRun: CookieProvider.Run? = null
         var lastAttempt: String? = null
+        YoutubeDLManager.beginOperation()
         try {
             if (paused()) return
             val platform = LinkParser.detectPlatform(url)
@@ -368,8 +370,10 @@ class DownloadService : Service() {
                 }
             }
 
-            if (!YoutubeDLManager.ready && !YoutubeDLManager.init(this))
-                throw IllegalStateException("Downloader engine could not be initialized")
+            if (!YoutubeDLManager.ready && !YoutubeDLManager.init(this) && !YoutubeDLManager.init(this)) {
+                val detail = YoutubeDLManager.initializationError.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()
+                throw IllegalStateException("Downloader engine could not be initialized.$detail")
+            }
 
             // Facebook's extractor already returns its title/thumbnail. Keep its old path unchanged.
             if (platform != "YouTube" && platform != "Facebook" && !isResume) {
@@ -387,9 +391,9 @@ class DownloadService : Service() {
             var note = ""
             if (youtube) {
                 val outcome = executeYoutubeTask(id, url, quality, workDir, processId, isResume, vpn,
-                    initialSelection, { current() }, { paused() }, { vpn = it }) { source ->
-                    youtubeSource = source
-                } ?: return
+                    initialSelection, { current() }, { paused() }, { vpn = it }, { source ->
+                        youtubeSource = source
+                    }, { route -> lastAttempt = route }) ?: return
                 youtubeSource = outcome.usedSource
                 youtubeRun = outcome.run
                 note = outcome.note
@@ -469,12 +473,13 @@ class DownloadService : Service() {
                 destroyTaskProcess(id, processId)
             }
         } finally {
+            YoutubeDLManager.endOperation()
             youtubeRun?.close()
             if (youtube) {
                 val state = DownloadStore.get(this, id)?.status
                 if (state == "paused" || state == "cancelled") youtubeReason = state?.uppercase() ?: youtubeReason
                 val result = if (youtubeSucceeded) "ok" else if (state == "paused" || state == "cancelled") state else "fail"
-                Log.i(TAG, "YT download: vpn=$vpn cookies=${youtubeSource.label} result=$result reason=$youtubeReason")
+                Log.i(TAG, "YT download: vpn=$vpn cookies=${youtubeSource.label} result=$result reason=$youtubeReason route=${lastAttempt ?: "none"}")
             }
             if (current()) {
                 running.remove(id, processId)
@@ -499,7 +504,8 @@ class DownloadService : Service() {
         current: () -> Boolean,
         paused: () -> Boolean,
         onVpn: (Boolean) -> Unit,
-        onSource: (YoutubeCookieSource) -> Unit
+        onSource: (YoutubeCookieSource) -> Unit,
+        onRoute: (String) -> Unit
     ): YoutubeOutcome? {
         val mode = "full"
         runCatching { File(workDir, MODE_FILE).writeText(mode) }
@@ -547,13 +553,14 @@ class DownloadService : Service() {
             fun matches(value: String?): Boolean = if (selection.source == YoutubeCookieSource.NONE)
                 value != null && isNoCookiesAttempt(value) else value != null && value in setOf(
                     selection.route, selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX,
-                    selection.route + COOKIE_TV_SUFFIX)
+                    selection.route + COOKIE_TV_SUFFIX, selection.route + COOKIE_SAMSUNG_SUFFIX)
             val candidate = if (matches(info)) info else if (matches(saved)) saved else null
             if (selection.source != YoutubeCookieSource.NONE && candidate != null) {
                 cookieRecovery = when (candidate) {
                     selection.route + COOKIE_RECOVERY_SUFFIX -> COOKIE_RECOVERY_SUFFIX
                     selection.route + COOKIE_JSLESS_SUFFIX -> COOKIE_JSLESS_SUFFIX
                     selection.route + COOKIE_TV_SUFFIX -> COOKIE_TV_SUFFIX
+                    selection.route + COOKIE_SAMSUNG_SUFFIX -> COOKIE_SAMSUNG_SUFFIX
                     else -> ""
                 }
             }
@@ -637,6 +644,9 @@ class DownloadService : Service() {
                 YoutubeResumeCache.infoRoute(workDir)?.takeIf { isNoCookiesAttempt(it) } ?: route(selection)
             } else route(selection)
             val attemptId = "$processId-${++attemptIndex}"
+            val client = if (source == YoutubeCookieSource.NONE) attemptRoute else YoutubeCookieRoutes.client(cookieRecovery)
+            onRoute(client)
+            Log.i(TAG, "YT route: vpn=$activeVpn cookies=${source.label} attempt=$attemptIndex client=$client")
             activeProcesses[id] = attemptId
             var succeeded = false
             try {
@@ -676,8 +686,8 @@ class DownloadService : Service() {
                 if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted) {
                     retry = true
                     if (cookieRetry != null) {
-                        // Keep the selected cookies. The TV route is used when the web
-                        // clients return only storyboards or no downloadable formats.
+                        // Keep the selected cookies. TV routes are distinct from embedded;
+                        // Samsung is a second cookie-capable fallback if TV also refuses.
                         cookieRetries++
                         cookieRecovery = cookieRetry
                     } else {
@@ -1075,7 +1085,7 @@ class DownloadService : Service() {
 
     /** A VPN never blocks use of the normal Android connection. */
     private fun startNote(url: String): String =
-        if (LinkParser.detectPlatform(url) == "YouTube") "Preparing video streams, please wait…"
+        if (LinkParser.detectPlatform(url) == "YouTube") "Preparing video streams; please wait..."
         else "Connecting to server, please wait…"
 
     /** One token-free anonymous client is primary; Android/iOS and authenticated clients are separate fallbacks. */

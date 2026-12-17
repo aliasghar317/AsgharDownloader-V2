@@ -53,6 +53,21 @@ def main():
           hashlib.sha256(ARCHIVE.read_bytes()).hexdigest() == '64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf')
     check('the manager replaces older runtimes with the bundled stable version',
           'private const val BUNDLED_VERSION = "2026.12.12"' in manager)
+    check('cold init does not launch an extra Python version process',
+          'installedFileVersion(app) ?: BUNDLED_VERSION' in manager and 'installedVersion(app)}' not in manager)
+    check('cold FFmpeg check is bounded and handles direct and nested native paths',
+          'waiter.join(5_000L)' in manager and 'process.destroy()' in manager and
+          'val direct = File(app.applicationInfo.nativeLibraryDir' in manager and
+          'val nested = File(File(app.applicationInfo.nativeLibraryDir' in manager)
+    check('runtime replacement never removes the path before a complete archive is ready',
+          'target.copyTo(backup, overwrite = true)' in manager and 'tempTarget.renameTo(target)' in manager and
+          'target.renameTo(backup)' not in manager and 'tempTarget.copyTo(target' not in manager)
+    check('automatic updates defer while downloads or verification are active',
+          'activeOperations.get() > 0' in manager and 'YoutubeDLManager.beginOperation()' in service and
+          'YoutubeDLManager.endOperation()' in service and 'automatic = true' in manager and
+          'if (!automatic && activeOperations.get() == 0)' in manager and
+          'fun beginOperation() = synchronized(RUNTIME_LOCK)' in manager and
+          'if (activeOperations.get() > 0) null else installRuntime(temp, runtimeFile)' in manager)
 
     print('1) the primary route does not queue several clients or a redundant API request')
     check('visionOS is the single token-free primary client',
@@ -85,7 +100,8 @@ def main():
     check('resume only uses a manifest matching the selected cookie source',
           'val saved = YoutubeResumeCache.readRoute(workDir)' in execute and 'val info = YoutubeResumeCache.infoRoute(workDir)' in execute and
           'value != null && isNoCookiesAttempt(value) else value != null' in execute and
-          'selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX' in execute)
+          'selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX' in execute and
+          'selection.route + COOKIE_SAMSUNG_SUFFIX' in execute)
     check('pause invalidates the old generation and resume gets a fresh process ID',
           'generations.merge(id, 1) { a, b -> a + b }' in service and
           'val processId = "dl-$id-${System.nanoTime()}"' in service and

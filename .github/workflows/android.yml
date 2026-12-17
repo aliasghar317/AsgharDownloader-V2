@@ -144,13 +144,13 @@ jobs:
         echo "name=${name}-${code}" >> "$GITHUB_OUTPUT"
         echo "The app is version ${name} (${code})"
 
-    - name: Build with Gradle
+    - name: Run unit tests and build with Gradle
       run: |
         set -o pipefail
         # GitHub's shell enables -e; capture Gradle's status before exiting so
         # the summary and API-readable annotations are written on failures.
         set +e
-        ./gradlew assembleDebug assembleRelease --stacktrace 2>&1 | tee build-log.txt
+        ./gradlew testDebugUnitTest assembleDebug assembleRelease --stacktrace 2>&1 | tee build-log.txt
         status=${PIPESTATUS[0]}
         set -e
         {

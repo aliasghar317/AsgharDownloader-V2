@@ -31,10 +31,11 @@ def check(name, condition, detail=""):
 
 
 def kotlin_files():
-    for base, _dirs, files in os.walk(KT):
-        for name in files:
-            if name.endswith(".kt"):
-                yield os.path.join(base, name)
+    for root in (KT, os.path.join(REPO_ROOT, "app", "src", "test", "java")):
+        for base, _dirs, files in os.walk(root):
+            for name in files:
+                if name.endswith(".kt"):
+                    yield os.path.join(base, name)
 
 
 def strip_noise(text):
@@ -141,8 +142,9 @@ def main():
                         "CookieStore.kt", "MyDownloadsActivity.kt",
                         "DownloadsAdapter.kt", "VideoPlayerActivity.kt",
                         "YoutubeDLManager.kt", "DownloadService.kt", "YouTubeCookiesActivity.kt",
-                        "CookieProvider.kt", "YoutubeCookieFormat.kt", "YoutubePolicy.kt",
-                        "YoutubeCookieVerification.kt", "YoutubeNetworkRoute.kt", "LinkParser.kt"):
+                        "CookieProvider.kt", "YoutubeCookieFormat.kt", "YoutubePolicy.kt", "YoutubeCookieRoutes.kt",
+                        "DownloadStatusText.kt", "YoutubeCookieVerification.kt", "YoutubeNetworkRoute.kt", "LinkParser.kt",
+                        "YoutubePolicyTest.kt", "YoutubeCookieFormatTest.kt"):
             continue
         text = strip_noise(open(path, encoding="utf-8").read())
         depth = 0

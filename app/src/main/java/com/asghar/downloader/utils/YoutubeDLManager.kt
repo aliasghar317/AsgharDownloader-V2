@@ -92,6 +92,11 @@ object YoutubeDLManager {
     // True while the background update is running, so that it does not start
     // a second time.
     private val autoUpdateRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val activeOperations = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Prevent a nightly update from competing with a download or cookie verification. */
+    fun beginOperation() = synchronized(RUNTIME_LOCK) { activeOperations.incrementAndGet(); Unit }
+    fun endOperation() { activeOperations.updateAndGet { (it - 1).coerceAtLeast(0) } }
 
     /**
      * Cached runtime version. Reading it costs one extra yt-dlp process launch, so it is
@@ -131,6 +136,10 @@ object YoutubeDLManager {
     var ready: Boolean = false
         private set
 
+    @Volatile
+    var initializationError: String = ""
+        private set
+
     /**
      * True when the FFmpeg that is in the app really runs on this phone.
      *
@@ -153,8 +162,10 @@ object YoutubeDLManager {
      */
     private fun checkFfmpeg(app: Context): Boolean {
         return try {
-            val binary = File(File(app.applicationInfo.nativeLibraryDir, "lib"), "libffmpeg.so")
-            if (!binary.exists() || binary.length() < 1_000_000L) {
+            val direct = File(app.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+            val nested = File(File(app.applicationInfo.nativeLibraryDir, "lib"), "libffmpeg.so")
+            val binary = listOf(direct, nested).firstOrNull { it.isFile && it.length() >= 1_000_000L }
+            if (binary == null) {
                 Log.w(TAG, "No FFmpeg in the native library folder")
                 return false
             }
@@ -170,9 +181,21 @@ object YoutubeDLManager {
                 .redirectErrorStream(true)
                 .apply { environment().putAll(env) }
                 .start()
+            // Process.waitFor(timeout) and destroyForcibly require API 26; keep API 24 working.
+            val waiter = Thread { runCatching { process.waitFor() } }.apply {
+                isDaemon = true
+                name = "ffmpeg-probe"
+                start()
+            }
+            waiter.join(5_000L)
+            if (waiter.isAlive) {
+                process.destroy()
+                waiter.join(1_000L)
+                Log.w(TAG, "The FFmpeg check timed out")
+                return false
+            }
             val output = process.inputStream.bufferedReader().use { it.readText() }
-            process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)
-            val ok = output.contains("ffmpeg version")
+            val ok = process.exitValue() == 0 && output.contains("ffmpeg version")
             if (ok) Log.i(TAG, "FFmpeg is ready: ${output.lineSequence().firstOrNull()}")
             else Log.w(TAG, "The FFmpeg did not answer (${output.take(200)})")
             ok
@@ -194,6 +217,7 @@ object YoutubeDLManager {
     enum class UpdateResult {
         UPDATED,
         ALREADY_LATEST,
+        DEFERRED,
         NO_INTERNET,
         FAILED,
 
@@ -232,13 +256,17 @@ object YoutubeDLManager {
             // and its init() is not called at all.
             ffmpegReady = checkFfmpeg(app)
             ready = true
-            Log.i(TAG, "youtubedl-android initialized; yt-dlp=${installedVersion(app)}")
+            initializationError = ""
+            // Reading the zip version does not launch a second Python process on cold start.
+            Log.i(TAG, "youtubedl-android initialized; yt-dlp=${installedFileVersion(app) ?: BUNDLED_VERSION}")
             true
         } catch (e: YoutubeDLException) {
+            initializationError = sanitizeYoutubeError(e.message ?: e.cause?.message).ifBlank { e.javaClass.simpleName }
             Log.e(TAG, "Downloader initialization failed", e)
             ready = false
             false
         } catch (e: Throwable) {
+            initializationError = sanitizeYoutubeError(e.message ?: e.cause?.message).ifBlank { e.javaClass.simpleName }
             Log.e(TAG, "Unexpected downloader initialization failure", e)
             ready = false
             false
@@ -265,38 +293,27 @@ object YoutubeDLManager {
      *  - the OUTDATED runtime that older builds of this app left behind is replaced, so
      *    people who never pressed the update button stop seeing the "old version" error.
      */
-    /** Forcefully wipes the installed runtime file and reinstalls the bundled copy from APK resources. */
-    fun forceRestoreBundled(context: Context): Boolean {
-        val app = context.applicationContext
-        return synchronized(RUNTIME_LOCK) {
-            val runtimeDir = File(File(app.noBackupFilesDir, RUNTIME_BASE_DIR), RUNTIME_YTDLP_DIR)
-            val runtimeFile = File(runtimeDir, RUNTIME_YTDLP_FILE)
-            runCatching { runtimeFile.delete() }
-            installBundledYtDlp(app)
-        }
-    }
+    /** Reinstalls the bundled copy without removing the current path before replacement. */
+    fun forceRestoreBundled(context: Context): Boolean = installBundledYtDlp(context.applicationContext, force = true)
 
-    private fun installBundledYtDlp(app: Context): Boolean {
+    private fun installBundledYtDlp(app: Context, force: Boolean = false): Boolean {
         return synchronized(RUNTIME_LOCK) {
             try {
                 val runtimeDir = File(File(app.noBackupFilesDir, RUNTIME_BASE_DIR), RUNTIME_YTDLP_DIR)
                 val runtimeFile = File(runtimeDir, RUNTIME_YTDLP_FILE)
 
-                if (runtimeFile.exists() && runtimeFile.length() > MIN_RUNTIME_SIZE) {
+                if (!force && runtimeFile.exists() && runtimeFile.length() > MIN_RUNTIME_SIZE) {
                     val installed = readVersionFromZipApp(runtimeFile)
                     if (installed != null && isAtLeastAsNew(installed, BUNDLED_VERSION)) {
                         Log.i(TAG, "yt-dlp runtime already present ($installed, ${runtimeFile.length()} bytes)")
                         return@synchronized true
                     }
-                    // The installed runtime is older than the one this app ships (this happens
-                    // after an app update, when the previous build left the library's own
-                    // 2025.11.12 behind). Replace it.
+                    // Keep the old path until the new archive is complete and can be renamed over it.
                     Log.i(TAG, "Replacing outdated yt-dlp runtime (${installed ?: "unknown"})")
-                    runCatching { runtimeFile.delete() }
                 }
 
                 runtimeDir.mkdirs()
-                val tempFile = File(runtimeDir, "${RUNTIME_YTDLP_FILE}.tmp")
+                val tempFile = File(runtimeDir, "${RUNTIME_YTDLP_FILE}.bundled.tmp")
                 // The resource is called "ytdlp" on purpose: that is the name the
                 // library uses for its own copy (res/raw/ytdlp). The resource of the
                 // app replaces the one of the library during the merge, so the APK
@@ -307,17 +324,16 @@ object YoutubeDLManager {
                     tempFile.outputStream().use { output -> input.copyTo(output) }
                 }
                 val size = tempFile.length()
-                if (size < MIN_RUNTIME_SIZE) {
-                    // Should never happen; if the copy failed the library will fall back to
-                    // its own bundled copy, which still works for the non-YouTube sites.
+                if (size < MIN_RUNTIME_SIZE || !isUsableRuntime(tempFile)) {
                     Log.w(TAG, "Bundled yt-dlp looks incomplete ($size bytes)")
                     tempFile.delete()
                     return@synchronized false
                 }
-                if (!tempFile.renameTo(runtimeFile)) {
-                    tempFile.copyTo(runtimeFile, overwrite = true)
+                if (!installRuntime(tempFile, runtimeFile)) {
                     tempFile.delete()
+                    return@synchronized false
                 }
+                tempFile.delete()
                 Log.i(TAG, "Installed bundled yt-dlp into runtime folder ($size bytes)")
                 // Safety net: the resource of the app has to have replaced the one of
                 // the library during the merge. If it did not, the library would put
@@ -330,23 +346,19 @@ object YoutubeDLManager {
                 } else if (!isAtLeastAsNew(writtenVersion, BUNDLED_VERSION)) {
                     Log.w(TAG, "The bundled yt-dlp is older than expected ($writtenVersion)")
                 }
-            // The runtime changed, so the cached version is dropped and the
-            // value that the library keeps in its settings is refreshed -
-            // otherwise it would still name the version that was there
-            // before, and the update button would compare against the wrong
-            // one.
-            cachedRuntimeVersion = ""
-            val bundledVersion = readVersionFromZipApp(runtimeFile)
-            if (bundledVersion != null) {
-                writeLibraryVersion(app, bundledVersion, "yt-dlp $bundledVersion")
+                // The runtime changed, so clear the cached version and update library settings.
+                cachedRuntimeVersion = ""
+                val bundledVersion = readVersionFromZipApp(runtimeFile)
+                if (bundledVersion != null) {
+                    writeLibraryVersion(app, bundledVersion, "yt-dlp $bundledVersion")
+                }
+                true
+            } catch (e: Throwable) {
+                Log.w(TAG, "Could not install the bundled yt-dlp; the library copy will be used", e)
+                false
             }
-            true
-        } catch (e: Throwable) {
-            Log.w(TAG, "Could not install the bundled yt-dlp; the library copy will be used", e)
-            false
         }
     }
-}
 
     /**
      * Reads the yt-dlp release date straight out of an installed runtime by looking at
@@ -677,8 +689,9 @@ object YoutubeDLManager {
      * are only written when an update goes all the way through. That way the
      * button always does the right thing, even after the app was updated.
      */
-    fun updateToLatest(context: Context): UpdateResult {
+    fun updateToLatest(context: Context, automatic: Boolean = false): UpdateResult {
         val app = context.applicationContext
+        if (activeOperations.get() > 0) return UpdateResult.DEFERRED
         if (!ready && !init(app)) return UpdateResult.ENGINE_UNAVAILABLE
         if (!hasInternet(app)) return UpdateResult.NO_INTERNET
 
@@ -840,16 +853,23 @@ object YoutubeDLManager {
         val downloadedVersion = readVersionFromZipApp(temp)
         Log.i(TAG, "Downloaded yt-dlp ${downloadedVersion ?: latest.version} (${temp.length()} bytes)")
 
-        // 5) Put the new file in place.
-        //
-        //    The old file is only removed once the new one is in place, so a
-        //    failure here leaves a working runtime behind.
+        // 5) Put the new file in place. A download may have started while GitHub was being read.
+        if (activeOperations.get() > 0) {
+            runCatching { temp.delete() }
+            return UpdateResult.DEFERRED
+        }
         val putInPlace = try {
-            installRuntime(temp, runtimeFile)
+            synchronized(RUNTIME_LOCK) {
+                if (activeOperations.get() > 0) null else installRuntime(temp, runtimeFile)
+            }
         } catch (e: Throwable) {
             Log.e(TAG, "Could not install the new yt-dlp", e)
             runCatching { temp.delete() }
             return UpdateResult.FAILED
+        }
+        if (putInPlace == null) {
+            runCatching { temp.delete() }
+            return UpdateResult.DEFERRED
         }
         if (!putInPlace) {
             Log.e(TAG, "The new yt-dlp could not be put in place")
@@ -871,17 +891,16 @@ object YoutubeDLManager {
         //    was seen.
         writeLibraryVersion(app, latest.tag, latest.name)
 
-        // The official update of the library is called as well, with the
-        // nightly channel. It finds the tag in its settings and leaves the
-        // working file alone. Its answer is only written in the log.
-        val libraryStatus = synchronized(RUNTIME_LOCK) {
+        // The manual update still calls the library; automatic updates must not let it
+        // replace the runtime concurrently with a download or start a second network fetch.
+        val libraryStatus = if (!automatic && activeOperations.get() == 0) synchronized(RUNTIME_LOCK) {
             try {
                 YoutubeDL.getInstance().updateYoutubeDL(app, YoutubeDL.UpdateChannel._NIGHTLY)
             } catch (e: Throwable) {
                 Log.w(TAG, "The library could not be brought in line after the update", e)
                 null
             }
-        }
+        } else null
         Log.i(TAG, "The library update returned ${libraryStatus ?: "nothing"}")
 
         // The library may have put its own copy in place while it was
@@ -950,53 +969,43 @@ object YoutubeDLManager {
     }
 
     /**
-     * Puts a downloaded runtime in place of the running one.
-     *
-     * The old file is moved aside first and only removed when the new file
-     * is there, so that a failure in the middle leaves a working runtime
-     * behind.
+     * Replaces the runtime atomically. The old path stays available until the complete
+     * new archive is renamed over it: Python may open it during a cold-start download.
      */
     private fun installRuntime(source: File, target: File): Boolean {
         return synchronized(RUNTIME_LOCK) {
             val backup = File(target.parentFile, "${target.name}.backup")
             val tempTarget = File(target.parentFile, "${target.name}.tmp")
-            runCatching { backup.delete() }
-            runCatching { tempTarget.delete() }
-            if (target.exists()) {
-                runCatching { target.renameTo(backup) }
-            }
+            if (!source.isFile || !isUsableRuntime(source)) return@synchronized false
+            if (target.parentFile?.isDirectory != true && target.parentFile?.mkdirs() != true) return@synchronized false
             try {
-                source.copyTo(tempTarget, overwrite = true)
+                if (source.absolutePath != tempTarget.absolutePath) {
+                    runCatching { tempTarget.delete() }
+                    source.copyTo(tempTarget, overwrite = true)
+                }
+                if (!isUsableRuntime(tempTarget)) return@synchronized false
+                if (target.exists()) target.copyTo(backup, overwrite = true)
+                // Same-directory rename replaces the old inode without a missing/partial path.
+                // If an OEM refuses replacement, keep the old file; never copy over it in place.
                 if (!tempTarget.renameTo(target)) {
-                    tempTarget.copyTo(target, overwrite = true)
-                    tempTarget.delete()
+                    Log.e(TAG, "The yt-dlp runtime could not be replaced atomically")
+                    return@synchronized false
                 }
+                if (!isUsableRuntime(target)) {
+                    Log.e(TAG, "The new yt-dlp is not complete after replacement")
+                    if (backup.isFile) backup.renameTo(target)
+                    return@synchronized false
+                }
+                runCatching { backup.delete() }
+                cachedRuntimeVersion = ""
+                true
             } catch (e: Throwable) {
-                // The copy did not work: the old file is put back, so that the
-                // phone keeps a working engine.
                 Log.e(TAG, "The new yt-dlp could not be copied in place", e)
-                if (backup.exists()) {
-                    runCatching {
-                        target.delete()
-                        backup.renameTo(target)
-                    }
-                }
-                return@synchronized false
+                if (backup.isFile && !isUsableRuntime(target)) runCatching { backup.renameTo(target) }
+                false
+            } finally {
+                if (tempTarget.isFile) runCatching { tempTarget.delete() }
             }
-            if (!target.exists() || target.length() < MIN_RUNTIME_SIZE) {
-                Log.e(TAG, "The new yt-dlp is not complete after the copy")
-                if (backup.exists()) {
-                    runCatching {
-                        target.delete()
-                        backup.renameTo(target)
-                    }
-                }
-                return@synchronized false
-            }
-            runCatching { backup.delete() }
-            // The version of the runtime changed, so the cached one is dropped.
-            cachedRuntimeVersion = ""
-            true
         }
     }
 
@@ -1057,6 +1066,7 @@ object YoutubeDLManager {
      */
     fun updateInBackground(context: Context) {
         val app = context.applicationContext
+        if (!ready || activeOperations.get() > 0) return
         if (autoUpdateRunning.getAndSet(true)) return
         Thread {
             try {
@@ -1086,8 +1096,9 @@ object YoutubeDLManager {
                     return@Thread
                 }
 
-                val result = updateToLatest(app)
+                val result = updateToLatest(app, automatic = true)
                 Log.i(TAG, "The engine was brought up to date in the background: $result")
+                if (result == UpdateResult.DEFERRED) return@Thread
 
                 // The time of the last check is only written when the check
                 // really went through. Before, it was written before the

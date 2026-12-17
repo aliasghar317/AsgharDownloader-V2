@@ -86,10 +86,12 @@ def main():
     check("a version that cannot be read does not fail the update",
           "downloadedVersion == null" not in src)
     check("the old file is kept as a backup", ".backup" in src)
-    # The old file is moved aside before the new one is put in place, and it
-    # is moved back when the new one cannot be installed.
-    check("the old file is moved aside", "renameTo(backup)" in src)
-    check("the old file is put back when it fails", "backup.renameTo(target)" in src)
+    # Keep the old path available to an already starting Python process; only
+    # a complete archive can atomically replace it.
+    check("the old file is backed up without removing its path", "target.copyTo(backup, overwrite = true)" in src and
+          "target.renameTo(backup)" not in src)
+    check("replacement is atomic and the backup can restore an invalid target", "tempTarget.renameTo(target)" in src and
+          "backup.renameTo(target)" in src and "tempTarget.copyTo(target" not in src)
     # The version of a one-file build has to be readable as well.
     check("a one-file build is understood", "readVersionFromAppendedZip" in src)
     check("the end of the archive is looked for", "isEndOfCentralDirectory" in src)
@@ -131,6 +133,8 @@ def main():
     check("it waits before it asks again", "AUTO_UPDATE_INTERVAL_MS" in src)
     check("the time of the last check is kept", "KEY_LAST_AUTO_UPDATE" in src)
     check("it does not start twice", "autoUpdateRunning" in src)
+    check("automatic updates defer when a download or verification is active", "activeOperations.get() > 0" in src and
+          "updateToLatest(app, automatic = true)" in src and "if (!automatic && activeOperations.get() == 0)" in src)
     # The background update must not say anything to the person.
     background = src[src.find("fun updateInBackground"):]
     background = background[:background.find("\n    }")]

@@ -440,10 +440,11 @@ def main():
         check("the primary visionOS client is gated by runtime version",
               "versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))" in extractor)
         for broken in ("tv_downgraded", "tv_samsung", "tv"):
-            check("the broken client %s is not used" % broken,
+            check("the TV client %s is not used on the anonymous primary" % broken,
                   not re.search(rf'(?<![A-Za-z0-9_]){broken}(?![A-Za-z0-9_])',
                                 ",".join((primary, mobile, cookie_clients, legacy_clients))) and
-                  not re.search(rf'(?<![A-Za-z0-9_]){broken}(?![A-Za-z0-9_])', code))
+                  (broken == "tv" or 'COOKIE_' + ('SAMSUNG' if broken == 'tv_samsung' else 'TV') + '_SUFFIX' in code) and
+                  (broken != "tv" or not re.search(rf'(?<![A-Za-z0-9_]){broken}(?![A-Za-z0-9_])', code)))
 
         print("5c) the primary skips redundant data; authenticated and legacy fallbacks retain the webpage")
         check("the primary skips configs, the watch page and initial data", "player_skip=configs,webpage,initial_data" in primary)
@@ -524,7 +525,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.04 build 38", 'versionCode 38' in gradle and 'versionName "0.04"' in gradle)
+        check("the release is version 0.04 build 39", 'versionCode 39' in gradle and 'versionName "0.04"' in gradle)
 
         print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()

@@ -132,8 +132,10 @@ def main():
           'Cookies are already saved.' in activity and 'Paste the full Netscape cookies.txt export or tap Import file first.' in activity and
           'Import file saves immediately.' in layout)
     check("unsaved drafts stay visible across verification callbacks", 'forcePasteBoxOpen = true' in activity and
-          'etCookies.text.isBlank()' in activity and 'forcePasteBoxOpen = false' in activity and
+          'etCookies.text.isNullOrBlank()' in activity and 'forcePasteBoxOpen = false' in activity and
           'forcePasteBoxOpen = false\n    }' not in activity)
+    check("a transient zero-byte read is not mistaken for an empty import", 'if (read < 0) break' in activity and
+          'if (read == 0)' in activity and 'OpenableColumns.SIZE' in activity and 'declaredSize > 0L' in activity)
     check("import timestamp and cookie expiry are separate and identical exports are detectable", 'imported_at' in store and
           'sameAsActive' in store and 'fingerprint(normalized' in format_src and 'sorted()' in format_src and
           'Saved: ${YoutubeCookieFormat.formatExpiry(health.savedAt / 1000L)}' in activity and

@@ -2,6 +2,7 @@ package com.asghar.downloader
 
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.method.PasswordTransformationMethod
@@ -143,7 +144,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         selectedSet = CookieStore.activeCustomNamePublic(this)
 
         btnSave.setOnClickListener {
-            val draft = etCookies.text.toString()
+            val draft = etCookies.text?.toString().orEmpty()
             if (draft.isBlank()) {
                 val active = CookieStore.activeCustomNamePublic(this)
                 val stored = if (active.isNotEmpty()) CookieStore.customHealth(this, active).usable
@@ -241,7 +242,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         verificationGeneration++
         verificationMessage = ""
         tvCookieError.visibility = View.GONE
-        forcePasteBoxOpen = etCookies.text.isNotBlank()
+        forcePasteBoxOpen = etCookies.text?.isNotBlank() == true
         if (name.isEmpty()) {
             CookieStore.useDefaultCookies(this)
         } else {
@@ -421,7 +422,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         // callbacks. Only a successful save or an explicit selection closes it.
         // The panel is shown whenever cookies are in use and there is no draft.
         val cookiesInUse = active.isNotEmpty() || defaultHealth.usable
-        if (cookiesInUse && !forcePasteBoxOpen && etCookies.text.isBlank()) {
+        if (cookiesInUse && !forcePasteBoxOpen && etCookies.text.isNullOrBlank()) {
             val health = if (active.isNotEmpty()) CookieStore.customHealth(this, active) else defaultHealth
             cookieStatusContainer.visibility = View.VISIBLE
             etCookies.visibility = View.GONE
@@ -467,18 +468,35 @@ class YouTubeCookiesActivity : AppCompatActivity() {
                 val output = ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 var total = 0
+                var emptyReads = 0
                 while (true) {
                     val read = stream.read(buffer)
-                    if (read <= 0) break
+                    if (read < 0) break
+                    if (read == 0) {
+                        if (++emptyReads >= 3) throw IllegalStateException("unreadable")
+                        continue
+                    }
+                    emptyReads = 0
                     total += read
                     if (total > 2 * 1024 * 1024) throw IllegalStateException("large")
                     output.write(buffer, 0, read)
                 }
+                if (total == 0) {
+                    val declaredSize = runCatching {
+                        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+                        } ?: 0L
+                    }.getOrDefault(0L)
+                    if (declaredSize > 0L) throw IllegalStateException("unreadable")
+                }
                 output.toString(Charsets.UTF_8.name())
             }
         } catch (e: Exception) {
-            val message = if (e.message == "large") "Invalid cookie format. The cookie file is too large."
-                else "The cookie file could not be read. Choose a Netscape cookies.txt file and try again."
+            val message = when (e.message) {
+                "large" -> "Invalid cookie format. The cookie file is too large."
+                "unreadable" -> "The cookie file could not be read completely. Download it to the phone and import again."
+                else -> "The cookie file could not be read. Choose a Netscape cookies.txt file and try again."
+            }
             showCookieError(message)
             return
         }

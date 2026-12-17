@@ -62,8 +62,9 @@ def main():
           'YoutubeCookieRoutes.args(suffix)' in verification and 'primaryClients: String = PRIMARY_CLIENT' in routes)
     check('generic unavailable can retry cookie routes before the bounded anonymous fallback', 'YoutubeErrorCode.UNAVAILABLE -> if (retryableCookieUnavailable(raw))' in routes and
           'YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)' in service and
-          'val anonymousRetry' not in service)
-    check('anonymous unavailable errors do not retry', 'val anonymousRetry' not in service and
+          'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in service)
+    check('anonymous unavailable errors do not retry', 'YoutubeErrorCode.UNAVAILABLE' in read('utils/YoutubeDownloadPolicy.kt') and
+          'code in setOf(YoutubeErrorCode.NETWORK, YoutubeErrorCode.JS_CHALLENGE, YoutubeErrorCode.BOT_CHECK)' in read('utils/YoutubeDownloadPolicy.kt') and
           'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in service)
     check('VPN with missing or unreadable cookies still runs the direct anonymous route',
           'if (activeVpn) {\n                            recordIntended()\n                            cookieSelection = null' in service and

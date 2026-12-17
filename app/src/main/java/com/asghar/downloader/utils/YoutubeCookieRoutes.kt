@@ -18,7 +18,7 @@ object YoutubeCookieRoutes {
     const val WEB_SUFFIX = ":web"
     const val MAX_COOKIE_RETRIES = 3
 
-    /** Anonymous fallback is available after the VPN cookie window; never retry transferred bytes. */
+    /** Anonymous fallback is available after the VPN cookie window; existing partial bytes are preserved. */
     fun shouldTryAnonymousAfterCookies(vpn: Boolean, source: YoutubeCookieSource, attempted: Boolean, transferred: Boolean,
                                        elapsedMs: Long = 0L): Boolean =
         YoutubeDownloadPolicy.anonymousAfterCookies(vpn, source, attempted, transferred, elapsedMs)
@@ -49,7 +49,7 @@ object YoutubeCookieRoutes {
             "youtube:player_client=$RECOVERY_CLIENT;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
         else ->
             // Keep the watch page for signed-in visitor data and TV player script/STS, but never
-            // reuse its potentially stale player response. This applies only after VPN detection.
+            // reuse its potentially stale player response. Only used when Android detects a VPN.
             "youtube:player_client=$primaryClients;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
     }
 

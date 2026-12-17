@@ -1,25 +1,33 @@
 package com.asghar.downloader.utils
 
-/** Every task starts direct; a connected VPN can hand off to cookies once, after four seconds. */
+/** VPN-off starts direct; an already-connected VPN starts with cookies if locally available. */
 object YoutubeDownloadPolicy {
     // The working v0.04 direct request used the normal 30-second watchdog and a 12-second socket.
-    // Fast means the single token-free visionOS request, not a shorter timeout on mobile data.
+    // Fast means the token-free direct route, not a shorter timeout on mobile data.
     const val DIRECT_TIMEOUT_MS = 30_000L
     const val DIRECT_SOCKET_SECONDS = 12
+    const val DIRECT_JS_TIMEOUT_MS = 18_000L
     const val VPN_DETECTION_MS = 4_000L
     const val VPN_POLL_MS = 250L
     const val COOKIE_WINDOW_MS = 45_000L
     const val COOKIE_RETRY_DELAY_MS = 10_000L
     const val VPN_DISCONNECT_GRACE_MS = 5_000L
 
+    /** The maximum window for a VPN that connects just after the tap; an existing VPN is checked immediately. */
     fun probeDue(elapsedMs: Long): Boolean = elapsedMs >= VPN_DETECTION_MS
 
     fun probeRemaining(elapsedMs: Long): Long = (VPN_DETECTION_MS - elapsedMs).coerceAtLeast(0L)
 
     /** Do not interrupt a direct transfer that is already receiving real bytes. */
-    fun handoffToCookies(elapsedMs: Long, cookiesAvailable: Boolean, transferred: Boolean,
+    fun handoffToCookies(connected: Boolean, cookiesAvailable: Boolean, transferred: Boolean,
                          alreadyTried: Boolean = false): Boolean =
-        probeDue(elapsedMs) && cookiesAvailable && !transferred && !alreadyTried
+        connected && cookiesAvailable && !transferred && !alreadyTried
+
+    /** The v0.04 anonymous recovery is still direct/no-cookies; it never authorizes a cookie set. */
+    fun retryAnonymous(vpn: Boolean, source: YoutubeCookieSource, cookiesAvailable: Boolean, transferred: Boolean,
+                       attempted: Boolean, code: YoutubeErrorCode): Boolean =
+        !vpn && source == YoutubeCookieSource.NONE && !cookiesAvailable && !transferred && !attempted &&
+            code in setOf(YoutubeErrorCode.NETWORK, YoutubeErrorCode.JS_CHALLENGE, YoutubeErrorCode.BOT_CHECK)
 
     fun mode(vpn: Boolean, source: YoutubeCookieSource): String =
         if (vpn && source != YoutubeCookieSource.NONE) "full" else "fast"

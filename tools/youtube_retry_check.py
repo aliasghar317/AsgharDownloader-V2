@@ -46,9 +46,10 @@ def main():
     check("HTTP 403 is recognized without matching video IDs containing 403",
           r'\b403\b' in policy and 'text.contains("forbidden")' in policy)
     download_policy = source("utils/YoutubeDownloadPolicy.kt")
-    check("VPN-off never retries another client on bot, network or JavaScript failures",
-          'anonymousRoute = NO_COOKIES' in execute and 'anonymousRoute = if (attemptRoute' not in execute and
-          'val anonymousRetry' not in execute and 'value == NO_COOKIES' in execute and
+    check("v0.04 anonymous bot, network and JavaScript recovery is restored without cookies",
+          'anonymousRoute = NO_COOKIES' in execute and 'anonymousRoute = if (attemptRoute' in execute and
+          'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in execute and
+          'anonymousRecoveryAttempted = true' in execute and 'value != null && isNoCookiesAttempt(value)' in execute and
           'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in execute)
     check("VPN cookies get 45 seconds before anonymous fallback", 'COOKIE_WINDOW_MS = 45_000L' in download_policy and
           'COOKIE_RETRY_DELAY_MS = 10_000L' in download_policy and
@@ -68,13 +69,17 @@ def main():
           'if (!vpnStillConnected())' in execute and 'if (vpnAtStart == true && cookieFile != null && !transferStarted.get())' in run_pass)
     check("network cookie retries are bounded and never follow transferred bytes", 'YoutubeErrorCode.NETWORK' in download_policy and
           '!transferred' in download_policy and 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute)
-    check("custom cookies are primary only after the independent real-VPN probe", 'CookieProvider.forVpn(this, true)' in execute and
-          'val initialSelection = CookieProvider.none()' in execute and 'vpn || CookieStore.activeCustomNamePublic' not in execute and
-          'var vpn = if (youtube) false else vpnHint || isVpnActive(this)' in execute and
-          'fun probeVpn(transferred: Boolean)' in execute and 'YoutubeDownloadPolicy.probeDue(taskElapsed())' in execute)
-    check("a connected VPN hands off only after four seconds and never interrupts direct bytes", 'VPN_DETECTION_MS = 4_000L' in download_policy and
-          'probeVpn(transferStarted.get())' in run_pass and '!transferStarted.get() && !result.isDone' in run_pass and
-          'COOKIE_HANDOFF_MARK' in execute and 'if (!probeCompleted && !awaitVpnProbe()) return null' in execute)
+    check("custom cookies are primary only for an independently detected real VPN", 'CookieProvider.forVpn(this, true)' in execute and
+          'val initialSelection = if (youtube && vpnAtClick) CookieProvider.forVpn(this, true) else CookieProvider.none()' in execute and
+          'vpn || CookieStore.activeCustomNamePublic' not in execute and
+          'val vpnAtClick = if (youtube) isVpnActive(this) else false' in execute and
+          'var probeCompleted = activeVpn' in execute and 'fun probeVpn(transferred: Boolean)' in execute and
+          'YoutubeDownloadPolicy.probeDue(elapsed)' in execute)
+    check("an existing VPN is detected immediately and a late VPN is watched for four seconds", 'VPN_DETECTION_MS = 4_000L' in download_policy and
+          'probeVpn(transferStarted.get())' in run_pass and 'if (!finished.get()) YoutubeDL.getInstance().execute' in run_pass and
+          '!transferStarted.get() && !result.isDone' in run_pass and 'COOKIE_HANDOFF_MARK' in execute and
+          'if (source == YoutubeCookieSource.NONE && !probeCompleted) ::probeVpn else null' in execute and
+          'if (!probeCompleted) probeVpn(false)' in execute and 'awaitVpnProbe' not in execute)
     check("YouTube captures stderr live and bounds a killed process without touching Facebook", 'execute(request, processId, true, callback)' in run_pass and
           'execute(request, processId, callback)' in run_pass and 'if (platform != "YouTube")' in run_pass and
           'FutureTask<Unit>' in run_pass and 'result.cancel(true)' in run_pass)

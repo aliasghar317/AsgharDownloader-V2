@@ -467,19 +467,23 @@ def main():
         provider = read_source("utils/CookieProvider.kt")
         check("VPN is detected independently and cookie selection is local", 'isVpnActive(this)' in youtube and
               'CookieProvider.forVpn(this, true)' in youtube and 'if (vpn && isVpnActive(ctx)) select(ctx) else none()' in provider)
-        check("every YouTube task starts without cookies, ignoring intent hints and selected sets", 'val initialSelection = CookieProvider.none()' in execute and
-              'var vpn = if (youtube) false else vpnHint || isVpnActive(this)' in execute and
-              'YoutubeDownloadPolicy.mode(false, YoutubeCookieSource.NONE)' in youtube and
+        check("VPN-off starts without cookies; an existing VPN selects cookies immediately, never from an intent hint",
+              'val initialSelection = if (youtube && vpnAtClick) CookieProvider.forVpn(this, true) else CookieProvider.none()' in execute and
+              'var vpn = if (youtube) vpnAtClick else vpnHint || isVpnActive(this)' in execute and
+              'var activeVpn = isVpnActive(this)' in youtube and
+              'if (vpnAtClick && initial.source != YoutubeCookieSource.NONE) initial else CookieProvider.forVpn(this, true)' in youtube and
+              'var probeCompleted = activeVpn' in youtube and 'YoutubeDownloadPolicy.mode(activeVpn, selection.source)' in youtube and
               'vpn || CookieStore.activeCustomNamePublic' not in src)
-        check("VPN-off bot failures do not switch anonymous clients", 'anonymousRoute = NO_COOKIES' in youtube and
-              'anonymousRoute = if (attemptRoute' not in youtube and 'val anonymousRetry' not in youtube and
-              'selection = available' not in youtube and 'Downloading directly…' in youtube)
-        check("a VPN-off network timeout never switches anonymous clients", 'anonymousRoute = if (attemptRoute' not in youtube and
+        check("VPN-off bot failures recover inside v0.04 anonymous direct mode", 'anonymousRoute = NO_COOKIES' in youtube and
+              'anonymousRoute = if (attemptRoute' in youtube and 'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in youtube and
+              'anonymousRecoveryAttempted = true' in youtube and 'selection = available' not in youtube and 'Downloading directly…' in youtube)
+        check("a VPN-off network timeout retries once without cookies", 'anonymousRoute = if (attemptRoute' in youtube and
               'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in youtube and
               'YoutubeDownloadPolicy.mode(activeVpn, source)' in youtube)
-        check("a genuine VPN is checked at four seconds without delaying direct startup", 'VPN_DETECTION_MS = 4_000L' in read_source('utils/YoutubeDownloadPolicy.kt') and
-              'fun probeVpn(transferred: Boolean)' in youtube and 'if (probeCompleted || !YoutubeDownloadPolicy.probeDue(taskElapsed())) return false' in youtube and
-              'probeVpn(transferStarted.get())' in src and 'if (!probeCompleted && !awaitVpnProbe()) return null' in youtube)
+        check("an existing VPN is detected immediately; a late VPN is watched for four seconds", 'VPN_DETECTION_MS = 4_000L' in read_source('utils/YoutubeDownloadPolicy.kt') and
+              'val vpnAtClick = if (youtube) isVpnActive(this) else false' in execute and
+              'fun probeVpn(transferred: Boolean)' in youtube and 'if (probeCompleted) return false' in youtube and
+              'probeVpn(transferStarted.get())' in src and 'if (!probeCompleted) probeVpn(false)' in youtube and 'awaitVpnProbe' not in youtube)
         check("VPN cookies get a bounded window before anonymous fallback",
               'YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)' in youtube and
               'selection = CookieProvider.none()' in youtube and 'anonymousRoute = NO_COOKIES' in youtube and
@@ -535,7 +539,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.05 build 42", 'versionCode 42' in gradle and 'versionName "0.05"' in gradle)
+        check("the release is version 0.05 build 43", 'versionCode 43' in gradle and 'versionName "0.05"' in gradle)
 
         print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()

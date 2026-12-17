@@ -274,7 +274,7 @@ def main():
     # A switch that is read but never used is of no use to anybody.
     check("the sound switch is used", 'feature(this, "eq"' in player)
     check("the remote fast switch cannot override the YouTube policy",
-          'feature(this, "fast_youtube"' not in service and 'YoutubeDownloadPolicy.mode(false, YoutubeCookieSource.NONE)' in service and
+          'feature(this, "fast_youtube"' not in service and 'YoutubeDownloadPolicy.mode(activeVpn, selection.source)' in service and
           'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in service)
     check("the whole remote system can be switched off",
           'feature(context, "remote_settings"' in remote)

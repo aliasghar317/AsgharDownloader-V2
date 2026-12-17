@@ -84,14 +84,17 @@ def main():
     check('the primary skips watch-page, initial data and configs',
           'player_skip=configs,webpage,initial_data' in service and
           'cookieSet == NO_COOKIES_WEBPAGE' in extractor and
-          'val mode = YoutubeDownloadPolicy.mode(false, YoutubeCookieSource.NONE)' in execute)
+          'val mode = YoutubeDownloadPolicy.mode(activeVpn, selection.source)' in execute)
     check('engine retries are disabled and the working direct watchdog/socket are preserved',
           'timeoutMs ?: YoutubeDownloadPolicy.DIRECT_TIMEOUT_MS' in run_pass and
           'DIRECT_TIMEOUT_MS = 30_000L' in text(SOURCE / 'utils/YoutubeDownloadPolicy.kt') and
+          'DIRECT_JS_TIMEOUT_MS = 18_000L' in text(SOURCE / 'utils/YoutubeDownloadPolicy.kt') and
+          'YoutubeDownloadPolicy.DIRECT_JS_TIMEOUT_MS, TimeUnit.MILLISECONDS' in run_pass and
           'request.addOption("--extractor-retries", "0")' in request and
           'request.addOption("--socket-timeout", YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())' in request)
-    check('VPN-off bot checks and network timeouts stay on one direct client; cookie retries are bounded',
-          'val anonymousRetry' not in execute and 'anonymousRoute = if (attemptRoute' not in execute and
+    check('VPN-off bot checks recover inside v0.04 direct mode; cookie retries are bounded',
+          'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in execute and
+          'anonymousRoute = if (attemptRoute' in execute and 'anonymousRecoveryAttempted = true' in execute and
           'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in execute and
           'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute and 'waitForRetry(delay)' in execute)
     check('YouTube stages no longer update the visible mode every few seconds',
@@ -104,7 +107,7 @@ def main():
           'rememberWorkingRoute()' in run_pass and 'YoutubeResumeCache.rememberRoute(workDir, attemptRoute, source == YoutubeCookieSource.NONE)' in execute)
     check('resume only uses a manifest matching the selected cookie source',
           'val saved = YoutubeResumeCache.readRoute(workDir)' in execute and 'val info = YoutubeResumeCache.infoRoute(workDir)' in execute and
-          'value == NO_COOKIES else value != null' in execute and
+          'value != null && isNoCookiesAttempt(value) else value != null' in execute and
           'selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX' in execute and
           'selection.route + COOKIE_SAMSUNG_SUFFIX' in execute and 'selection.route + COOKIE_STANDARD_TV_SUFFIX' in execute and
           'selection.route + COOKIE_WEB_SUFFIX' in execute)

@@ -121,6 +121,7 @@ def main():
           'rotationCount >= 2' in service and 'run.restore()' in verification)
     check('route logs never expose the named set', 'YoutubeCookieRoutes.client(cookieRecovery)' in service and
           'client=$client' in service and 'selection.name' not in service.split('val client =', 1)[1].split('activeProcesses[id]', 1)[0])
+    check('the service imports the concrete player-refusal helper', 'import com.asghar.downloader.utils.youtubePlayerRefusal' in service)
     opts = parse_options(['--simulate', '--skip-download', '--no-check-formats', '-f',
                           'bestvideo[height<=720]+bestaudio/best[height<=720]/best', '--print',
                           'video:ASGHAR_COOKIE_PLAYABLE:%(format_id)s', '--quiet', '--no-warnings']).ydl_opts

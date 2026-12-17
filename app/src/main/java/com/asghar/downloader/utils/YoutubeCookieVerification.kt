@@ -9,6 +9,7 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
@@ -17,10 +18,24 @@ import kotlin.concurrent.thread
 object YoutubeCookieVerification {
     private val lastFailedUrl = AtomicReference<String?>(null)
     private val running = AtomicBoolean(false)
+    private val downloads = AtomicInteger(0)
+    private val epoch = AtomicInteger(0)
+    private val process = AtomicReference<String?>(null)
     private const val TEST_URL = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
     private const val PLAYABLE_MARK = "ASGHAR_COOKIE_PLAYABLE:"
 
     fun hasLastFailure(): Boolean = !lastFailedUrl.get().isNullOrBlank()
+
+    /** Downloads take priority; simultaneous verification can trigger the same VPN IP twice. */
+    fun beginDownload() {
+        downloads.incrementAndGet()
+        if (running.get()) {
+            epoch.incrementAndGet()
+            process.get()?.let { id -> runCatching { YoutubeDL.getInstance().destroyProcessById(id) } }
+        }
+    }
+
+    fun endDownload() { downloads.updateAndGet { (it - 1).coerceAtLeast(0) } }
 
     fun rememberFailure(url: String) {
         if (isYoutubeUrl(url)) lastFailedUrl.set(url)
@@ -41,9 +56,11 @@ object YoutubeCookieVerification {
 
     /** Consumes the URL once, so rapid imports cannot start duplicate verifications. */
     fun verifyLastFailure(context: Context, callback: (Boolean, String) -> Unit): Boolean {
-        if (!isVpnActive(context) || running.get()) return false
-        val url = lastFailedUrl.getAndSet(null) ?: return false
-        return start(context, url, callback)
+        if (!isVpnActive(context) || running.get() || downloads.get() > 0) return false
+        val url = lastFailedUrl.get() ?: return false
+        val started = start(context, url, callback)
+        if (started) lastFailedUrl.compareAndSet(url, null)
+        return started
     }
 
     /** Explicit verification uses the last failure if available, otherwise a public YouTube video. */
@@ -52,14 +69,24 @@ object YoutubeCookieVerification {
             callback(false, "Connect a VPN to verify YouTube cookies. VPN-off downloads do not use cookies.")
             return false
         }
+        if (downloads.get() > 0) {
+            callback(false, "A YouTube download is running. Wait for it to finish before verifying cookies.")
+            return true
+        }
         return start(context, lastFailedUrl.get() ?: TEST_URL, callback)
     }
 
     private fun start(context: Context, url: String, callback: (Boolean, String) -> Unit): Boolean {
         val app = context.applicationContext
+        if (downloads.get() > 0) return false
         if (!running.compareAndSet(false, true)) {
             callback(false, "Cookie verification is already running.")
             return true
+        }
+        val generation = epoch.get()
+        if (downloads.get() > 0) {
+            running.set(false)
+            return false
         }
         val selection = CookieProvider.forVpn(app, true)
         val run = if (selection.source != YoutubeCookieSource.NONE) CookieProvider.open(app, selection) else null
@@ -82,11 +109,19 @@ object YoutubeCookieVerification {
                 var rotationCount = 0
                 var previousPlayerRefusal = ""
                 while (true) {
+                    if (downloads.get() > 0 || epoch.get() != generation) {
+                        callback(false, "Cookie verification stopped because a YouTube download started.")
+                        return@thread
+                    }
                     if (!isVpnActive(app)) {
                         callback(false, "Verification skipped: cookies are only used when a VPN is connected.")
                         return@thread
                     }
-                    val attempt = runAttempt(app, url, run, suffix)
+                    val attempt = runAttempt(app, url, run, suffix) { downloads.get() > 0 || epoch.get() != generation }
+                    if (downloads.get() > 0 || epoch.get() != generation) {
+                        callback(false, "Cookie verification stopped because a YouTube download started.")
+                        return@thread
+                    }
                     if (attempt.vpnLost) {
                         callback(false, "Verification skipped: cookies are only used when a VPN is connected.")
                         return@thread
@@ -134,8 +169,10 @@ object YoutubeCookieVerification {
         return true
     }
 
-    private fun runAttempt(app: Context, url: String, run: CookieProvider.Run, suffix: String): Attempt {
+    private fun runAttempt(app: Context, url: String, run: CookieProvider.Run, suffix: String,
+        cancelled: () -> Boolean): Attempt {
         val processId = "cookie-verify-${System.nanoTime()}"
+        process.set(processId)
         val scheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
             Thread(runnable, "cookie-verification-watchdog").apply { isDaemon = true }
         }
@@ -209,7 +246,7 @@ object YoutubeCookieVerification {
             thread(name = "youtube-cookie-process", isDaemon = true) { result.run() }
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(33)
             while (true) {
-                if (!isVpnActive(app)) {
+                if (cancelled() || !isVpnActive(app)) {
                     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
                     result.cancel(true)
                     return outcome(vpnLost = true)
@@ -238,6 +275,7 @@ object YoutubeCookieVerification {
             return outcome()
         } finally {
             scheduler.shutdownNow()
+            process.compareAndSet(processId, null)
         }
     }
 }

@@ -24,6 +24,7 @@ import com.asghar.downloader.utils.classifyYoutubeError
 import com.asghar.downloader.utils.isVpnActive
 import com.asghar.downloader.utils.isYoutubeUrl
 import com.asghar.downloader.utils.youtubeFailureMessage
+import com.asghar.downloader.utils.youtubePlayerRefusal
 import com.asghar.downloader.utils.youtubeStage
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -340,6 +341,7 @@ class DownloadService : Service() {
         var youtubeRun: CookieProvider.Run? = null
         var lastAttempt: String? = null
         YoutubeDLManager.beginOperation()
+        if (youtube) YoutubeCookieVerification.beginDownload()
         try {
             if (paused()) return
             val platform = LinkParser.detectPlatform(url)
@@ -476,6 +478,7 @@ class DownloadService : Service() {
             }
         } finally {
             YoutubeDLManager.endOperation()
+            if (youtube) YoutubeCookieVerification.endDownload()
             youtubeRun?.close()
             if (youtube) {
                 val state = DownloadStore.get(this, id)?.status

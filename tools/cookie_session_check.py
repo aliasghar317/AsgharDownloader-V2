@@ -144,12 +144,16 @@ def main():
           'sameAsActive' in store and 'fingerprint(normalized' in format_src and 'sorted()' in format_src and
           'Saved: ${YoutubeCookieFormat.formatExpiry(health.savedAt / 1000L)}' in activity and
           'Earliest login expiry:' in activity and 'Export ID:' in activity)
-    check("verification is single-use metadata only and never creates a Downloads row", 'getAndSet(null)' in verification and
+    check("verification is single-use metadata only and never creates a Downloads row", 'lastFailedUrl.compareAndSet(url, null)' in verification and
           '--simulate' in verification and '--skip-download' in verification and 'DownloadStore' not in verification and
           'Playable video formats found with the selected cookies' in verification and 'generation != verificationGeneration' in activity and
           'video:$PLAYABLE_MARK%(format_id)s' in verification and 'playable.get()' in verification)
     check("verification captures stderr and preserves timeout diagnostics", 'execute(request, processId, true)' in verification and
           'youtubeStage(text)' in verification and 'ASGHAR_STAGE' in verification and 'FutureTask<Unit>' in verification)
+    check("downloads cancel verification and block competing requests on the same VPN", 'downloads.get() > 0' in verification and
+          'epoch.incrementAndGet()' in verification and 'destroyProcessById(id)' in verification and
+          'if (youtube) YoutubeCookieVerification.beginDownload()' in service and
+          'if (youtube) YoutubeCookieVerification.endDownload()' in service and 'cancelled()' in verification)
     check("verification shares cookie routes and retries without dropping cookies", 'YoutubeCookieRoutes.args(suffix)' in verification and
           'YoutubeCookieRoutes.retrySuffix(suffix, code, detail)' in verification and 'retries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in verification and
           'selection.source != YoutubeCookieSource.NONE' in verification)

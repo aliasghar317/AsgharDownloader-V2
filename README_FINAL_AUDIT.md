@@ -21,7 +21,9 @@ selected, to yt-dlp as a private Netscape file. The authenticated primary is
 `tv_downgraded`: it supports cookies and does not require a GVS HTTPS token in
 the bundled yt-dlp release. Samsung TV, standard TV, web and embedded are
 bounded, distinct fallbacks; the exact `152 - 18` player refusal is preserved
-rather than treated as evidence of expired cookies. Facebook is unchanged.
+rather than treated as evidence of expired cookies. Cookie verification is
+cancelled when a YouTube download starts so the same VPN IP is not hit by two
+competing yt-dlp processes. Facebook is unchanged.
 
 The default is generation 4. Replacing it in a future build means replacing
 `app/src/main/assets/cookies/default_youtube_cookies.txt`, increasing

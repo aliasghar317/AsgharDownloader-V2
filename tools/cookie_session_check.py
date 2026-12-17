@@ -107,8 +107,10 @@ def main():
     check("only repeated explicit rotation sets refresh", 'code == YoutubeErrorCode.COOKIES_ROTATED && rotationCount >= 2) true else null' in service and
           'rotationCount++' in service)
     check("timeouts have a safe network message", 'YouTube did not respond in time.' in policy and 'NETWORK' in policy)
-    check("VPN detection is synchronous and never bypasses the default route", 'isVpnActive(this)' in service and
-          'YoutubeNetworkRoute.prepare(workDir, null)' in service and 'YoutubeNetworkRoute.select(this)' not in service)
+    check("VPN detection is synchronous; physical is primary only with VPN and default remains for VPN-off", 'isVpnActive(this)' in service and
+          'val vpnConnected = platform == "YouTube" && isVpnActive(this)' in service and
+          'val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null' in service and
+          'YoutubeNetworkRoute.prepare(workDir, null)' in service)
     check(
         "the downloads screen shows the cookie state",
         "defaultSessionDead" in downloads and "customSessionDead" in downloads,

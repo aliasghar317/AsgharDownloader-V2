@@ -47,14 +47,16 @@ def main():
     recovery = constant(routes, 'RECOVERY_CLIENT')
 
     print('1) authenticated routes are distinct and do not reuse an unavailable webpage player')
-    check('token-free downgraded TV is primary and embedded is a distinct recovery', primary == 'tv_downgraded' and recovery == 'web_embedded')
+    check('mobile plus embedded/web is primary and embedded is a distinct recovery',
+          primary == 'android,ios,web_embedded,web' and recovery == 'web_embedded' and
+          constant(service, 'COOKIE_YOUTUBE_CLIENTS') == primary)
     check('all cookie clients are explicit', all(name in routes for name in ('PRIMARY_CLIENT', 'RECOVERY_CLIENT', 'STANDARD_TV_CLIENT', 'WEB_CLIENT')))
     check('web, embedded and all TV routes explicitly skip the webpage player response',
           'webpage_skip=player_response' in routes and routes.count('webpage_skip=player_response') == 6)
     check('the JS-less retry uses the distinct embedded client without a webpage',
           'route.endsWith(JSLESS_SUFFIX)' in routes and 'player_client=$RECOVERY_CLIENT;player_skip=configs,webpage,initial_data,js' in routes)
-    check('download and verification share the same options', 'YoutubeCookieRoutes.args(cookieSet)' in service and
-          'YoutubeCookieRoutes.args(suffix)' in verification)
+    check('download and verification share the same options', 'YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in service and
+          'YoutubeCookieRoutes.args(suffix)' in verification and 'primaryClients: String = PRIMARY_CLIENT' in routes)
     check('generic unavailable retries are VPN-cookie only', 'YoutubeErrorCode.UNAVAILABLE -> if (retryableCookieUnavailable(raw))' in routes and
           'if (source != YoutubeCookieSource.NONE && activeVpn)' in service and 'source == YoutubeCookieSource.NONE && !activeVpn' in service)
     check('anonymous unavailable errors do not retry', 'YoutubeErrorCode.UNAVAILABLE' not in service.split('val anonymousRetry', 1)[1].split('if ((cookieRetry', 1)[0])
@@ -99,17 +101,22 @@ def main():
                                        (standard, 'configs,initial_data', True), (web, 'configs,initial_data', True)):
         value = options(client, skip, skip_webpage)
         parsed = parse_options(['--extractor-args', value]).ydl_opts['extractor_args']['youtube']
-        check(f'{client} options parse ({skip})', parsed['player_client'] == [client] and
+        check(f'{client} options parse ({skip})', parsed['player_client'] == client.split(',') and
               parsed['player_skip'] == skip.split(',') and parsed['formats'] == ['missing_pot'] and
               parsed.get('webpage_skip') == (['player_response'] if skip_webpage else None))
-        check(f'{client} supports cookies', INNERTUBE_CLIENTS[client]['SUPPORTS_COOKIES'])
+        if client == primary:
+            check('mobile clients are requested; bundled yt-dlp only keeps embedded and web when authenticated',
+                  not INNERTUBE_CLIENTS['android']['SUPPORTS_COOKIES'] and not INNERTUBE_CLIENTS['ios']['SUPPORTS_COOKIES'] and
+                  INNERTUBE_CLIENTS['web_embedded']['SUPPORTS_COOKIES'] and INNERTUBE_CLIENTS['web']['SUPPORTS_COOKIES'])
+        else:
+            check(f'{client} supports cookies', INNERTUBE_CLIENTS[client]['SUPPORTS_COOKIES'])
     ie = YoutubeIE(YoutubeDL({'quiet': True, 'extractor_args': {'youtube': {'webpage_skip': ['player_response']}}}))
     check('yt-dlp itself skips the webpage player response when requested', 'player_response' in ie._skipped_webpage_data)
     check('no-format failures trigger distinct TV retries before web',
           'YoutubeErrorCode.FORMATS_UNAVAILABLE -> tokenFreeRetry(current)' in routes and
           'SAMSUNG_SUFFIX -> STANDARD_TV_SUFFIX' in routes and 'STANDARD_TV_SUFFIX -> WEB_SUFFIX' in routes and
           'text.contains("requested format is not available")' in policy and 'code == YoutubeErrorCode.FORMATS_UNAVAILABLE' in policy)
-    check('152 - 18 starts on token-free TV and skips embedded when switching clients',
+    check('152 - 18 retries distinct token-free TV clients and skips embedded when switching clients',
           'youtubePlayerRefusal' in policy and '"", TV_SUFFIX -> SAMSUNG_SUFFIX' in routes and
           'SAMSUNG_SUFFIX -> STANDARD_TV_SUFFIX' in routes and 'STANDARD_TV_SUFFIX -> WEB_SUFFIX' in routes)
     check('HTTP 403 and bot checks have bounded distinct fallbacks',
@@ -157,12 +164,13 @@ def main():
         check('the explicit cookie option is passed through to bundled yt-dlp',
               parse_options(['--cookies', str(path)]).ydl_opts['cookiefile'] == str(path))
         from types import SimpleNamespace
-        for client in (primary, recovery, standard, alternate, web):
-            extractor = YoutubeIE(YoutubeDL({'quiet': True, 'extractor_args': {'youtube': {'player_client': [client]}}}))
+        for client in (primary, recovery, format_client, standard, alternate, web):
+            extractor = YoutubeIE(YoutubeDL({'quiet': True, 'extractor_args': {'youtube': {'player_client': client.split(',')}}}))
             extractor._downloader.cookiejar = jar
             extractor._jsc_director = SimpleNamespace(providers={})
             selected = extractor._get_requested_clients('https://www.youtube.com/watch?v=fixture', {}, False)
-            check(f'yt-dlp does not strip {client} after recognizing cookies', selected == [client] and extractor.is_authenticated)
+            expected = ['web_embedded', 'web'] if client == primary else [client]
+            check(f'yt-dlp selects the cookie-capable clients from {client}', selected == expected and extractor.is_authenticated)
 
     print('3) obsolete defaults migrate without affecting named sets or retirement')
     check('a generation invalidates unversioned defaults and the previous public export', 'DEFAULT_GENERATION = 4' in store and 'KEY_DEFAULT_GENERATION' in store and

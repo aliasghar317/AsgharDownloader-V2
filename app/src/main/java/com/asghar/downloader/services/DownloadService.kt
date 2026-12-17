@@ -69,6 +69,7 @@ class DownloadService : Service() {
             "youtube:player_client=ios_producer;player_skip=configs,webpage,initial_data"
         private const val LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS =
             "youtube:player_client=web_embedded;player_skip=configs,initial_data"
+        private const val COOKIE_YOUTUBE_CLIENTS = "android,ios,web_embedded,web"
         private const val COOKIE_RECOVERY_SUFFIX = YoutubeCookieRoutes.RECOVERY_SUFFIX
         private const val COOKIE_JSLESS_SUFFIX = YoutubeCookieRoutes.JSLESS_SUFFIX
         private const val COOKIE_TV_SUFFIX = YoutubeCookieRoutes.TV_SUFFIX
@@ -806,14 +807,20 @@ class DownloadService : Service() {
         vpnAtStart: Boolean? = null
     ) {
         val platform = LinkParser.detectPlatform(url)
-        if (platform == "YouTube" && vpnAtStart != null && vpnAtStart != isVpnActive(this)) {
+        val vpnConnected = platform == "YouTube" && isVpnActive(this)
+        if (platform == "YouTube" && vpnAtStart != null && vpnAtStart != vpnConnected) {
             throw PassFailure(false, IllegalStateException(VPN_CHANGED_MARK))
         }
+        // Bypass a flagged VPN IP before extraction, not after a player refusal.
+        val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null
+        var usePhysicalRoute = false
         if (platform == "YouTube") {
-            YoutubeNetworkRoute.prepare(workDir, null)
+            usePhysicalRoute = physicalRoute != null && YoutubeNetworkRoute.prepare(workDir, physicalRoute)
+            if (!usePhysicalRoute) YoutubeNetworkRoute.prepare(workDir, null)
+            if (vpnConnected) Log.i(TAG, "YT network: physical=${physicalRoute?.transport ?: "unavailable"} prepared=$usePhysicalRoute")
             if (resumeInfo == null) YoutubeResumeCache.beginInfo(workDir, cookieSet, isNoCookiesAttempt(cookieSet))
         }
-        val request = buildRequest(url, quality, workDir, mode, cookieSet, resumeInfo, cookieFile)
+        val request = buildRequest(url, quality, workDir, mode, cookieSet, resumeInfo, cookieFile, usePhysicalRoute)
         val tracker = StreamTracker(seedDownloaded, seedTotal, workDir.listFiles()?.toList().orEmpty())
         var lastUiUpdate = 0L
         val transferStarted = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1145,7 +1152,7 @@ class DownloadService : Service() {
             // The final anonymous fallback keeps the webpage/configs for the web client.
             return "youtube:player_client=$LEGACY_YOUTUBE_CLIENTS;player_skip=initial_data;formats=missing_pot"
         }
-        if (cookieFile != null) return YoutubeCookieRoutes.args(cookieSet)
+        if (cookieFile != null) return YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)
         if (versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))) return PRIMARY_YOUTUBE_EXTRACTOR_ARGS
         return MOBILE_YOUTUBE_EXTRACTOR_ARGS
     }
@@ -1175,7 +1182,8 @@ class DownloadService : Service() {
         mode: String = "normal",
         cookieSet: String = NO_COOKIES,
         resumeInfo: File? = null,
-        cookieFile: File? = null
+        cookieFile: File? = null,
+        usePhysicalRoute: Boolean = false
     ): YoutubeDLRequest {
         val request = if (resumeInfo != null) YoutubeDLRequest(emptyList()) else YoutubeDLRequest(url)
         val fast = mode == "fast"
@@ -1313,8 +1321,13 @@ class DownloadService : Service() {
         }
         if (platform == "YouTube") {
             request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))
-            // Honor Android's default route, including a VPN/proxy required by a carrier package.
-            YoutubeNetworkRoute.defaultProxy(this)?.let { request.addOption("--proxy", it) }
+            if (usePhysicalRoute) {
+                // Do not send a physical-route request through a VPN/default proxy (or inherited proxy).
+                request.addOption("--proxy=")
+            } else {
+                // Keep the working Android default, including carrier/VPN proxies when no physical route is used.
+                YoutubeNetworkRoute.defaultProxy(this)?.let { request.addOption("--proxy", it) }
+            }
             request.addOption("--no-check-formats")
             if (cookieFile != null) request.addOption("--cookies", cookieFile.absolutePath)
             else request.addOption("--no-cookies")

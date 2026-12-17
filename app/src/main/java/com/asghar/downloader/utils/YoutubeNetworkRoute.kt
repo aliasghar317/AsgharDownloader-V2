@@ -28,7 +28,7 @@ fun isVpnActive(context: Context): Boolean {
     }
 }
 
-/** Legacy physical-route utility retained for compatibility; YouTube downloads use Android default. */
+/** Per-task physical routing for VPN YouTube downloads; other downloads keep Android default. */
 object YoutubeNetworkRoute {
     const val FILE = ".asghar_network"
 
@@ -59,7 +59,7 @@ object YoutubeNetworkRoute {
         "http://$address:${proxy.port}"
     }.getOrNull()
 
-    /** Optional last resort only; a VPN is never selected. Prefer active physical, then validated Wi-Fi/mobile. */
+    /** Primary when a VPN is connected; never select the VPN. Prefer active physical, then validated Wi-Fi/mobile. */
     fun select(context: Context): Route? = runCatching {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
         cm.activeNetwork?.let { candidate(cm, it) }?.let { return it }

@@ -27,8 +27,11 @@ class YoutubePolicyTest {
         assertEquals(YoutubeErrorCode.UNAVAILABLE, classifyYoutubeError("WARNING: cookies are no longer valid\n$refusal"))
     }
 
-    @Test fun exactRefusalStartsOnTokenFreeTvAndBypassesEmbedded() {
-        assertEquals("tv_downgraded", YoutubeCookieRoutes.client(""))
+    @Test fun exactRefusalRetriesTokenFreeTvAndBypassesEmbedded() {
+        assertEquals("android,ios,web_embedded,web", YoutubeCookieRoutes.client(""))
+        assertTrue(YoutubeCookieRoutes.args("").contains("player_client=android,ios,web_embedded,web"))
+        assertEquals("tv_downgraded", YoutubeCookieRoutes.client(YoutubeCookieRoutes.TV_SUFFIX))
+        assertTrue(YoutubeCookieRoutes.args(YoutubeCookieRoutes.TV_SUFFIX).contains("player_client=tv_downgraded"))
         assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.UNAVAILABLE, refusal))
         assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.RECOVERY_SUFFIX, YoutubeErrorCode.UNAVAILABLE, refusal))
         assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.TV_SUFFIX, YoutubeErrorCode.UNAVAILABLE, refusal))

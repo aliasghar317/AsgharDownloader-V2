@@ -2,9 +2,9 @@ package com.asghar.downloader.utils
 
 /** Shared by downloads and metadata verification; never used for anonymous requests. */
 object YoutubeCookieRoutes {
-    // yt-dlp's authenticated defaults include this client. It supports cookies and
-    // does not require a GVS PO token, unlike web/web_embedded in the bundled release.
-    const val PRIMARY_CLIENT = "tv_downgraded"
+    // Mobile and web are requested together. Bundled yt-dlp filters Android/iOS when
+    // cookies are present; embedded and web remain cookie-capable, followed by TV fallbacks.
+    const val PRIMARY_CLIENT = "android,ios,web_embedded,web"
     const val RECOVERY_CLIENT = "web_embedded"
     const val FORMAT_CLIENT = "tv_downgraded"
     const val ALTERNATE_FORMAT_CLIENT = "tv_samsung"
@@ -28,7 +28,7 @@ object YoutubeCookieRoutes {
         else -> PRIMARY_CLIENT
     }
 
-    fun args(route: String): String = when {
+    fun args(route: String, primaryClients: String = PRIMARY_CLIENT): String = when {
         route.endsWith(STANDARD_TV_SUFFIX) ->
             "youtube:player_client=$STANDARD_TV_CLIENT;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
         route.endsWith(WEB_SUFFIX) ->
@@ -43,9 +43,9 @@ object YoutubeCookieRoutes {
         route.endsWith(RECOVERY_SUFFIX) ->
             "youtube:player_client=$RECOVERY_CLIENT;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
         else ->
-            // Keep the watch page for signed-in visitor data and TV player script/STS,
+            // Keep the watch page for signed-in visitor data and player script/STS,
             // but never reuse its potentially stale or unavailable player response.
-            "youtube:player_client=$PRIMARY_CLIENT;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
+            "youtube:player_client=$primaryClients;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
     }
 
     /** The suffix to use when a previous build saved the downgraded TV route explicitly. */

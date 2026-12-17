@@ -421,6 +421,7 @@ def main():
         routes = read_source("utils/YoutubeCookieRoutes.kt")
         cookie_clients = re.search(r'const val PRIMARY_CLIENT\s*=\s*"([^"]+)"', routes).group(1)
         cookie_recovery = re.search(r'const val RECOVERY_CLIENT\s*=\s*"([^"]+)"', routes).group(1)
+        service_cookie_clients = kotlin_constant(src, "COOKIE_YOUTUBE_CLIENTS")
         legacy_clients = kotlin_constant(src, "LEGACY_YOUTUBE_CLIENTS")
         check("the exact token-free mobile extractor options are primary",
               primary == "youtube:player_client=visionos;player_skip=configs,webpage,initial_data;formats=missing_pot", primary)
@@ -431,11 +432,15 @@ def main():
               'versionSupportsIosProducer' in extractor and 'LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS' in extractor)
         check("fast and full share the same primary options", "return PRIMARY_YOUTUBE_EXTRACTOR_ARGS" in extractor and
               'request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))' in request)
-        check("the cookie primary is the token-free downgraded TV client", cookie_clients == "tv_downgraded")
+        check("the exact authenticated client list is defined and used by downloads",
+              service_cookie_clients == "android,ios,web_embedded,web" and cookie_clients == service_cookie_clients and
+              'if (cookieFile != null) return YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in extractor)
         check("cookie recovery uses a distinct embedded client", cookie_recovery == "web_embedded")
-        check("the cookie primary and embedded route do not queue web_creator or unsupported clients", not {"web_creator", "android", "ios", "visionos"}.intersection((cookie_clients + "," + cookie_recovery).split(",")))
-        check("the cookie fallback does not pass clients yt-dlp strips for authenticated cookies",
-              not {"android", "ios", "visionos"}.intersection(cookie_clients.split(",")))
+        check("the cookie primary allows mobile alongside embedded and web, but not visionOS or web_creator",
+              cookie_clients.split(",") == ["android", "ios", "web_embedded", "web"] and
+              not {"web_creator", "visionos"}.intersection((cookie_clients + "," + cookie_recovery).split(",")))
+        check("the TV fallbacks stay separate and cookie-capable", 'FORMAT_CLIENT = "tv_downgraded"' in routes and
+              'ALTERNATE_FORMAT_CLIENT = "tv_samsung"' in routes and 'STANDARD_TV_CLIENT = "tv"' in routes)
         check("the final anonymous legacy fallback is distinct from primary and recovery", legacy_clients == "web")
         check("the primary visionOS client is gated by runtime version",
               "versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))" in extractor)
@@ -450,9 +455,9 @@ def main():
         check("the watch page is available as a separate anonymous fallback", 'if (cookieSet == NO_COOKIES_WEBPAGE)' in extractor)
         check("the Android/iOS fallback skips the webpage and redundant initial data", "player_skip=configs,webpage,initial_data" in mobile)
         check("missing PO-token formats are not dropped", primary.endswith(";formats=missing_pot"))
-        check("cookie primary and recovery skip redundant configs and initial data", 'player_client=$PRIMARY_CLIENT;player_skip=configs,initial_data' in routes and
+        check("cookie primary and recovery skip redundant configs and initial data", 'player_client=$primaryClients;player_skip=configs,initial_data' in routes and
               'player_client=$RECOVERY_CLIENT;player_skip=configs,initial_data' in routes and
-              'webpage_skip=player_response' in routes and 'YoutubeCookieRoutes.args(cookieSet)' in extractor)
+              'webpage_skip=player_response' in routes and 'YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in extractor)
         check("JavaScript is skipped only on the distinct cookie recovery route", 'route.endsWith(JSLESS_SUFFIX)' in routes and
               'player_skip=configs,webpage,initial_data,js' in routes)
         check("the legacy anonymous fallback retains the webpage", "player_skip=initial_data" in extractor)
@@ -526,7 +531,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.04 build 40", 'versionCode 40' in gradle and 'versionName "0.04"' in gradle)
+        check("the release is version 0.05 build 34", 'versionCode 34' in gradle and 'versionName "0.05"' in gradle)
 
         print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()

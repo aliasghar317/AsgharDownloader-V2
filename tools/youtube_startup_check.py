@@ -111,9 +111,11 @@ def main():
           'val processId = "dl-$id-${System.nanoTime()}"' in service and
           'running[id] = processId' in service and 'if (running[id] != processId) return' in service and
           'running.remove(id, process)' in service)
-    check('a paused task cannot unbind another task: the service always uses Android default',
+    check('a paused task cannot unbind another task: physical binding is per-task and VPN-only',
           'YoutubeNetworkRoute.prepare(workDir, null)' in run_pass and
-          'bindProcessToNetwork' not in service and 'YoutubeNetworkRoute.select(this)' not in service)
+          'val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null' in run_pass and
+          'usePhysicalRoute = physicalRoute != null && YoutubeNetworkRoute.prepare(workDir, physicalRoute)' in run_pass and
+          'bindProcessToNetwork' not in service)
     check('YouTube work filenames use the ID, not a changing title',
           '%(id)s.%(ext)s' in request and 'titleFromDownloadFile(file, url)' in run_pass and
           'if (id != null && file.name.startsWith("$id.")) return ""' in service)

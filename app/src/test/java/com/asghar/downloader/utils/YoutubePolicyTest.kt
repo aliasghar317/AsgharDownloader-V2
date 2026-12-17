@@ -98,15 +98,34 @@ class YoutubePolicyTest {
         assertFalse(message.action.contains("expired"))
     }
 
-    @Test fun anonymousFallbackIsAvailableAfterCookieFailureOnVpnOnly() {
-        assertTrue(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false))
-        assertTrue(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.CUSTOM, false, false))
-        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(false, YoutubeCookieSource.CUSTOM, false, false))
-        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.NONE, false, false))
-        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, true, false))
-        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, true))
+    @Test fun anonymousFallbackWaitsForTheCookieWindowOnlyOnVpn() {
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false))
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false, 10_000L))
+        assertTrue(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false, 45_000L))
+        assertTrue(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.CUSTOM, false, false, 45_000L))
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(false, YoutubeCookieSource.CUSTOM, false, false, 45_000L))
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.NONE, false, false, 45_000L))
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, true, false, 45_000L))
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, true, 45_000L))
         assertTrue(YoutubeCookieRoutes.args("").contains("player_skip=configs,webpage,initial_data"))
         assertTrue(YoutubeCookieRoutes.args(YoutubeCookieRoutes.RECOVERY_SUFFIX).contains("player_skip=configs,initial_data"))
+    }
+
+    @Test fun directBotErrorsNeverRecommendCookies() {
+        val raw = "ERROR: [youtube] abc: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication. See https://example.invalid/faq"
+        val message = youtubeFailureMessage(YoutubeErrorCode.BOT_CHECK, raw, vpn = false)
+        assertEquals("YouTube is asking for verification on this connection.", message.details)
+        assertEquals("Retry or try another connection.", message.action)
+        assertFalse(message.render().contains("--cookies"))
+        val refusalWithAdvice = sanitizeYoutubeError("ERROR: [youtube] 152 - 18. Use --cookies for authentication.")
+        assertTrue(refusalWithAdvice.contains("152 - 18"))
+        assertFalse(refusalWithAdvice.contains("--cookies"))
+        assertFalse(refusalWithAdvice.contains("ERROR:"))
+        val old = "YouTube verification required\nAction: Retry or try another connection. Cookies are not used without a VPN.\nDetails: $raw"
+        val row = DownloadStatusText.forRow(old)
+        assertEquals("YouTube is asking for verification on this connection. • Action: Retry or try another connection.", row)
+        val facebook = "Facebook download failed\nDetails: ERROR: [facebook] Sign in to confirm you're not a bot. Use --cookies for authentication."
+        assertTrue(DownloadStatusText.forRow(facebook).contains("--cookies"))
     }
 
     @Test fun liveStagesIdentifyTheActualWorkInsteadOfGenericPreparation() {

@@ -49,7 +49,7 @@
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
                 android:paddingBottom="8dp"
-                android:text="VPN-on downloads try cookies first when available; anonymous downloads are also available. YouTube can block a VPN IP even with fresh cookies. Import or paste your own Netscape cookies.txt set here if needed."
+                android:text="VPN-on downloads try cookies for up to 45 seconds when available. VPN-off downloads use fast direct mode without cookies. YouTube can block a VPN IP even with fresh cookies; import or paste your own Netscape set here if needed."
                 android:textColor="#9CA3AF"
                 android:textSize="12sp" />
 

@@ -84,23 +84,26 @@ def main():
     check('the primary skips watch-page, initial data and configs',
           'player_skip=configs,webpage,initial_data' in service and
           'cookieSet == NO_COOKIES_WEBPAGE' in extractor and
-          'val mode = "fast"' in execute)
+          'val mode = YoutubeDownloadPolicy.mode(vpn, initial.source)' in execute)
     check('engine retries are disabled and the watchdog is bounded',
           'if (mode == "fast") 12_000L else 30_000L' in run_pass and
           'request.addOption("--extractor-retries", "0")' in request and
           'request.addOption("--socket-timeout", if (fast) "6" else "12")' in request)
-    check('bot checks and pre-transfer network timeouts have bounded retries',
-          'code == YoutubeErrorCode.BOT_CHECK' in execute and 'code == YoutubeErrorCode.NETWORK' in execute and
-          'if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted)' in execute and
-          'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute and
-          'retry = true' in execute and 'Thread.sleep' not in execute)
+    check('VPN-off bot checks and network timeouts stay on one direct client; cookie retries are bounded',
+          'val anonymousRetry' not in execute and 'anonymousRoute = if (attemptRoute' not in execute and
+          'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in execute and
+          'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute and 'waitForRetry(delay)' in execute)
+    check('YouTube stages no longer update the visible mode every few seconds',
+          'lastStage.set(stage)' in run_pass and 'if (previous != stage && !transferStarted.get()) updateTask' not in run_pass and
+          'Downloading directly…' in execute and 'Trying YouTube cookies…' in execute and
+          'if (platform != "YouTube" && !finished.get()' in run_pass)
 
     print('2) resume uses the working route and stable partial filenames')
     check('a working route is saved on real bytes and successful completion',
           'rememberWorkingRoute()' in run_pass and 'YoutubeResumeCache.rememberRoute(workDir, attemptRoute, source == YoutubeCookieSource.NONE)' in execute)
     check('resume only uses a manifest matching the selected cookie source',
           'val saved = YoutubeResumeCache.readRoute(workDir)' in execute and 'val info = YoutubeResumeCache.infoRoute(workDir)' in execute and
-          'value != null && isNoCookiesAttempt(value) else value != null' in execute and
+          'value == NO_COOKIES else value != null' in execute and
           'selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX' in execute and
           'selection.route + COOKIE_SAMSUNG_SUFFIX' in execute and 'selection.route + COOKIE_STANDARD_TV_SUFFIX' in execute and
           'selection.route + COOKIE_WEB_SUFFIX' in execute)
@@ -248,8 +251,9 @@ def main():
     thumbnail = text(SOURCE / 'utils/ThumbnailCache.kt')
     main = text(SOURCE / 'MainActivity.kt')
     plugin_source = text(PLUGIN)
-    check('the service and verification are gated by a live VPN and recheck it while running',
-          'if (vpnAtStart != connected)' in run_pass and 'if (!isVpnActive(app))' in verification and
+    check('the service and verification are gated by a live VPN; cookie passes tolerate transient disconnects',
+          'if (vpnAtStart == true && cookieFile != null && !transferStarted.get())' in run_pass and
+          'YoutubeDownloadPolicy.disconnectedFor' in run_pass and 'if (!isVpnActive(app))' in verification and
           'if (!isVpnActive(app)) return false' in verification and 'CookieProvider.forVpn(app, true)' in verification and
           'selection.source == YoutubeCookieSource.NONE || !isVpnActive(ctx)' in text(SOURCE / 'utils/CookieProvider.kt'))
     check('JS failures are distinct from rotation, and timeout guidance is not a cookie diagnosis',

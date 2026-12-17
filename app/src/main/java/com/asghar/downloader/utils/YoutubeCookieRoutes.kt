@@ -18,9 +18,10 @@ object YoutubeCookieRoutes {
     const val WEB_SUFFIX = ":web"
     const val MAX_COOKIE_RETRIES = 3
 
-    /** A VPN cookie failure must not block the direct token-free route; never retry transferred bytes. */
-    fun shouldTryAnonymousAfterCookies(vpn: Boolean, source: YoutubeCookieSource, attempted: Boolean, transferred: Boolean): Boolean =
-        vpn && source != YoutubeCookieSource.NONE && !attempted && !transferred
+    /** Anonymous fallback is available after the VPN cookie window; never retry transferred bytes. */
+    fun shouldTryAnonymousAfterCookies(vpn: Boolean, source: YoutubeCookieSource, attempted: Boolean, transferred: Boolean,
+                                       elapsedMs: Long = 0L): Boolean =
+        YoutubeDownloadPolicy.anonymousAfterCookies(vpn, source, attempted, transferred, elapsedMs)
 
     /** Names only; never include the named cookie set or its contents in diagnostics. */
     fun client(route: String): String = when {

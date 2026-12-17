@@ -17,6 +17,7 @@ import com.asghar.downloader.utils.YoutubeCookieRoutes
 import com.asghar.downloader.utils.YoutubeCookieSource
 import com.asghar.downloader.utils.YoutubeCookieVerification
 import com.asghar.downloader.utils.YoutubeDLManager
+import com.asghar.downloader.utils.YoutubeDownloadPolicy
 import com.asghar.downloader.utils.YoutubeErrorCode
 import com.asghar.downloader.utils.YoutubeNetworkRoute
 import com.asghar.downloader.utils.YoutubeResumeCache
@@ -54,7 +55,7 @@ class DownloadService : Service() {
         private const val NO_COOKIES = "__no_cookies__"
         /** The same token-free client with the watch page, for videos that need its timestamp. */
         private const val NO_COOKIES_WEBPAGE = "__no_cookies_webpage__"
-        /** A second token-free anonymous client for verification and pre-transfer failures. */
+        /** Legacy token-free recovery sentinel retained for compatibility, never selected for VPN-off downloads. */
         private const val NO_COOKIES_RECOVERY = "__no_cookies_recovery__"
         /** Android/iOS remain an anonymous fallback, not a second sequential primary request. */
         private const val NO_COOKIES_MOBILE = "__no_cookies_mobile__"
@@ -78,8 +79,7 @@ class DownloadService : Service() {
         private const val COOKIE_STANDARD_TV_SUFFIX = YoutubeCookieRoutes.STANDARD_TV_SUFFIX
         private const val COOKIE_WEB_SUFFIX = YoutubeCookieRoutes.WEB_SUFFIX
         private const val LEGACY_YOUTUBE_CLIENTS = "web"
-        // The primary cookie route and anonymous route each get a chance before two distinct
-        // cookie recoveries; never spend minutes cycling through redundant routes.
+        // The primary cookie route gets at most two distinct recoveries within the 45-second window.
         private const val MAX_DOWNLOAD_COOKIE_RETRIES = 2
 
         private fun isNoCookiesAttempt(name: String) =
@@ -517,8 +517,8 @@ class DownloadService : Service() {
         onSource: (YoutubeCookieSource) -> Unit,
         onRoute: (String) -> Unit
     ): YoutubeOutcome? {
-        // The direct visionOS path must not wait for a watch page, preflight or a long timeout.
-        val mode = "fast"
+        // VPN-off is one direct visionOS attempt. A VPN task gets a separate 45-second cookie window.
+        val mode = YoutubeDownloadPolicy.mode(vpn, initial.source)
         runCatching { File(workDir, MODE_FILE).writeText(mode) }
         val videoId = LinkMetadataFetcher.youtubeVideoId(url)
         var selection = initial
@@ -533,16 +533,50 @@ class DownloadService : Service() {
         var cookieRecovery = ""
         var anonymousRoute = NO_COOKIES
         var anonymousAttempted = false
-        var cookieFailure = ""
         var attemptIndex = 0
-        var policyInitialized = false
-        var policyChanges = 0
         var recordedIntended: String? = null
         var run: CookieProvider.Run? = null
         var handedOff = false
         var bestDiagnostic = ""
         var bestDiagnosticRank = Int.MAX_VALUE
+        var cookieStartedAt = 0L
+        var vpnDisconnectedAt: Long? = null
+        val rotationRoutes = mutableSetOf<String>()
         var rotationCount = 0
+
+        fun cookieElapsed(): Long = if (cookieStartedAt == 0L) 0L else
+            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - cookieStartedAt)
+
+        fun vpnLost(): Boolean {
+            val now = System.nanoTime()
+            if (isVpnActive(this)) {
+                vpnDisconnectedAt = null
+                return false
+            }
+            if (vpnDisconnectedAt == null) vpnDisconnectedAt = now
+            return YoutubeDownloadPolicy.disconnectedFor(vpnDisconnectedAt?.let { TimeUnit.NANOSECONDS.toMillis(it) },
+                TimeUnit.NANOSECONDS.toMillis(now))
+        }
+
+        fun waitForRetry(delayMs: Long): Boolean {
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(delayMs)
+            while (current() && !paused()) {
+                if (vpnLost()) return true // The caller switches to direct immediately after a sustained loss.
+                val remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+                if (remaining <= 0L) return true
+                Thread.sleep(minOf(250L, remaining))
+            }
+            return false
+        }
+
+        fun vpnStillConnected(): Boolean {
+            while (current() && !paused()) {
+                if (vpnLost()) return false
+                if (vpnDisconnectedAt == null) return true
+                Thread.sleep(250L)
+            }
+            return false
+        }
 
         fun selectForVpn(connected: Boolean) {
             run?.close()
@@ -557,9 +591,11 @@ class DownloadService : Service() {
             retry = false
             anonymousRoute = NO_COOKIES
             anonymousAttempted = false
-            cookieFailure = ""
             bestDiagnostic = ""
             bestDiagnosticRank = Int.MAX_VALUE
+            cookieStartedAt = 0L
+            vpnDisconnectedAt = null
+            rotationRoutes.clear()
             rotationCount = 0
         }
 
@@ -578,7 +614,7 @@ class DownloadService : Service() {
             val saved = YoutubeResumeCache.readRoute(workDir)
             val info = YoutubeResumeCache.infoRoute(workDir)
             fun matches(value: String?): Boolean = if (selection.source == YoutubeCookieSource.NONE)
-                value != null && isNoCookiesAttempt(value) else value != null && value in setOf(
+                value == NO_COOKIES else value != null && value in setOf(
                     selection.route, selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX,
                     selection.route + COOKIE_TV_SUFFIX, selection.route + COOKIE_SAMSUNG_SUFFIX,
                     selection.route + COOKIE_STANDARD_TV_SUFFIX, selection.route + COOKIE_WEB_SUFFIX)
@@ -604,28 +640,20 @@ class DownloadService : Service() {
         }
 
         try {
+            // The provider rechecks Android synchronously. If VPN disappeared between that check
+            // and the task snapshot, start direct now rather than binding a disconnected VPN route.
+            if (activeVpn && selection.source == YoutubeCookieSource.NONE && !isVpnActive(this)) {
+                selectForVpn(false)
+                activeVpn = false
+                onVpn(false)
+            }
             while (true) {
                 if (!current() || paused()) return null
-                val connected = isVpnActive(this)
-                if (!policyInitialized || connected != activeVpn) {
-                    if (policyInitialized || connected != activeVpn) selectForVpn(connected)
-                    policyInitialized = true
-                }
-                activeVpn = connected
-                onVpn(connected)
+                // The initial Android VPN snapshot is fixed for this task. VPN-off never switches
+                // modes mid-download; only a sustained disconnect of a cookie pass can change it.
+                onVpn(activeVpn)
                 recordIntended()
                 val source = selection.source
-                if (source == YoutubeCookieSource.NONE && activeVpn) {
-                    if (!isVpnActive(this)) {
-                        selectForVpn(false)
-                        activeVpn = false
-                        onVpn(false)
-                        continue
-                    }
-                    // A VPN is not a reason to disable anonymous downloads. The direct
-                    // token-free client is available even when cookies are missing or unreadable.
-                    if (cookieSelection == null) recordIntended()
-                }
                 if (source == YoutubeCookieSource.NONE) {
                     if (!activeVpn || cookieSelection == null) {
                         run?.close()
@@ -639,14 +667,16 @@ class DownloadService : Service() {
                     // Reuse the private jar across client retries so a server cookie refresh is
                     // retained for the next route, but commit to a named set only on success.
                     if (run == null) run = CookieProvider.open(this, selection)
-                    if (run == null) {
-                        val connectedNow = isVpnActive(this)
-                        if (activeVpn && !connectedNow) {
+                    if (run == null && activeVpn && !isVpnActive(this)) {
+                        if (!vpnStillConnected()) {
                             selectForVpn(false)
                             activeVpn = false
                             onVpn(false)
                             continue
                         }
+                        run = CookieProvider.open(this, selection)
+                    }
+                    if (run == null) {
                         val checked = if (source == YoutubeCookieSource.CUSTOM) CookieStore.customHealth(this, selection.name)
                             else CookieStore.defaultHealth(this)
                         val health = if (checked.usable) CookieStore.CookieHealth(true, false, false, false, 0, 0L,
@@ -679,19 +709,26 @@ class DownloadService : Service() {
                 }
                 usedSource = source
                 onSource(source)
+                if (source != YoutubeCookieSource.NONE && activeVpn && cookieStartedAt == 0L) {
+                    cookieStartedAt = System.nanoTime()
+                    updateTask(id, error = "Trying YouTube cookies…")
+                } else if (source == YoutubeCookieSource.NONE && DownloadStore.get(this, id)?.error.isNullOrBlank()) {
+                    updateTask(id, error = "Downloading directly…")
+                }
+                val attemptMode = YoutubeDownloadPolicy.mode(activeVpn, source)
+                runCatching { File(workDir, MODE_FILE).writeText(attemptMode) }
                 val seed = DownloadStore.get(this, id)
                 val resumeInfo = cached(selection)
-                val attemptRoute = if (resumeInfo != null && source == YoutubeCookieSource.NONE) {
-                    YoutubeResumeCache.infoRoute(workDir)?.takeIf { isNoCookiesAttempt(it) } ?: route(selection)
-                } else route(selection)
+                val attemptRoute = if (resumeInfo != null && source == YoutubeCookieSource.NONE) NO_COOKIES else route(selection)
                 val attemptId = "$processId-${++attemptIndex}"
                 val client = if (source == YoutubeCookieSource.NONE) attemptRoute else YoutubeCookieRoutes.client(cookieRecovery)
                 onRoute(client)
                 Log.i(TAG, "YT route: vpn=$activeVpn cookies=${source.label} attempt=$attemptIndex client=$client")
                 activeProcesses[id] = attemptId
                 try {
-                    runPass(id, url, quality, workDir, attemptId, mode,
-                        seed?.downloadedBytes ?: 0L, seed?.totalBytes ?: 0L, current, attemptRoute, resumeInfo, run?.file, activeVpn)
+                    runPass(id, url, quality, workDir, attemptId, attemptMode,
+                        seed?.downloadedBytes ?: 0L, seed?.totalBytes ?: 0L, current, attemptRoute, resumeInfo, run?.file, activeVpn,
+                        YoutubeDownloadPolicy.timeoutMs(activeVpn, source, cookieElapsed()))
                     if (!current() || paused()) return null
                     YoutubeResumeCache.rememberRoute(workDir, attemptRoute, source == YoutubeCookieSource.NONE)
                     if (source == YoutubeCookieSource.NONE) {
@@ -704,17 +741,15 @@ class DownloadService : Service() {
                     if (!current() || paused()) return null
                     val raw = f.message.orEmpty()
                     if (raw.contains(VPN_CHANGED_MARK)) {
-                        if (policyChanges++ < 2) {
-                            val connected = isVpnActive(this)
-                            selectForVpn(connected)
-                            activeVpn = connected
-                            onVpn(connected)
+                        if (activeVpn) {
+                            selectForVpn(false)
+                            activeVpn = false
+                            onVpn(false)
                             YoutubeResumeCache.clear(workDir)
                             starting()
                             continue
                         }
-                        throw YoutubeTaskFailure("VPN connection changed repeatedly. Wait until it stabilizes, then retry.",
-                            YoutubeErrorCode.NETWORK, usedSource)
+                        throw YoutubeTaskFailure(raw, YoutubeErrorCode.NETWORK, usedSource)
                     }
                     val code = classifyYoutubeError(raw)
                     val diagnosticRank = raw.lines().minOfOrNull { youtubeDiagnosticRank(it) } ?: Int.MAX_VALUE
@@ -724,47 +759,59 @@ class DownloadService : Service() {
                     }
                     Log.i(TAG, "YT route: vpn=$activeVpn cookies=${source.label} attempt=$attemptIndex client=$client result=failed reason=${code.name}")
                     if (source != YoutubeCookieSource.NONE) {
-                        if (code == YoutubeErrorCode.COOKIES_ROTATED) rotationCount++
+                        if (code == YoutubeErrorCode.COOKIES_ROTATED) {
+                            rotationRoutes.add(cookieRecovery)
+                            rotationCount = rotationRoutes.size
+                        }
                         CookieStore.recordResult(this, source, selection.name, code.name, selection.health?.validation(),
                             if (code == YoutubeErrorCode.COOKIES_ROTATED && rotationCount >= 2) true else null)
-                        cookieFailure = raw
                     }
                     if (resumeInfo != null) YoutubeResumeCache.clear(workDir)
-                    // Cookies are primary on a real VPN, but an IP/client refusal must not
-                    // block the token-free route. Try it immediately after the first cookie
-                    // failure, without waiting for another cookie client or an IP lookup.
-                    if (YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted)) {
+                    var elapsed = cookieElapsed()
+                    if (YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)) {
+                        if (!vpnStillConnected()) {
+                            selectForVpn(false)
+                            activeVpn = false
+                            onVpn(false)
+                            YoutubeResumeCache.clear(workDir)
+                            starting()
+                            continue
+                        }
+                        val delay = YoutubeDownloadPolicy.retryDelayMs(elapsed)
+                        if (delay > 0L && !waitForRetry(delay)) return null
+                        if (!vpnStillConnected()) {
+                            selectForVpn(false)
+                            activeVpn = false
+                            onVpn(false)
+                            YoutubeResumeCache.clear(workDir)
+                            starting()
+                            continue
+                        }
+                        elapsed = cookieElapsed()
+                        if (elapsed < YoutubeDownloadPolicy.COOKIE_WINDOW_MS) {
+                            // Keep the same visible cookie mode. Distinct routes are spaced at least
+                            // ten seconds apart; after the bounded routes, repeat the last cookie route.
+                            val cookieRetry = if (cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES)
+                                YoutubeCookieRoutes.retrySuffix(cookieRecovery, code, raw) else null
+                            if (cookieRetry != null && cookieRetry != cookieRecovery) {
+                                cookieRecovery = cookieRetry
+                                cookieRetries++
+                            }
+                            if (code == YoutubeErrorCode.COOKIES_ROTATED) run?.restore()
+                            retry = true
+                            YoutubeResumeCache.clear(workDir)
+                            continue
+                        }
+                    }
+                    if (YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)) {
                         anonymousAttempted = true
                         selection = CookieProvider.none()
+                        cookieSelection = null
                         anonymousRoute = NO_COOKIES
+                        run?.close()
+                        run = null
                         YoutubeResumeCache.clear(workDir)
                         starting("Trying YouTube without cookies…")
-                        continue
-                    }
-                    val cookieRetry = if (activeVpn && cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES) {
-                        val cookieCode = if (source == YoutubeCookieSource.NONE) classifyYoutubeError(cookieFailure) else code
-                        val cookieRaw = if (source == YoutubeCookieSource.NONE) cookieFailure else raw
-                        if (cookieSelection != null && cookieRaw.isNotBlank())
-                            YoutubeCookieRoutes.retrySuffix(cookieRecovery, cookieCode, cookieRaw) else null
-                    } else null
-                    val anonymousRetry = source == YoutubeCookieSource.NONE && !activeVpn &&
-                        (code == YoutubeErrorCode.NETWORK || code == YoutubeErrorCode.JS_CHALLENGE || code == YoutubeErrorCode.BOT_CHECK)
-                    val canRetry = if (cookieRetry != null) cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES else !retry
-                    if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted) {
-                        retry = true
-                        if (cookieRetry != null) {
-                            // Keep the selected cookies; restore only if yt-dlp explicitly
-                            // reported that a route cleared its login cookie.
-                            if (classifyYoutubeError(cookieFailure) == YoutubeErrorCode.COOKIES_ROTATED) run?.restore()
-                            selection = cookieSelection ?: continue
-                            cookieRetries++
-                            cookieRecovery = cookieRetry
-                        } else {
-                            // VPN off is always anonymous, including bot and JavaScript failures.
-                            anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY) NO_COOKIES_WEBPAGE else NO_COOKIES_RECOVERY
-                        }
-                        YoutubeResumeCache.clear(workDir)
-                        starting(if (cookieRetry != null) "Trying another YouTube cookie route…" else "")
                         continue
                     }
                     recordIntended()
@@ -846,13 +893,12 @@ class DownloadService : Service() {
         cookieSet: String = NO_COOKIES,
         resumeInfo: File? = null,
         cookieFile: File? = null,
-        vpnAtStart: Boolean? = null
+        vpnAtStart: Boolean? = null,
+        timeoutMs: Long? = null
     ) {
         val platform = LinkParser.detectPlatform(url)
-        val vpnConnected = platform == "YouTube" && isVpnActive(this)
-        if (platform == "YouTube" && vpnAtStart != null && vpnAtStart != vpnConnected) {
-            throw PassFailure(false, IllegalStateException(VPN_CHANGED_MARK))
-        }
+        // The task snapshot is authoritative; a direct task must never switch to a VPN route mid-run.
+        val vpnConnected = platform == "YouTube" && (vpnAtStart ?: isVpnActive(this))
         // Bypass a flagged VPN IP before extraction, not after a player refusal.
         val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null
         var usePhysicalRoute = false
@@ -894,12 +940,12 @@ class DownloadService : Service() {
         }
 
         // The watchdog is stopped only by real bytes, never by title/thumbnail or Destination.
-        val limitMs = if (mode == "fast") 12_000L else 30_000L
+        val limitMs = timeoutMs ?: if (mode == "fast") 12_000L else 30_000L
         val watchdog = Executors.newSingleThreadScheduledExecutor { runnable ->
             Thread(runnable, "watchdog-$id").apply { isDaemon = true }
         }
         watchdog.schedule(Runnable {
-            if (!finished.get() && !transferStarted.get() && current() &&
+            if (platform != "YouTube" && !finished.get() && !transferStarted.get() && current() &&
                 DownloadStore.get(this@DownloadService, id)?.error.isNullOrBlank()) {
                 updateTask(id, error = startNote(url, lastStage.get()))
             }
@@ -926,13 +972,15 @@ class DownloadService : Service() {
             }
             thread(name = "youtube-process-$id", isDaemon = true) { result.run() }
             val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(limitMs + 3_000L)
+            var vpnDisconnectedAt: Long? = null
             while (true) {
                 if (!current()) { result.cancel(true); return }
-                if (vpnAtStart != null) {
-                    val connected = isVpnActive(this)
-                    // A cookie process must stop when VPN disconnects; a real VPN connection
-                    // immediately switches an anonymous attempt to the selected cookie set.
-                    if (vpnAtStart != connected) {
+                if (vpnAtStart == true && cookieFile != null && !transferStarted.get()) {
+                    val now = System.nanoTime()
+                    if (isVpnActive(this)) vpnDisconnectedAt = null
+                    else if (vpnDisconnectedAt == null) vpnDisconnectedAt = now
+                    if (YoutubeDownloadPolicy.disconnectedFor(vpnDisconnectedAt?.let { TimeUnit.NANOSECONDS.toMillis(it) },
+                            TimeUnit.NANOSECONDS.toMillis(now))) {
                         runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
                         result.cancel(true)
                         throw IllegalStateException(VPN_CHANGED_MARK)
@@ -966,9 +1014,11 @@ class DownloadService : Service() {
                     val routeLine = text.trim()
                     if (platform == "YouTube") {
                         youtubeStage(routeLine)?.let { stage ->
-                            val previous = lastStage.getAndSet(stage)
-                            if (previous != stage && !transferStarted.get()) updateTask(id, error = startNote(url, stage))
-                            if (stage == "YouTube JavaScript challenge" && (routeLine.contains("ASGHAR_JS_START") || routeLine.contains("Solving JS", true)) &&
+                            lastStage.set(stage)
+                            // Stage names are diagnostics only. The visible mode stays fixed so it
+                            // cannot flicker between clients every few seconds.
+                            if (cookieFile == null && stage == "YouTube JavaScript challenge" &&
+                                (routeLine.contains("ASGHAR_JS_START") || routeLine.contains("Solving JS", true)) &&
                                 jsDeadlineScheduled.compareAndSet(false, true)) {
                                 watchdog.schedule(Runnable { if (lastStage.get() == stage) expire() }, 8, TimeUnit.SECONDS)
                             }
@@ -1038,8 +1088,7 @@ class DownloadService : Service() {
                         updateTask(
                             id,
                             title = infoTitle.takeIf { it.isNotBlank() && !DownloadStore.isPlaceholderTitle(it) },
-                            thumbnailUrl = smallThumbnail(thumb),
-                            error = if (platform == "YouTube" && !transferStarted.get()) "Starting video transfer…" else null
+                            thumbnailUrl = smallThumbnail(thumb)
                         )
                     }
                     DESTINATION_RE.find(text)?.groupValues?.getOrNull(1)?.let { dest ->
@@ -1360,7 +1409,7 @@ class DownloadService : Service() {
             request.addOption("--socket-timeout", "15")
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
         } else {
-            // YouTube has only the explicitly prescribed bot-check retry in the service.
+            // YouTube retries are controlled by the service, only for cookies on a connected VPN.
             request.addOption("--retries", "0")
             request.addOption("--fragment-retries", "0")
             request.addOption("--file-access-retries", "0")

@@ -89,8 +89,10 @@ def main():
           'intentional no-op' in store)
 
     print("3) the start watchdog gives up in a reasonable time")
-    limits = re.findall(r'val limitMs = if \(mode == "fast"\) (\d+)_000L else (\d+)_000L', service)
-    check("the watchdog limit is written down", len(limits) == 1, limits)
+    limits = re.findall(r'val limitMs = timeoutMs \?: if \(mode == "fast"\) (\d+)_000L else (\d+)_000L', service)
+    download_policy = read(os.path.join(UTILS_DIR, "YoutubeDownloadPolicy.kt"))
+    check("the watchdog limit is written down", len(limits) == 1 and 'COOKIE_WINDOW_MS = 45_000L' in download_policy and
+          'YoutubeDownloadPolicy.timeoutMs(activeVpn, source, cookieElapsed())' in service, limits)
     if limits:
         fast_s, full_s = int(limits[0][0]), int(limits[0][1])
         check("the fast route gives up within a minute", 0 < fast_s <= 60, fast_s)
@@ -105,10 +107,10 @@ def main():
     policy = read(os.path.join(UTILS_DIR, "YoutubePolicy.kt"))
     check("rotation is explicitly classified", 'COOKIES_ROTATED' in policy and 'cookies are no longer valid' in policy)
     check("only repeated explicit rotation sets refresh", 'code == YoutubeErrorCode.COOKIES_ROTATED && rotationCount >= 2) true else null' in service and
-          'rotationCount++' in service)
+          'rotationRoutes.add(cookieRecovery)' in service and 'rotationCount = rotationRoutes.size' in service)
     check("timeouts have a safe network message", 'YouTube did not respond in time.' in policy and 'NETWORK' in policy)
     check("VPN detection is synchronous; physical is primary only with VPN and default remains for VPN-off", 'isVpnActive(this)' in service and
-          'val vpnConnected = platform == "YouTube" && isVpnActive(this)' in service and
+          'val vpnConnected = platform == "YouTube" && (vpnAtStart ?: isVpnActive(this))' in service and
           'val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null' in service and
           'YoutubeNetworkRoute.prepare(workDir, null)' in service)
     check(

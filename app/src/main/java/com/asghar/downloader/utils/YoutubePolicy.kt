@@ -148,6 +148,19 @@ fun youtubeDiagnosticRank(line: String): Int {
     }
 }
 
+/** Keep bot diagnostics useful without repeating yt-dlp's cookie command-line advice. */
+internal fun cleanYoutubeAdvice(text: String, youtube: Boolean = true): String {
+    if (!youtube) return text
+    val lower = text.lowercase(Locale.ROOT)
+    if (!youtubePlayerRefusal(text) && (lower.contains("not a bot") || lower.contains("not a robot") || lower.contains("captcha") ||
+        lower.contains("bot verification") || lower.contains("bot check") || lower.contains("human verification"))) {
+        return "YouTube is asking for verification on this connection."
+    }
+    return text.replace(Regex("""(?i)\s*Use\s+--cookies(?:-from-browser)?(?:\s+or\s+--cookies(?:-from-browser)?)?[^.\n]*(?:\.)?"""), "")
+        .replace(Regex("""(?i)\s*Cookies are not used without a VPN\.?"""), "")
+        .trim()
+}
+
 /** Keep the real ERROR line, but never expose paths, cookie values or tokens. */
 fun sanitizeYoutubeError(raw: String?): String {
     if (raw.isNullOrBlank()) return ""
@@ -176,6 +189,10 @@ fun sanitizeYoutubeError(raw: String?): String {
     val rotation = lines.firstOrNull { classifyYoutubeError(it) == YoutubeErrorCode.COOKIES_ROTATED }
     val fallback = lines.firstOrNull { !it.startsWith("WARNING:", true) && !it.startsWith("ASGHAR_", true) }
     var line = error ?: rotation ?: fallback ?: ""
+    if (line.isBlank()) return ""
+    val advice = cleanYoutubeAdvice(line)
+    if (advice == "YouTube is asking for verification on this connection.") return advice
+    line = advice
     if (line.isBlank()) return ""
     if (classifyYoutubeError(line) == YoutubeErrorCode.COOKIES_ROTATED &&
         line.contains("cookies are no longer valid", true)) {
@@ -231,22 +248,22 @@ fun youtubeFailureMessage(
     }
     val (title, action) = when {
         code == YoutubeErrorCode.COOKIES_ROTATED && !vpn -> "YouTube download failed" to
-            "Retry or try another connection. Cookies are not used without a VPN."
+            "Retry or try another connection."
         code == YoutubeErrorCode.COOKIES_ROTATED -> "YouTube cookie session was not accepted" to
             "Try another VPN/connection or retry. If it persists, import a new Netscape export in YouTube Sign-in."
         code == YoutubeErrorCode.BOT_CHECK && ambiguousBot && vpn -> "YouTube verification required" to
             "YouTube may be checking this VPN IP. Try another VPN/connection or retry later."
         code == YoutubeErrorCode.BOT_CHECK -> "YouTube verification required" to
             (if (vpn) "YouTube may be checking this VPN IP. Try another VPN/connection or retry later."
-            else "Retry or try another connection. Cookies are not used without a VPN.")
+            else "Retry or try another connection.")
         localFailure != null && (detail.isBlank() || code == YoutubeErrorCode.OTHER) -> localTitle to
             (localText.ifBlank { "Import a fresh Netscape cookies.txt file in YouTube Sign-in, then retry." })
         code == YoutubeErrorCode.AGE_RESTRICTED -> "Age-restricted video" to
             (if (vpn) "Sign in to YouTube with an adult account; logged-in cookies may help."
-            else "Use an adult account with access. Cookies are only used when a VPN is connected.")
+            else "Use an adult account with access.")
         code == YoutubeErrorCode.PRIVATE_OR_MEMBERS -> "Private or members-only video" to
             (if (vpn) "Use an account with access; logged-in cookies may help for a private or members-only video."
-            else "Use an account with access. Cookies are only used when a VPN is connected.")
+            else "Use an account with access.")
         code == YoutubeErrorCode.REGION_BLOCKED -> "Video unavailable in your region" to
             "Try another connection or region, then retry."
         code == YoutubeErrorCode.UNAVAILABLE -> "Video unavailable" to
@@ -257,11 +274,11 @@ fun youtubeFailureMessage(
             else "Retry, or try another quality.")
         code == YoutubeErrorCode.HTTP_403 -> "YouTube refused the request (HTTP 403)" to
             (if (vpn) "This can be a route or VPN IP refusal. Try another VPN/connection or retry later."
-            else "Retry or try another connection. Cookies are not used without a VPN.")
+            else "Retry or try another connection.")
         code == YoutubeErrorCode.RATE_LIMITED -> "YouTube rate limit reached" to "Wait and retry later."
         code == YoutubeErrorCode.JS_CHALLENGE -> "YouTube JavaScript challenge failed" to
             (if (vpn) "Retry; if it persists, try another connection."
-            else "Retry or try another connection. Cookies are not used without a VPN.")
+            else "Retry or try another connection.")
         code == YoutubeErrorCode.NETWORK -> "Network error" to
             (if (vpn) "Retry; if it persists, try another VPN or connection. YouTube may be slow or blocking this route."
             else "Retry; if it persists, try another connection. YouTube may be slow or blocking this route.")

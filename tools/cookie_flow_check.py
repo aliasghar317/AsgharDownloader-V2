@@ -471,22 +471,21 @@ def main():
               'CookieProvider.forVpn(this, vpn)' in execute and 'if (vpn && isVpnActive(ctx)) select(ctx) else none()' in provider)
         check("VPN-off ignores even a selected custom set", 'CookieProvider.forVpn(this, connected)' in youtube and
               'CookieProvider.none()' in youtube and 'vpn || CookieStore.activeCustomNamePublic' not in src)
-        check("the bot retry is immediate and bounded", 'code == YoutubeErrorCode.BOT_CHECK' in youtube and
-              'if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted)' in youtube and
-              'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in youtube and
-              'retry = true' in youtube and 'starting(' in youtube and 'Thread.sleep' not in youtube)
-        check("a pre-transfer network timeout tries a distinct anonymous client once", 'code == YoutubeErrorCode.NETWORK' in youtube and
-              'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in youtube and
-              'NO_COOKIES_WEBPAGE else NO_COOKIES_RECOVERY' in youtube)
-        check("VPN cookie failure immediately offers anonymous without discarding the cookie jar",
-              'YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted)' in youtube and
+        check("VPN-off bot failures do not switch anonymous clients", 'anonymousRoute = NO_COOKIES' in youtube and
+              'anonymousRoute = if (attemptRoute' not in youtube and 'val anonymousRetry' not in youtube and
+              'selection = available' not in youtube and 'Downloading directly…' in youtube)
+        check("a VPN-off network timeout never switches anonymous clients", 'anonymousRoute = if (attemptRoute' not in youtube and
+              'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in youtube and
+              'YoutubeDownloadPolicy.mode(activeVpn, source)' in youtube)
+        check("VPN cookies get a bounded window before anonymous fallback",
+              'YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)' in youtube and
               'selection = CookieProvider.none()' in youtube and 'anonymousRoute = NO_COOKIES' in youtube and
               'if (!activeVpn || cookieSelection == null)' in youtube and 'cookieRecovery = cookieRetry' in youtube)
         check("cookie retries reuse a private jar and do not commit failed downloads", 'if (run == null) run = CookieProvider.open(this, selection)' in youtube and
               'if (!handedOff) run?.close()' in youtube and 'commitIfChanged()' in src and 'fun restore(): Boolean' in provider)
-        check("the no-cookie bot retry stays anonymous when VPN is off", 'VPN off is always anonymous' in src and
-              'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in youtube and
-              'selection = available' not in youtube)
+        check("the cookie window is paced and pause-aware", 'waitForRetry(delay)' in youtube and
+              'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in youtube and 'retry = true' in youtube and
+              'if (source == YoutubeCookieSource.NONE) {\n                        run?.close()' in youtube)
         check("the no-cookie sentinel is defined", kotlin_constant(src, "NO_COOKIES") == "__no_cookies__")
         check("the request and pass default to no cookies", src.count('cookieSet: String = NO_COOKIES') == 2)
         check("cookie pre-checks are never scheduled", 'scheduleSessionCheck' not in execute and
@@ -533,7 +532,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.05 build 34", 'versionCode 34' in gradle and 'versionName "0.05"' in gradle)
+        check("the release is version 0.05 build 41", 'versionCode 41' in gradle and 'versionName "0.05"' in gradle)
 
         print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()

@@ -79,6 +79,8 @@ object YoutubeCookieVerification {
                 }
                 var suffix = ""
                 var retries = 0
+                var rotationCount = 0
+                var previousPlayerRefusal = ""
                 while (true) {
                     if (!isVpnActive(app)) {
                         callback(false, "Verification skipped: cookies are only used when a VPN is connected.")
@@ -91,12 +93,8 @@ object YoutubeCookieVerification {
                     }
                     val detail = attempt.detail()
                     val code = classifyYoutubeError(detail)
-                    if (attempt.rotation.isNotBlank()) {
-                        CookieStore.recordResult(app, selection.source, selection.name, YoutubeErrorCode.COOKIES_ROTATED.name,
-                            selection.health?.validation(), true)
-                        callback(false, youtubeFailureMessage(YoutubeErrorCode.COOKIES_ROTATED, attempt.rotation, vpn = true).render())
-                        return@thread
-                    }
+                    if (youtubePlayerRefusal(detail) && previousPlayerRefusal.isBlank()) previousPlayerRefusal = detail
+                    if (code == YoutubeErrorCode.COOKIES_ROTATED) rotationCount++
                     if (attempt.success) {
                         if (!isVpnActive(app)) {
                             callback(false, "Verification skipped: cookies are only used when a VPN is connected.")
@@ -110,12 +108,19 @@ object YoutubeCookieVerification {
                     val next = if (retries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES)
                         YoutubeCookieRoutes.retrySuffix(suffix, code, detail) else null
                     if (next != null && isVpnActive(app)) {
+                        if (code == YoutubeErrorCode.COOKIES_ROTATED) run.restore()
                         retries++
                         suffix = next
                         continue
                     }
-                    CookieStore.recordResult(app, selection.source, selection.name, code.name, selection.health?.validation())
-                    callback(false, youtubeFailureMessage(code, detail, vpn = true).render())
+                    val finalDetail = if (previousPlayerRefusal.isNotBlank() && !youtubePlayerRefusal(detail) &&
+                        (code in setOf(YoutubeErrorCode.FORMATS_UNAVAILABLE, YoutubeErrorCode.OTHER, YoutubeErrorCode.NETWORK) ||
+                            (code == YoutubeErrorCode.COOKIES_ROTATED && rotationCount < 2)))
+                        listOf(detail, previousPlayerRefusal).filter { it.isNotBlank() }.distinct().joinToString("\n") else detail
+                    val finalCode = if (finalDetail != detail) classifyYoutubeError(previousPlayerRefusal) else code
+                    CookieStore.recordResult(app, selection.source, selection.name, finalCode.name, selection.health?.validation(),
+                        if (finalCode == YoutubeErrorCode.COOKIES_ROTATED && rotationCount >= 2) true else null)
+                    callback(false, youtubeFailureMessage(finalCode, finalDetail, vpn = true).render())
                     return@thread
                 }
             } catch (e: Exception) {
@@ -138,6 +143,7 @@ object YoutubeCookieVerification {
         val warning = AtomicReference("")
         val stage = AtomicReference("")
         val rotation = AtomicReference("")
+        val playerRefusal = AtomicReference("")
         val playable = AtomicBoolean(false)
         val timedOut = AtomicBoolean(false)
         val timeoutAt = AtomicLong(0L)
@@ -149,7 +155,8 @@ object YoutubeCookieVerification {
             }
         }
         fun outcome(vpnLost: Boolean = false, success: Boolean = false): Attempt =
-            Attempt(raw.get(), if (timedOut.get()) "" else rotation.get(), warning.get(), stage.get(), timedOut.get(), vpnLost, success)
+            Attempt(listOf(raw.get(), playerRefusal.get()).filter { it.isNotBlank() }.distinct().joinToString("\n"),
+                if (timedOut.get()) "" else rotation.get(), warning.get(), stage.get(), timedOut.get(), vpnLost, success)
         try {
             val request = YoutubeDLRequest(url)
             request.addOption("--simulate")
@@ -182,6 +189,8 @@ object YoutubeCookieVerification {
                         if (format.isNotBlank() && format != "NA" && !format.startsWith("sb")) playable.set(true)
                     }
                     if (text.startsWith("ERROR:", true)) raw.set(text)
+                    if (youtubePlayerRefusal(text)) playerRefusal.compareAndSet("", if (text.startsWith("ERROR:", true)) text
+                        else "ERROR: ${text.removePrefix("WARNING:").trim()}")
                     val code = classifyYoutubeError(text)
                     if ((text.startsWith("WARNING:", true) && code in setOf(YoutubeErrorCode.NETWORK, YoutubeErrorCode.JS_CHALLENGE)) ||
                         text.contains("ASGHAR_JS_TIMEOUT")) warning.set(text)

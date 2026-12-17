@@ -42,14 +42,14 @@ def main():
     extractor = between(service, "private fun youtubeExtractorArgs(", "private fun versionSupportsVisionOs(")
     request = between(service, "private fun buildRequest(", "private fun extractRealDetail(")
 
-    print("1) bot checks and pre-transfer network timeouts can retry once; 403 and age are terminal")
+    print("1) bot checks and pre-transfer network timeouts can retry; authenticated 403 has bounded routes and age is terminal")
     check("HTTP 403 is recognized without matching video IDs containing 403",
           r'\b403\b' in policy and 'text.contains("forbidden")' in policy)
     retry_condition = between(execute, 'val cookieRetry =', 'retry = true')
-    check("403 is not a retry trigger", 'code == YoutubeErrorCode.BOT_CHECK' in retry_condition and
+    check("403 retries are limited to cookie routes and never anonymous", 'code == YoutubeErrorCode.BOT_CHECK' in retry_condition and
           'code == YoutubeErrorCode.HTTP_403' not in retry_condition and
           'YoutubeCookieRoutes.retrySuffix(cookieRecovery, code, raw)' in retry_condition)
-    check("age checks are excluded from bot retries", '!age && (explicitBot' in policy and
+    check("age checks are excluded from bot retries", '!age && !youtubePlayerRefusal(text) && (explicitBot' in policy and
           'age -> YoutubeErrorCode.AGE_RESTRICTED' in policy)
     check("the bot retry is one immediate attempt", 'retry = true' in execute and 'starting()' in execute and
           'Thread.sleep' not in execute and 'delay(' not in execute)
@@ -68,8 +68,8 @@ def main():
     check("YouTube captures stderr live and bounds a killed process without touching Facebook", 'execute(request, processId, true, callback)' in run_pass and
           'execute(request, processId, callback)' in run_pass and 'if (platform != "YouTube")' in run_pass and
           'FutureTask<Unit>' in run_pass and 'result.cancel(true)' in run_pass)
-    check("a 403 from the stream is not blamed on cookies", 'logged-in cookies; they may help' in policy and
-          'code == YoutubeErrorCode.HTTP_403' in policy)
+    check("a 403 from the stream is not blamed on cookies", 'This can be a route or VPN IP refusal.' in policy and
+          'does not by itself mean your cookies expired' in policy and 'code == YoutubeErrorCode.HTTP_403' in policy)
     check("timeout details preserve a safe stage and do not assume the phone internet is down", 'ASGHAR_STAGE:' in policy and
           'Last step: $it.' in policy and 'YouTube may be slow or blocking this route.' in policy)
     check("network warnings are retained if merged stderr has no exception message", 'lastWarning.set(routeLine)' in run_pass and

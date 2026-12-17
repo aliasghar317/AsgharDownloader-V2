@@ -2,18 +2,26 @@ package com.asghar.downloader.utils
 
 /** Shared by downloads and metadata verification; never used for anonymous requests. */
 object YoutubeCookieRoutes {
-    const val PRIMARY_CLIENT = "web"
+    // yt-dlp's authenticated defaults include this client. It supports cookies and
+    // does not require a GVS PO token, unlike web/web_embedded in the bundled release.
+    const val PRIMARY_CLIENT = "tv_downgraded"
     const val RECOVERY_CLIENT = "web_embedded"
     const val FORMAT_CLIENT = "tv_downgraded"
     const val ALTERNATE_FORMAT_CLIENT = "tv_samsung"
+    const val STANDARD_TV_CLIENT = "tv"
+    const val WEB_CLIENT = "web"
     const val RECOVERY_SUFFIX = ":recovery"
     const val JSLESS_SUFFIX = ":jsless"
-    const val TV_SUFFIX = ":tv"
+    const val TV_SUFFIX = ":tv" // legacy saved route for tv_downgraded
     const val SAMSUNG_SUFFIX = ":samsung"
-    const val MAX_COOKIE_RETRIES = 2
+    const val STANDARD_TV_SUFFIX = ":standard-tv"
+    const val WEB_SUFFIX = ":web"
+    const val MAX_COOKIE_RETRIES = 3
 
     /** Names only; never include the named cookie set or its contents in diagnostics. */
     fun client(route: String): String = when {
+        route.endsWith(STANDARD_TV_SUFFIX) -> STANDARD_TV_CLIENT
+        route.endsWith(WEB_SUFFIX) -> WEB_CLIENT
         route.endsWith(SAMSUNG_SUFFIX) -> ALTERNATE_FORMAT_CLIENT
         route.endsWith(TV_SUFFIX) -> FORMAT_CLIENT
         route.endsWith(RECOVERY_SUFFIX) || route.endsWith(JSLESS_SUFFIX) -> RECOVERY_CLIENT
@@ -21,52 +29,74 @@ object YoutubeCookieRoutes {
     }
 
     fun args(route: String): String = when {
+        route.endsWith(STANDARD_TV_SUFFIX) ->
+            "youtube:player_client=$STANDARD_TV_CLIENT;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
+        route.endsWith(WEB_SUFFIX) ->
+            "youtube:player_client=$WEB_CLIENT;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
         route.endsWith(SAMSUNG_SUFFIX) ->
-            // A distinct Samsung TV identity; it also supports cookies without a GVS token.
-            // Keep the watch page for player script/STS, not its potentially stale response.
             "youtube:player_client=$ALTERNATE_FORMAT_CLIENT;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
         route.endsWith(TV_SUFFIX) ->
-            // The bundled yt-dlp uses this cookie-capable TV client for authenticated
-            // sessions. It does not require a GVS token. Keep the watch page for the
-            // player script/STS, but never reuse its possibly stale player response.
             "youtube:player_client=$FORMAT_CLIENT;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
         route.endsWith(JSLESS_SUFFIX) ->
-            // The embedded client is distinct from the standard web primary. No webpage
-            // or player script is fetched again after a JavaScript watchdog timeout.
+            // Direct embedded API: no webpage or player script after a network/JS failure.
             "youtube:player_client=$RECOVERY_CLIENT;player_skip=configs,webpage,initial_data,js;formats=missing_pot"
         route.endsWith(RECOVERY_SUFFIX) ->
-            "youtube:player_client=$RECOVERY_CLIENT;player_skip=configs,initial_data;formats=missing_pot"
+            "youtube:player_client=$RECOVERY_CLIENT;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
         else ->
-            // Keep the watch page for cookies/visitor data, but do not reuse its player
-            // response: an unavailable or stale webpage response must not suppress the
-            // independent standard web player API request.
+            // Keep the watch page for signed-in visitor data and TV player script/STS,
+            // but never reuse its potentially stale or unavailable player response.
             "youtube:player_client=$PRIMARY_CLIENT;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
     }
 
-    /** Distinct, bounded routes; a no-format result is not evidence of expired cookies. */
+    /** The suffix to use when a previous build saved the downgraded TV route explicitly. */
+    fun legacySuffix(route: String): String = when (route) {
+        TV_SUFFIX -> TV_SUFFIX
+        SAMSUNG_SUFFIX -> SAMSUNG_SUFFIX
+        STANDARD_TV_SUFFIX -> STANDARD_TV_SUFFIX
+        WEB_SUFFIX -> WEB_SUFFIX
+        RECOVERY_SUFFIX -> RECOVERY_SUFFIX
+        JSLESS_SUFFIX -> JSLESS_SUFFIX
+        else -> ""
+    }
+
+    private fun tokenFreeRetry(current: String): String? = when (current) {
+        "", TV_SUFFIX -> SAMSUNG_SUFFIX
+        SAMSUNG_SUFFIX -> STANDARD_TV_SUFFIX
+        STANDARD_TV_SUFFIX -> WEB_SUFFIX
+        RECOVERY_SUFFIX, JSLESS_SUFFIX -> SAMSUNG_SUFFIX
+        else -> null
+    }
+
+    /** Distinct, bounded routes; failures here are not evidence of expired cookies. */
     fun retrySuffix(current: String, code: YoutubeErrorCode, raw: String): String? = when (code) {
-        YoutubeErrorCode.FORMATS_UNAVAILABLE -> when (current) {
-            "", RECOVERY_SUFFIX, JSLESS_SUFFIX -> TV_SUFFIX
-            TV_SUFFIX -> SAMSUNG_SUFFIX
-            else -> null
-        }
+        YoutubeErrorCode.FORMATS_UNAVAILABLE -> tokenFreeRetry(current)
         YoutubeErrorCode.JS_CHALLENGE -> when (current) {
-            "", RECOVERY_SUFFIX, TV_SUFFIX -> JSLESS_SUFFIX
+            "", TV_SUFFIX, SAMSUNG_SUFFIX, STANDARD_TV_SUFFIX -> JSLESS_SUFFIX
+            JSLESS_SUFFIX -> WEB_SUFFIX
             else -> null
         }
-        YoutubeErrorCode.NETWORK, YoutubeErrorCode.BOT_CHECK -> when (current) {
-            "" -> RECOVERY_SUFFIX
-            RECOVERY_SUFFIX, JSLESS_SUFFIX -> TV_SUFFIX
-            TV_SUFFIX -> SAMSUNG_SUFFIX
+        YoutubeErrorCode.NETWORK -> when (current) {
+            "", TV_SUFFIX -> JSLESS_SUFFIX
+            JSLESS_SUFFIX -> SAMSUNG_SUFFIX
+            SAMSUNG_SUFFIX -> STANDARD_TV_SUFFIX
+            STANDARD_TV_SUFFIX -> WEB_SUFFIX
+            WEB_SUFFIX -> RECOVERY_SUFFIX
             else -> null
         }
-        YoutubeErrorCode.UNAVAILABLE -> if (retryableCookieUnavailable(raw)) when (current) {
-            // yt-dlp has reported 152 - 18 from web_embedded itself. Do not send
-            // that refusal back to embedded: go straight to a cookie-capable TV client.
-            "", RECOVERY_SUFFIX, JSLESS_SUFFIX -> TV_SUFFIX
-            TV_SUFFIX -> SAMSUNG_SUFFIX
+        YoutubeErrorCode.BOT_CHECK, YoutubeErrorCode.HTTP_403 -> if (youtubePlayerRefusal(raw)) tokenFreeRetry(current) else when (current) {
+            "", TV_SUFFIX -> SAMSUNG_SUFFIX
+            SAMSUNG_SUFFIX -> WEB_SUFFIX
+            WEB_SUFFIX -> RECOVERY_SUFFIX
+            RECOVERY_SUFFIX -> STANDARD_TV_SUFFIX
+            JSLESS_SUFFIX -> SAMSUNG_SUFFIX
             else -> null
-        } else null
+        }
+        YoutubeErrorCode.UNAVAILABLE -> if (retryableCookieUnavailable(raw)) tokenFreeRetry(current) else null
+        YoutubeErrorCode.COOKIES_ROTATED -> when (current) {
+            "", TV_SUFFIX -> SAMSUNG_SUFFIX
+            SAMSUNG_SUFFIX -> WEB_SUFFIX
+            else -> null
+        }
         else -> null
     }
 }

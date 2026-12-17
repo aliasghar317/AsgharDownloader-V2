@@ -20,7 +20,8 @@ object CookieStore {
     private const val PREFS = "cookie_store_prefs"
     private const val KEY_DEFAULT_RETIRED = "default_cookies_retired"
     private const val KEY_DEFAULT_GENERATION = "default_cookie_generation"
-    private const val DEFAULT_GENERATION = 3
+    private const val KEY_DEFAULT_RETIRED_GENERATION = "default_cookies_retired_generation"
+    private const val DEFAULT_GENERATION = 4
     private const val KEY_ACTIVE_CUSTOM = "active_custom_set"
     private const val KEY_CUSTOM_NAMES = "custom_set_names"
     private const val KEY_LAST_SOURCE = "last_source"
@@ -62,7 +63,15 @@ object CookieStore {
         File(customDir(ctx), if (safeName(name)) "$name.txt" else ".invalid-cookie-name")
     private fun activeCustomFile(ctx: Context): File = File(ctx.filesDir, ACTIVE_CUSTOM_FILE)
 
-    fun isDefaultRetired(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_DEFAULT_RETIRED, false)
+    /** An explicit removal applies to that bundled generation, not a later replacement. */
+    fun isDefaultRetired(ctx: Context): Boolean = synchronized(FILE_LOCK) {
+        val prefs = prefs(ctx)
+        if (prefs.getBoolean(KEY_DEFAULT_RETIRED, false) &&
+            prefs.getInt(KEY_DEFAULT_RETIRED_GENERATION, 0) < DEFAULT_GENERATION) {
+            prefs.edit().putBoolean(KEY_DEFAULT_RETIRED, false).remove(KEY_DEFAULT_RETIRED_GENERATION).commit()
+            false
+        } else prefs.getBoolean(KEY_DEFAULT_RETIRED, false)
+    }
 
     private fun activeCustomName(ctx: Context): String = synchronized(FILE_LOCK) {
         val file = activeCustomFile(ctx)
@@ -213,7 +222,7 @@ object CookieStore {
     }
 
     fun restoreDefaultCookies(ctx: Context): Boolean = synchronized(FILE_LOCK) {
-        prefs(ctx).edit().putBoolean(KEY_DEFAULT_RETIRED, false).commit()
+        prefs(ctx).edit().putBoolean(KEY_DEFAULT_RETIRED, false).remove(KEY_DEFAULT_RETIRED_GENERATION).commit()
         materializeDefaultCookies(ctx) != null
     }
 
@@ -283,9 +292,10 @@ object CookieStore {
         if (name.isNotEmpty()) deleteCustom(ctx, name) else retireDefaultCookies(ctx)
     }
 
-    /** Retirement is logical and survives upgrades; a currently bundled copy is preserved. */
+    /** Removal is logical for this generation; a later replacement can be offered again. */
     fun retireDefaultCookies(ctx: Context) {
-        prefs(ctx).edit().putBoolean(KEY_DEFAULT_RETIRED, true).commit()
+        prefs(ctx).edit().putBoolean(KEY_DEFAULT_RETIRED, true)
+            .putInt(KEY_DEFAULT_RETIRED_GENERATION, DEFAULT_GENERATION).commit()
     }
 
     fun clearAllCookies(ctx: Context) = synchronized(FILE_LOCK) {

@@ -21,32 +21,46 @@ class YoutubePolicyTest {
         val combined = "$refusal\nERROR: [youtube] No video formats found"
         assertEquals(YoutubeErrorCode.UNAVAILABLE, classifyYoutubeError(combined))
         assertEquals("-Ecn2pbTcFU: This video is unavailable. Error code: 152 - 18", sanitizeYoutubeError(combined))
+        assertEquals(YoutubeErrorCode.UNAVAILABLE, classifyYoutubeError("ASGHAR_TIMEOUT\n$refusal"))
+        assertTrue(sanitizeYoutubeError("ASGHAR_TIMEOUT\n$refusal").contains("152 - 18"))
+        assertTrue(sanitizeYoutubeError("ASGHAR_TIMEOUT\n$refusal\nASGHAR_STAGE:YouTube JavaScript challenge").contains("152 - 18"))
+        assertEquals(YoutubeErrorCode.UNAVAILABLE, classifyYoutubeError("WARNING: cookies are no longer valid\n$refusal"))
     }
 
-    @Test fun exactRefusalBypassesEmbeddedAndUsesTwoDistinctTvClients() {
-        assertEquals(YoutubeCookieRoutes.TV_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.UNAVAILABLE, refusal))
-        assertEquals(YoutubeCookieRoutes.TV_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.RECOVERY_SUFFIX, YoutubeErrorCode.UNAVAILABLE, refusal))
+    @Test fun exactRefusalStartsOnTokenFreeTvAndBypassesEmbedded() {
+        assertEquals("tv_downgraded", YoutubeCookieRoutes.client(""))
+        assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.UNAVAILABLE, refusal))
+        assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.RECOVERY_SUFFIX, YoutubeErrorCode.UNAVAILABLE, refusal))
         assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.TV_SUFFIX, YoutubeErrorCode.UNAVAILABLE, refusal))
-        assertNull(YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeErrorCode.UNAVAILABLE, refusal))
-        assertEquals("tv_downgraded", YoutubeCookieRoutes.client(YoutubeCookieRoutes.TV_SUFFIX))
+        assertEquals(YoutubeCookieRoutes.STANDARD_TV_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeErrorCode.UNAVAILABLE, refusal))
+        assertEquals(YoutubeCookieRoutes.WEB_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.STANDARD_TV_SUFFIX, YoutubeErrorCode.UNAVAILABLE, refusal))
+        assertNull(YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.WEB_SUFFIX, YoutubeErrorCode.UNAVAILABLE, refusal))
         assertEquals("tv_samsung", YoutubeCookieRoutes.client(YoutubeCookieRoutes.SAMSUNG_SUFFIX))
+        assertEquals("tv", YoutubeCookieRoutes.client(YoutubeCookieRoutes.STANDARD_TV_SUFFIX))
+        assertEquals("web", YoutubeCookieRoutes.client(YoutubeCookieRoutes.WEB_SUFFIX))
+        assertEquals(YoutubeCookieRoutes.TV_SUFFIX, YoutubeCookieRoutes.legacySuffix(YoutubeCookieRoutes.TV_SUFFIX))
+        assertEquals(YoutubeCookieRoutes.WEB_SUFFIX, YoutubeCookieRoutes.legacySuffix(YoutubeCookieRoutes.WEB_SUFFIX))
+        assertEquals("", YoutubeCookieRoutes.legacySuffix("unknown"))
         assertTrue(YoutubeCookieRoutes.args(YoutubeCookieRoutes.SAMSUNG_SUFFIX).contains("player_client=tv_samsung"))
         assertTrue(YoutubeCookieRoutes.args(YoutubeCookieRoutes.SAMSUNG_SUFFIX).contains("webpage_skip=player_response"))
     }
 
-    @Test fun missingFormatsCanTryBothTvClients() {
+    @Test fun missingFormatsCanTryDistinctTvClientsBeforeWeb() {
         val raw = "Requested format is not available. Use --list-formats"
         assertEquals(YoutubeErrorCode.FORMATS_UNAVAILABLE, classifyYoutubeError(raw))
-        assertEquals(YoutubeCookieRoutes.TV_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.FORMATS_UNAVAILABLE, raw))
-        assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.TV_SUFFIX, YoutubeErrorCode.FORMATS_UNAVAILABLE, raw))
-        assertNull(YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeErrorCode.FORMATS_UNAVAILABLE, raw))
+        assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.FORMATS_UNAVAILABLE, raw))
+        assertEquals(YoutubeCookieRoutes.STANDARD_TV_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeErrorCode.FORMATS_UNAVAILABLE, raw))
+        assertEquals(YoutubeCookieRoutes.WEB_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.STANDARD_TV_SUFFIX, YoutubeErrorCode.FORMATS_UNAVAILABLE, raw))
+        assertNull(YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.WEB_SUFFIX, YoutubeErrorCode.FORMATS_UNAVAILABLE, raw))
     }
 
-    @Test fun confirmedRemovalAndCookieRotationStayTerminal() {
+    @Test fun confirmedRemovalIsTerminalButSingleRotationCanRetry() {
         assertFalse(retryableCookieUnavailable("Video has been removed by the uploader"))
         assertFalse(retryableCookieUnavailable("HTTP Error 404: Not Found"))
         assertNull(YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.UNAVAILABLE, "Video has been removed by the uploader"))
-        assertNull(YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.COOKIES_ROTATED, "cookies are no longer valid"))
+        assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.COOKIES_ROTATED, "cookies are no longer valid"))
+        assertEquals(YoutubeCookieRoutes.WEB_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeErrorCode.COOKIES_ROTATED, "cookies are no longer valid"))
+        assertNull(YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.WEB_SUFFIX, YoutubeErrorCode.COOKIES_ROTATED, "cookies are no longer valid"))
         assertEquals(YoutubeErrorCode.COOKIES_ROTATED, classifyYoutubeError("cookies are no longer valid"))
     }
 
@@ -72,6 +86,11 @@ class YoutubePolicyTest {
         assertEquals("token=[redacted]", sanitizeYoutubeError("ERROR: token=secret"))
         assertEquals("https://example.com/video?[redacted]", sanitizeYoutubeError("ERROR: https://example.com/video?token=secret"))
         assertFalse(youtubeFailureMessage(YoutubeErrorCode.UNAVAILABLE, refusal, vpn = false).action.contains("cookies expired"))
-        assertNull(YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.HTTP_403, "HTTP Error 403: Forbidden"))
+        assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.HTTP_403, "HTTP Error 403: Forbidden"))
+        assertEquals(YoutubeCookieRoutes.WEB_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeErrorCode.HTTP_403, "HTTP Error 403: Forbidden"))
+        assertTrue(youtubeFailureMessage(YoutubeErrorCode.HTTP_403, "HTTP Error 403", vpn = true).action.contains("does not by itself mean your cookies expired"))
+        assertTrue(youtubeFailureMessage(YoutubeErrorCode.BOT_CHECK, "Sign in to confirm you're not a bot", vpn = true).action.contains("VPN IP"))
+        assertEquals(YoutubeCookieRoutes.JSLESS_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.NETWORK, "ASGHAR_TIMEOUT"))
+        assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.JSLESS_SUFFIX, YoutubeErrorCode.NETWORK, "ASGHAR_TIMEOUT"))
     }
 }

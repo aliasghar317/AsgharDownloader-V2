@@ -431,20 +431,19 @@ def main():
               'versionSupportsIosProducer' in extractor and 'LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS' in extractor)
         check("fast and full share the same primary options", "return PRIMARY_YOUTUBE_EXTRACTOR_ARGS" in extractor and
               'request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))' in request)
-        check("the cookie primary is the standard web client", cookie_clients == "web")
+        check("the cookie primary is the token-free downgraded TV client", cookie_clients == "tv_downgraded")
         check("cookie recovery uses a distinct embedded client", cookie_recovery == "web_embedded")
-        check("the cookie primary and embedded route do not queue web_creator or TV clients", not {"web_creator", "tv", "tv_samsung", "tv_downgraded"}.intersection((cookie_clients + "," + cookie_recovery).split(",")))
+        check("the cookie primary and embedded route do not queue web_creator or unsupported clients", not {"web_creator", "android", "ios", "visionos"}.intersection((cookie_clients + "," + cookie_recovery).split(",")))
         check("the cookie fallback does not pass clients yt-dlp strips for authenticated cookies",
               not {"android", "ios", "visionos"}.intersection(cookie_clients.split(",")))
         check("the final anonymous legacy fallback is distinct from primary and recovery", legacy_clients == "web")
         check("the primary visionOS client is gated by runtime version",
               "versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))" in extractor)
-        for broken in ("tv_downgraded", "tv_samsung", "tv"):
-            check("the TV client %s is not used on the anonymous primary" % broken,
-                  not re.search(rf'(?<![A-Za-z0-9_]){broken}(?![A-Za-z0-9_])',
-                                ",".join((primary, mobile, cookie_clients, legacy_clients))) and
-                  (broken == "tv" or 'COOKIE_' + ('SAMSUNG' if broken == 'tv_samsung' else 'TV') + '_SUFFIX' in code) and
-                  (broken != "tv" or not re.search(rf'(?<![A-Za-z0-9_]){broken}(?![A-Za-z0-9_])', code)))
+        for client in ("tv_downgraded", "tv_samsung", "tv"):
+            check("the TV client %s is not used on the anonymous primary" % client,
+                  not re.search(rf'(?<![A-Za-z0-9_]){client}(?![A-Za-z0-9_])',
+                                ",".join((primary, mobile, legacy_clients))) and
+                  'COOKIE_' + {'tv_downgraded': 'TV', 'tv_samsung': 'SAMSUNG', 'tv': 'STANDARD_TV'}[client] + '_SUFFIX' in code)
 
         print("5c) the primary skips redundant data; authenticated and legacy fallbacks retain the webpage")
         check("the primary skips configs, the watch page and initial data", "player_skip=configs,webpage,initial_data" in primary)
@@ -476,6 +475,8 @@ def main():
               'NO_COOKIES_WEBPAGE else NO_COOKIES_RECOVERY' in youtube)
         check("the cookie-first bot retry keeps cookies while VPN is connected", 'if (source != YoutubeCookieSource.NONE && activeVpn)' in youtube and
               'YoutubeCookieRoutes.retrySuffix(cookieRecovery, code, raw)' in youtube and 'cookieRecovery = cookieRetry' in youtube)
+        check("cookie retries reuse a private jar and do not commit failed downloads", 'if (run == null) run = CookieProvider.open(this, selection)' in youtube and
+              'if (!handedOff) run?.close()' in youtube and 'commitIfChanged()' in src and 'fun restore(): Boolean' in provider)
         check("the no-cookie bot retry stays anonymous when VPN is off", 'VPN off is always anonymous' in src and
               'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in youtube and
               'selection = available' not in youtube)
@@ -525,7 +526,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.04 build 39", 'versionCode 39' in gradle and 'versionName "0.04"' in gradle)
+        check("the release is version 0.04 build 40", 'versionCode 40' in gradle and 'versionName "0.04"' in gradle)
 
         print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()

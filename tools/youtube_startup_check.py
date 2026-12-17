@@ -101,7 +101,11 @@ def main():
           'val saved = YoutubeResumeCache.readRoute(workDir)' in execute and 'val info = YoutubeResumeCache.infoRoute(workDir)' in execute and
           'value != null && isNoCookiesAttempt(value) else value != null' in execute and
           'selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX' in execute and
-          'selection.route + COOKIE_SAMSUNG_SUFFIX' in execute)
+          'selection.route + COOKIE_SAMSUNG_SUFFIX' in execute and 'selection.route + COOKIE_STANDARD_TV_SUFFIX' in execute and
+          'selection.route + COOKIE_WEB_SUFFIX' in execute)
+    check('failed info markers cannot pin retries to the last failed cookie client',
+          'val usableInfo = info?.takeIf' in execute and 'YoutubeResumeCache.usable(workDir, videoId, route)' in execute and
+          'val candidate = usableInfo?.first ?: saved?.takeIf' in execute and 'return usableInfo?.second' in execute)
     check('pause invalidates the old generation and resume gets a fresh process ID',
           'generations.merge(id, 1) { a, b -> a + b }' in service and
           'val processId = "dl-$id-${System.nanoTime()}"' in service and

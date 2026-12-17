@@ -47,10 +47,10 @@ def main():
     recovery = constant(routes, 'RECOVERY_CLIENT')
 
     print('1) authenticated routes are distinct and do not reuse an unavailable webpage player')
-    check('standard web is primary and embedded is recovery', primary == 'web' and recovery == 'web_embedded')
-    check('both clients support cookies', 'PRIMARY_CLIENT' in routes and 'RECOVERY_CLIENT' in routes)
-    check('the standard web and both TV routes explicitly skip the webpage player response',
-          'webpage_skip=player_response' in routes and routes.count('webpage_skip=player_response') == 3)
+    check('token-free downgraded TV is primary and embedded is a distinct recovery', primary == 'tv_downgraded' and recovery == 'web_embedded')
+    check('all cookie clients are explicit', all(name in routes for name in ('PRIMARY_CLIENT', 'RECOVERY_CLIENT', 'STANDARD_TV_CLIENT', 'WEB_CLIENT')))
+    check('web, embedded and all TV routes explicitly skip the webpage player response',
+          'webpage_skip=player_response' in routes and routes.count('webpage_skip=player_response') == 6)
     check('the JS-less retry uses the distinct embedded client without a webpage',
           'route.endsWith(JSLESS_SUFFIX)' in routes and 'player_client=$RECOVERY_CLIENT;player_skip=configs,webpage,initial_data,js' in routes)
     check('download and verification share the same options', 'YoutubeCookieRoutes.args(cookieSet)' in service and
@@ -88,9 +88,15 @@ def main():
           INNERTUBE_CLIENTS[alternate]['SUPPORTS_COOKIES'] and
           not INNERTUBE_CLIENTS[alternate]['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required and
           INNERTUBE_CLIENTS[alternate]['INNERTUBE_CONTEXT']['client']['deviceMake'] == 'Samsung')
-    for client, skip, skip_webpage in ((primary, 'configs,initial_data', True), (recovery, 'configs,initial_data', False),
+    standard = constant(routes, 'STANDARD_TV_CLIENT')
+    web = constant(routes, 'WEB_CLIENT')
+    check('standard TV is distinct and token-free; web remains a fallback', standard == 'tv' and web == 'web' and
+          not INNERTUBE_CLIENTS[standard]['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required and
+          INNERTUBE_CLIENTS[web]['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required)
+    for client, skip, skip_webpage in ((primary, 'configs,initial_data', True), (recovery, 'configs,initial_data', True),
                                        (recovery, 'configs,webpage,initial_data,js', False),
-                                       (format_client, 'configs,initial_data', True), (alternate, 'configs,initial_data', True)):
+                                       (format_client, 'configs,initial_data', True), (alternate, 'configs,initial_data', True),
+                                       (standard, 'configs,initial_data', True), (web, 'configs,initial_data', True)):
         value = options(client, skip, skip_webpage)
         parsed = parse_options(['--extractor-args', value]).ydl_opts['extractor_args']['youtube']
         check(f'{client} options parse ({skip})', parsed['player_client'] == [client] and
@@ -99,13 +105,20 @@ def main():
         check(f'{client} supports cookies', INNERTUBE_CLIENTS[client]['SUPPORTS_COOKIES'])
     ie = YoutubeIE(YoutubeDL({'quiet': True, 'extractor_args': {'youtube': {'webpage_skip': ['player_response']}}}))
     check('yt-dlp itself skips the webpage player response when requested', 'player_response' in ie._skipped_webpage_data)
-    check('no-format failures trigger a distinct TV retry and never become cookie rotation',
-          'YoutubeErrorCode.FORMATS_UNAVAILABLE -> when (current)' in routes and
-          'TV_SUFFIX -> SAMSUNG_SUFFIX' in routes and 'text.contains("requested format is not available")' in policy and
-          'code == YoutubeErrorCode.FORMATS_UNAVAILABLE' in policy)
-    check('152 - 18 skips embedded and goes directly to the two TV clients',
-          'youtubePlayerRefusal' in policy and '152 - 18 from web_embedded' in routes and
-          '"", RECOVERY_SUFFIX, JSLESS_SUFFIX -> TV_SUFFIX' in routes and 'TV_SUFFIX -> SAMSUNG_SUFFIX' in routes)
+    check('no-format failures trigger distinct TV retries before web',
+          'YoutubeErrorCode.FORMATS_UNAVAILABLE -> tokenFreeRetry(current)' in routes and
+          'SAMSUNG_SUFFIX -> STANDARD_TV_SUFFIX' in routes and 'STANDARD_TV_SUFFIX -> WEB_SUFFIX' in routes and
+          'text.contains("requested format is not available")' in policy and 'code == YoutubeErrorCode.FORMATS_UNAVAILABLE' in policy)
+    check('152 - 18 starts on token-free TV and skips embedded when switching clients',
+          'youtubePlayerRefusal' in policy and '"", TV_SUFFIX -> SAMSUNG_SUFFIX' in routes and
+          'SAMSUNG_SUFFIX -> STANDARD_TV_SUFFIX' in routes and 'STANDARD_TV_SUFFIX -> WEB_SUFFIX' in routes)
+    check('HTTP 403 and bot checks have bounded distinct fallbacks',
+          'YoutubeErrorCode.BOT_CHECK, YoutubeErrorCode.HTTP_403' in routes and 'SAMSUNG_SUFFIX -> WEB_SUFFIX' in routes and
+          'WEB_SUFFIX -> RECOVERY_SUFFIX' in routes and 'RECOVERY_SUFFIX -> STANDARD_TV_SUFFIX' in routes)
+    check('a single explicit rotation is retried from the original cookie snapshot',
+          'YoutubeErrorCode.COOKIES_ROTATED -> when (current)' in routes and 'fun restore(): Boolean' in provider and
+          'file.writeBytes(initial)' in provider and 'if (code == YoutubeErrorCode.COOKIES_ROTATED) run?.restore()' in service and
+          'rotationCount >= 2' in service and 'run.restore()' in verification)
     check('route logs never expose the named set', 'YoutubeCookieRoutes.client(cookieRecovery)' in service and
           'client=$client' in service and 'selection.name' not in service.split('val client =', 1)[1].split('activeProcesses[id]', 1)[0])
     opts = parse_options(['--simulate', '--skip-download', '--no-check-formats', '-f',
@@ -140,9 +153,18 @@ def main():
         ydl = YoutubeDL({'quiet': True})
         ydl.cookiejar = jar
         check('the bundled extractor recognizes a synthetic imported login', YoutubeIE(ydl)._has_auth_cookies)
+        check('the explicit cookie option is passed through to bundled yt-dlp',
+              parse_options(['--cookies', str(path)]).ydl_opts['cookiefile'] == str(path))
+        from types import SimpleNamespace
+        for client in (primary, recovery, standard, alternate, web):
+            extractor = YoutubeIE(YoutubeDL({'quiet': True, 'extractor_args': {'youtube': {'player_client': [client]}}}))
+            extractor._downloader.cookiejar = jar
+            extractor._jsc_director = SimpleNamespace(providers={})
+            selected = extractor._get_requested_clients('https://www.youtube.com/watch?v=fixture', {}, False)
+            check(f'yt-dlp does not strip {client} after recognizing cookies', selected == [client] and extractor.is_authenticated)
 
     print('3) obsolete defaults migrate without affecting named sets or retirement')
-    check('a generation invalidates unversioned defaults', 'DEFAULT_GENERATION = 3' in store and 'KEY_DEFAULT_GENERATION' in store and
+    check('a generation invalidates unversioned defaults and the previous public export', 'DEFAULT_GENERATION = 4' in store and 'KEY_DEFAULT_GENERATION' in store and
           'prefs.getInt(KEY_DEFAULT_GENERATION, 0) >= DEFAULT_GENERATION' in store)
     check('a bundled replacement is validated and atomically replaces an existing copy', 'bundledDefault(ctx)' in store and
           'YoutubeCookieFormat.validate(raw.toString(Charsets.UTF_8))' in store and
@@ -152,8 +174,10 @@ def main():
           'prefs.getString(KEY_LAST_SOURCE, null) == YoutubeCookieSource.DEFAULT.label' in store)
     check('a missing bundled asset clears only the obsolete default path', 'if (target.exists() && !target.delete()) return false' in store and
           'val target = defaultCookiesFile(ctx)' in store and 'customFilePath' not in store.split('private fun migrateLegacyDefault', 1)[1].split('private fun materializeDefaultCookies', 1)[0])
-    check('retirement and custom selection are preserved', 'if (isDefaultRetired(ctx))' in store and
-          'migrateLegacyDefault(ctx)' in store and 'putBoolean(KEY_DEFAULT_RETIRED, true)' in store and
+    check('current retirement and named selection are preserved; prior retirement does not block a replacement',
+          'if (isDefaultRetired(ctx))' in store and 'migrateLegacyDefault(ctx)' in store and
+          'putBoolean(KEY_DEFAULT_RETIRED, true)' in store and 'putInt(KEY_DEFAULT_RETIRED_GENERATION, DEFAULT_GENERATION)' in store and
+          'prefs.getInt(KEY_DEFAULT_RETIRED_GENERATION, 0) < DEFAULT_GENERATION' in store and
           'val name = CookieStore.activeCustomNamePublic(ctx)' in provider and 'if (custom.usable)' in provider)
     check('the public legacy remote asset cannot restore the old default', 'legacyCookieUrl(named)' in remote and
           'COOKIE_URLS_FALLBACK' not in remote and 'path.endsWith("/app/src/main/assets/cookies/default_youtube_cookies.txt")' in remote)

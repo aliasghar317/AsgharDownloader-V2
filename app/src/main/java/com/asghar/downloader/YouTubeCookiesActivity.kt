@@ -476,7 +476,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
                     health.signInExpiry > 0L -> append("Earliest login expiry: ${YoutubeCookieFormat.formatExpiry(health.signInExpiry)}.")
                     else -> append("Earliest login expiry: not available.")
                 }
-                if (active.isNotEmpty() && health.fingerprint.isNotBlank()) append("\nExport ID: ${health.fingerprint}.")
+                if (health.fingerprint.isNotBlank()) append("\nExport ID: ${health.fingerprint}.")
                 if (verificationMessage.isNotBlank()) append("\n$verificationMessage")
             }
             // Stored values are never displayed again; a successful save clears the paste field.

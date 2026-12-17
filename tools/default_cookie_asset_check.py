@@ -1,5 +1,6 @@
 """Validate the bundled public default without printing cookie values or contacting YouTube."""
 import argparse
+import hashlib
 import sys
 import tempfile
 import zipfile
@@ -9,11 +10,14 @@ ROOT = Path(__file__).resolve().parent.parent
 ARCHIVE = ROOT / 'app/src/main/res/raw/ytdlp'
 ASSET = 'assets/cookies/default_youtube_cookies.txt'
 SOURCE = ROOT / 'app/src/main' / ASSET
+EXPECTED_SHA256 = '7366c3e794d359e00a8061632c37431828be8823cf5eaf3f51c48a614a4cca56'
 
 
 def validate(data):
     if not data or len(data) > 2 * 1024 * 1024:
         raise ValueError('Bundled default is missing or too large')
+    if hashlib.sha256(data).hexdigest() != EXPECTED_SHA256:
+        raise ValueError('Bundled default is not the latest approved replacement')
     try:
         text = data.decode('utf-8-sig')
     except UnicodeDecodeError as error:

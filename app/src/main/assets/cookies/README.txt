@@ -6,4 +6,6 @@ this export when it is no longer intended to be shared.
 
 Cookies are only used for YouTube when Android reports a connected VPN. VPN-off
 YouTube downloads remain anonymous. Users can import or paste their own Netscape
-cookies.txt export to replace the selected default on their own device.
+cookies.txt export to replace the selected default on their own device. A newer
+APK can replace this bundled default without deleting named imports; explicitly
+removing the default in the current generation still disables it on that device.

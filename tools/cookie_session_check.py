@@ -104,7 +104,8 @@ def main():
     print("4) the failure always has a reason")
     policy = read(os.path.join(UTILS_DIR, "YoutubePolicy.kt"))
     check("rotation is explicitly classified", 'COOKIES_ROTATED' in policy and 'cookies are no longer valid' in policy)
-    check("only confirmed rotation sets refresh", 'code == YoutubeErrorCode.COOKIES_ROTATED) true else null' in service)
+    check("only repeated explicit rotation sets refresh", 'code == YoutubeErrorCode.COOKIES_ROTATED && rotationCount >= 2) true else null' in service and
+          'rotationCount++' in service)
     check("timeouts have a safe network message", 'YouTube did not respond in time.' in policy and 'NETWORK' in policy)
     check("VPN detection is synchronous and never bypasses the default route", 'isVpnActive(this)' in service and
           'YoutubeNetworkRoute.prepare(workDir, null)' in service and 'YoutubeNetworkRoute.select(this)' not in service)

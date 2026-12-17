@@ -82,6 +82,12 @@ object CookieProvider {
             return CookieStore.commitCustomIfUnchanged(context, selection.name, original, updated)
         }
 
+        /** A route can clear LOGIN_INFO; retry a distinct client from the original private snapshot. */
+        fun restore(): Boolean = runCatching {
+            file.writeBytes(initial)
+            true
+        }.getOrDefault(false)
+
         fun close() {
             if (file.exists()) file.delete()
         }

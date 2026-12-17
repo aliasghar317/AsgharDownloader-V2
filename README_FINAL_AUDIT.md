@@ -15,11 +15,22 @@ history only; it is not packaged into the APK and is not used at runtime.
 
 ## YouTube
 
-YouTube downloads use the library-managed yt-dlp runtime with QuickJS enabled.
-The app no longer forces legacy `android,ios,tv_embedded` player clients; yt-dlp
-selects its supported clients and challenge flow. User-provided Netscape cookies
-remain optional and are passed only when present. Some videos may still require
-valid signed-in cookies or may be unavailable due to platform restrictions.
+Build 40 uses `--no-cookies` for YouTube when Android reports no VPN. On a real
+VPN it passes the selected named set, or the bundled default if no named set is
+selected, to yt-dlp as a private Netscape file. The authenticated primary is
+`tv_downgraded`: it supports cookies and does not require a GVS HTTPS token in
+the bundled yt-dlp release. Samsung TV, standard TV, web and embedded are
+bounded, distinct fallbacks; the exact `152 - 18` player refusal is preserved
+rather than treated as evidence of expired cookies. Facebook is unchanged.
+
+The default is generation 4. Replacing it in a future build means replacing
+`app/src/main/assets/cookies/default_youtube_cookies.txt`, increasing
+`CookieStore.DEFAULT_GENERATION`, and updating `EXPECTED_SHA256` in
+`tools/default_cookie_asset_check.py`. Run that check, the cookie-route check and
+Gradle unit tests. The APK check verifies that the bundled bytes match the source.
+A previous-generation removal does not suppress a replacement; an explicit removal
+in the current generation and named selections are preserved. The historical
+sections below describe earlier builds and are not the current routing policy.
 
 ## Other platforms
 

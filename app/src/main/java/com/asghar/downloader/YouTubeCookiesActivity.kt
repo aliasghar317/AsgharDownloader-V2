@@ -1,6 +1,11 @@
 package com.asghar.downloader
 
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
+import android.text.Editable
+import android.text.TextWatcher
+import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -9,15 +14,22 @@ import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.asghar.downloader.utils.CookieState
 import com.asghar.downloader.utils.CookieStore
+import com.asghar.downloader.utils.YoutubeCookieFormat
+import com.asghar.downloader.utils.YoutubeCookieVerification
+import com.asghar.downloader.utils.isVpnActive
 import com.asghar.downloader.utils.RemoteConfig
+import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * The YouTube cookies screen.
@@ -31,6 +43,10 @@ class YouTubeCookiesActivity : AppCompatActivity() {
     private lateinit var etCookies: EditText
     private lateinit var etSetName: EditText
     private lateinit var btnSave: Button
+    private lateinit var btnImport: Button
+    private lateinit var btnPaste: Button
+    private lateinit var btnVerify: Button
+    private lateinit var tvCookieError: TextView
     private lateinit var btnClear: Button
     private lateinit var btnRestoreDefault: Button
     private lateinit var btnClearDefault: Button
@@ -52,6 +68,13 @@ class YouTubeCookiesActivity : AppCompatActivity() {
      * cookies and opens the box again for a fresh set.
      */
     private var forcePasteBoxOpen: Boolean = false
+    private var verificationMessage: String = ""
+    private var verificationGeneration = 0
+    private var verifying = false
+
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importFile(uri)
+    }
 
     /** Target of the Clear dialog: the bundled default set. */
     private val BUILT_IN = "__built_in__"
@@ -66,6 +89,18 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         etCookies = findViewById(R.id.etCookies)
         etSetName = findViewById(R.id.etSetName)
         btnSave = findViewById(R.id.btnSave)
+        btnImport = findViewById(R.id.btnImport)
+        btnPaste = findViewById(R.id.btnPaste)
+        btnVerify = findViewById(R.id.btnVerify)
+        tvCookieError = findViewById(R.id.tvCookieError)
+        etCookies.transformationMethod = PasswordTransformationMethod.getInstance()
+        etCookies.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (!s.isNullOrBlank()) tvCookieError.visibility = View.GONE
+            }
+        })
         btnClear = findViewById(R.id.btnClear)
         btnRestoreDefault = findViewById(R.id.btnRestoreDefault)
         btnClearDefault = findViewById(R.id.btnClearDefault)
@@ -96,38 +131,51 @@ class YouTubeCookiesActivity : AppCompatActivity() {
 
         val help = findViewById<TextView>(R.id.tvHelp)
         // The steps come from the settings file.
-        val steps = RemoteConfig.cookiesSteps(this)
+        val steps = RemoteConfig.cookiesSteps(this).map { step ->
+            if (step.contains("import the file or paste it, then tap Save", true))
+                "5. Give the set a name (optional). Import file saves immediately; for pasted cookies, tap Save."
+            else step
+        }
         help.text = if (steps.isNotEmpty()) steps.joinToString("\n") else buildString {
             append("1. Open youtube.com in Chrome/Firefox on desktop\n")
             append("2. Install browser extension: \"EditThisCookie\" or \"Get cookies.txt\"\n")
             append("3. Go to youtube.com, log in, click the extension icon\n")
             append("4. Export as \"Netscape\" format\n")
-            append("5. Give the set a name (e.g. \"VPN\") and tap Save\n")
-            append("6. Export fresh cookies every few days - they expire")
+            append("5. Give the set a name (optional). Import file saves immediately; for pasted cookies, tap Save.\n")
+            append("6. The cookie expiry is set by the browser; a new export from the same session can have the same date.")
         }
 
         selectedSet = CookieStore.activeCustomNamePublic(this)
 
         btnSave.setOnClickListener {
-            val text = etCookies.text.toString()
-            if (text.isBlank()) {
-                Toast.makeText(
-                    this,
-                    RemoteConfig.dialogLabel(this, "paste_first") ?: "Paste cookies first",
-                    Toast.LENGTH_SHORT
-                ).show()
+            val draft = etCookies.text?.toString().orEmpty()
+            if (draft.isBlank()) {
+                val active = CookieStore.activeCustomNamePublic(this)
+                val stored = if (active.isNotEmpty()) CookieStore.customHealth(this, active).usable
+                    else CookieStore.defaultHealth(this).usable
+                if (stored) {
+                    tvCookieError.visibility = View.GONE
+                    Toast.makeText(this, "Cookies are already saved. Import a file or paste new cookies to replace them.", Toast.LENGTH_LONG).show()
+                } else {
+                    showCookieError("Paste the full Netscape cookies.txt export or tap Import file first.")
+                }
                 return@setOnClickListener
             }
-            val name = etSetName.text.toString().trim()
-            val result = CookieStore.saveCookies(this, text, name)
-            Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
-            if (result.ok) {
-                selectedSet = CookieStore.activeCustomNamePublic(this)
-                // The name field is emptied, so the next set starts clean.
-                etSetName.setText("")
-                refreshStatus()
-            }
+            val result = CookieStore.saveCookies(this, draft, etSetName.text.toString().trim())
+            handleSave(result)
         }
+
+        btnImport.setOnClickListener {
+            tvCookieError.visibility = View.GONE
+            importLauncher.launch(arrayOf("*/*"))
+        }
+        btnPaste.setOnClickListener {
+            tvCookieError.visibility = View.GONE
+            forcePasteBoxOpen = true
+            refreshStatus()
+            etCookies.post { etCookies.requestFocus() }
+        }
+        btnVerify.setOnClickListener { verifyCookies(manual = true) }
 
         btnClear.setOnClickListener {
             // The original behaviour of this button: it removes the cookies
@@ -182,7 +230,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
 
         btnClearDefault.setOnClickListener {
             CookieStore.retireDefaultCookies(this)
-            Toast.makeText(this, "Built-in cookies removed.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Built-in cookies disabled.", Toast.LENGTH_SHORT).show()
             refreshStatus()
         }
 
@@ -193,9 +241,19 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         refreshStatus()
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshStatus()
+    }
+
     /** Switches the active cookie set and refreshes the screen. */
     private fun selectSet(name: String) {
         selectedSet = name
+        verificationGeneration++
+        verifying = false
+        verificationMessage = ""
+        tvCookieError.visibility = View.GONE
+        forcePasteBoxOpen = etCookies.text?.isNotBlank() == true
         if (name.isEmpty()) {
             CookieStore.useDefaultCookies(this)
         } else {
@@ -211,6 +269,10 @@ class YouTubeCookiesActivity : AppCompatActivity() {
      * default set or [ALL] for every set at once.
      */
     private fun applyClear(target: String) {
+        verificationGeneration++
+        verifying = false
+        verificationMessage = ""
+        tvCookieError.visibility = View.GONE
         when (target) {
             ALL -> {
                 CookieStore.clearAllCookies(this)
@@ -275,9 +337,13 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         RemoteConfig.cookiesLabel(this, "restore_default")?.let { btnRestoreDefault.text = it }
         RemoteConfig.cookiesLabel(this, "remove_default")?.let { btnClearDefault.text = it }
         RemoteConfig.cookiesLabel(this, "save")?.let { btnSave.text = it }
+        RemoteConfig.cookiesLabel(this, "import")?.let { btnImport.text = it }
+        RemoteConfig.cookiesLabel(this, "paste")?.let { btnPaste.text = it }
         RemoteConfig.cookiesLabel(this, "clear")?.let { btnClear.text = it }
         RemoteConfig.cookiesLabel(this, "set_name_hint")?.let { etSetName.hint = it }
-        RemoteConfig.cookiesLabel(this, "cookies_hint")?.let { etCookies.hint = it }
+        RemoteConfig.cookiesLabel(this, "cookies_hint")?.takeUnless {
+            it.contains("VISITOR_INFO1_LIVE") && it.contains("1234567890")
+        }?.let { etCookies.hint = it }
         RemoteConfig.cookiesLabel(this, "badge")?.let { tvCookieBadge.text = it }
         RemoteConfig.cookiesLabel(this, "added")?.let { tvCookieStatus.text = it }
 
@@ -299,6 +365,8 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         val active = CookieStore.activeCustomNamePublic(this)
         val names = CookieStore.listCustomNames(this)
         val defaultHealth = CookieStore.defaultHealth(this)
+        val vpn = isVpnActive(this)
+        btnVerify.isEnabled = vpn && !verifying
 
         // ---- list of the custom sets ----
         cookieSetsContainer.removeAllViews()
@@ -311,28 +379,37 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         val defaultActive = active.isEmpty()
         rbDefaultSet.isChecked = defaultActive
         tvDefaultState.text = when {
-            defaultActive && defaultHealth.usable -> "(active)"
-            defaultActive && defaultHealth.expired -> "(active - expired)"
+            defaultActive && defaultHealth.usable -> "(selected)"
+            defaultActive && defaultHealth.expired -> "(selected - expired)"
             defaultHealth.expired -> "(expired)"
+            !defaultHealth.exists && !CookieStore.isDefaultRetired(this) -> "(not bundled)"
             !defaultHealth.exists -> "(removed)"
+            !defaultHealth.usable -> "(needs refresh)"
             else -> ""
         }
         tvDefaultState.setTextColor(
             when {
-                defaultHealth.expired -> 0xFFF59E0B.toInt()
+                defaultHealth.expired || (defaultHealth.exists && !defaultHealth.usable) -> 0xFFF59E0B.toInt()
                 defaultHealth.exists -> 0xFF9CA3AF.toInt()
                 else -> 0xFF6B7280.toInt()
             }
         )
-        btnRestoreDefault.visibility = if (defaultHealth.exists) View.GONE else View.VISIBLE
+        btnRestoreDefault.visibility = if (defaultHealth.exists || !CookieStore.isDefaultRetired(this)) View.GONE else View.VISIBLE
         btnClearDefault.visibility = if (defaultHealth.exists) View.VISIBLE else View.GONE
 
         // ---- badge ----
-        if (active.isNotEmpty()) {
+        if (!vpn && (active.isNotEmpty() || defaultHealth.usable)) {
+            tvCookieBadge.text = "COOKIES SAVED (VPN OFF)"
+            tvCookieBadge.setTextColor(0xFFB9A5F4.toInt())
+        } else if (active.isNotEmpty()) {
             val health = CookieStore.customHealth(this, active)
             when {
                 health.expired -> {
                     tvCookieBadge.text = "COOKIES EXPIRED⚠️"
+                    tvCookieBadge.setTextColor(0xFFF59E0B.toInt())
+                }
+                !health.usable -> {
+                    tvCookieBadge.text = "COOKIES NEED REFRESH⚠️"
                     tvCookieBadge.setTextColor(0xFFF59E0B.toInt())
                 }
                 !health.signedIn -> {
@@ -344,68 +421,159 @@ class YouTubeCookiesActivity : AppCompatActivity() {
                     tvCookieBadge.setTextColor(0xFF22C55E.toInt())
                 }
             }
+        } else if (defaultHealth.usable && !defaultHealth.signedIn) {
+            tvCookieBadge.text = "COOKIES ADDED⚠️"
+            tvCookieBadge.setTextColor(0xFFF59E0B.toInt())
         } else if (defaultHealth.usable) {
             tvCookieBadge.text = "COOKIES ADDED✅"
             tvCookieBadge.setTextColor(0xFF22C55E.toInt())
+        } else if (defaultHealth.expired) {
+            tvCookieBadge.text = "COOKIES EXPIRED⚠️"
+            tvCookieBadge.setTextColor(0xFFF59E0B.toInt())
+        } else if (defaultHealth.exists) {
+            tvCookieBadge.text = "COOKIES NEED REFRESH⚠️"
+            tvCookieBadge.setTextColor(0xFFF59E0B.toInt())
         } else {
             tvCookieBadge.text = "NO COOKIES❌"
             tvCookieBadge.setTextColor(0xFFEF4444.toInt())
         }
 
         // ---- the paste box / status panel ----
-        // The paste box stays open when the Clear button was used, so a fresh
-        // set can be pasted and saved right away.
-        //
-        // The panel is shown whenever cookies are in use - also for the built-in
-        // set, which is what the screen looked like before the named sets
-        // existed ("COOKIES ADDED" instead of the paste box).
+        // Keep an explicitly opened box or an unsaved draft visible across verification
+        // callbacks. Only a successful save or an explicit selection closes it.
+        // The panel is shown whenever cookies are in use and there is no draft.
         val cookiesInUse = active.isNotEmpty() || defaultHealth.usable
-        if (cookiesInUse && !forcePasteBoxOpen) {
+        if (cookiesInUse && !forcePasteBoxOpen && etCookies.text.isNullOrBlank()) {
             val health = if (active.isNotEmpty()) CookieStore.customHealth(this, active) else defaultHealth
             cookieStatusContainer.visibility = View.VISIBLE
             etCookies.visibility = View.GONE
             tvCookieStatus.text = when {
+                !vpn -> "COOKIES SAVED (VPN OFF)"
                 health.expired -> "COOKIES EXPIRED⚠️"
+                !health.usable -> "COOKIES NEED REFRESH⚠️"
                 !health.signedIn -> "NOT SIGNED IN⚠️"
                 else -> "COOKIES ADDED✅"
             }
             tvCookieStatus.setTextColor(
                 when {
-                    health.expired || !health.signedIn -> 0xFFF59E0B.toInt()
+                    !vpn -> 0xFFB9A5F4.toInt()
+                    health.expired || !health.usable || !health.signedIn -> 0xFFF59E0B.toInt()
                     else -> 0xFF22C55E.toInt()
                 }
             )
             tvCookieStatusSub.text = buildString {
-                if (active.isNotEmpty()) {
-                    append("Using your set \"$active\"")
-                    if (health.cookieCount > 0) append(" (${health.cookieCount} cookies)")
-                    append(".\n")
-                } else {
-                    append("Built-in cookies are active for YouTube downloads")
-                    if (health.cookieCount > 0) append(" (${health.cookieCount} cookies)")
-                    append(".\n")
+                if (isVpnActive(this@YouTubeCookiesActivity)) append("VPN connected: selected cookies are used directly. Verify checks playable video formats.\n")
+                else append("VPN off: downloads use no cookies. Saved sets are used only with a VPN.\n")
+                if (active.isNotEmpty()) append("Selected set: \"$active\".\n")
+                else append("Built-in cookies are selected for VPN downloads.\n")
+                if (health.cookieCount > 0) append("${health.cookieCount} YouTube/Google cookies.\n")
+                if (active.isNotEmpty() && health.savedAt > 0L) {
+                    append("Saved: ${YoutubeCookieFormat.formatExpiry(health.savedAt / 1000L)}.\n")
                 }
                 when {
-                    health.expired -> append("These cookies have expired. Export a fresh set from a signed-in browser and save it again.")
-                    !health.signedIn -> append("No sign-in cookie was found. Log in to YouTube before exporting, then save it again.")
-                    health.signInExpiry > 0L -> {
-                        val until = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-                            .format(Date(health.signInExpiry * 1000L))
-                        append("Valid until about $until. Export a fresh set before then.")
-                    }
-                    else -> append("YouTube downloads will use this set.")
+                    !health.usable -> append(health.problem)
+                    !health.signedIn -> append("No complete sign-in cookie pair was found. Log in to YouTube before exporting.")
+                    health.signInExpiry > 0L -> append("Earliest login expiry: ${YoutubeCookieFormat.formatExpiry(health.signInExpiry)}.")
+                    else -> append("Earliest login expiry: not available.")
                 }
+                if (health.fingerprint.isNotBlank()) append("\nExport ID: ${health.fingerprint}.")
+                if (verificationMessage.isNotBlank()) append("\n$verificationMessage")
             }
-            // Keep the box populated with whatever the person last saved, so
-            // their text isn't lost if they tap into it later. The built-in
-            // set is never shown back - it is an internal fallback.
-            if (active.isNotEmpty()) etCookies.setText(CookieStore.getCookies(this))
+            // Stored values are never displayed again; a successful save clears the paste field.
         } else {
             cookieStatusContainer.visibility = View.GONE
             etCookies.visibility = View.VISIBLE
         }
-        // The flag is only needed for this one refresh.
+    }
+
+    private fun importFile(uri: Uri) {
+        val text = try {
+            val input = contentResolver.openInputStream(uri) ?: throw IllegalStateException("missing")
+            input.use { stream ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                var emptyReads = 0
+                while (true) {
+                    val read = stream.read(buffer)
+                    if (read < 0) break
+                    if (read == 0) {
+                        if (++emptyReads >= 3) throw IllegalStateException("unreadable")
+                        continue
+                    }
+                    emptyReads = 0
+                    total += read
+                    if (total > 2 * 1024 * 1024) throw IllegalStateException("large")
+                    output.write(buffer, 0, read)
+                }
+                if (total == 0) {
+                    val declaredSize = runCatching {
+                        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+                        } ?: 0L
+                    }.getOrDefault(0L)
+                    if (declaredSize > 0L) throw IllegalStateException("unreadable")
+                }
+                output.toString(Charsets.UTF_8.name())
+            }
+        } catch (e: Exception) {
+            val message = when (e.message) {
+                "large" -> "Invalid cookie format. The cookie file is too large."
+                "unreadable" -> "The cookie file could not be read completely. Download it to the phone and import again."
+                else -> "The cookie file could not be read. Choose a Netscape cookies.txt file and try again."
+            }
+            showCookieError(message)
+            return
+        }
+        handleSave(CookieStore.saveCookies(this, text, etSetName.text.toString().trim()))
+    }
+
+    private fun showCookieError(message: String) {
+        tvCookieError.text = message
+        tvCookieError.visibility = View.VISIBLE
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun handleSave(result: CookieStore.SaveResult) {
+        if (!result.ok) {
+            showCookieError(result.message)
+            return
+        }
+        tvCookieError.visibility = View.GONE
+        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+        selectedSet = CookieStore.activeCustomNamePublic(this)
+        etSetName.setText("")
+        etCookies.setText("")
         forcePasteBoxOpen = false
+        verificationMessage = ""
+        verificationGeneration++
+        verifying = false
+        refreshStatus()
+        if (YoutubeCookieVerification.hasLastFailure() && isVpnActive(this)) verifyCookies(manual = false)
+    }
+
+    private fun verifyCookies(manual: Boolean) {
+        if (verifying) return
+        val generation = ++verificationGeneration
+        verificationMessage = "Verifying cookies…"
+        verifying = true
+        refreshStatus()
+        val callback: (Boolean, String) -> Unit = { _, message ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed || generation != verificationGeneration) return@runOnUiThread
+                verifying = false
+                verificationMessage = message
+                refreshStatus()
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+        }
+        val started = if (manual) YoutubeCookieVerification.verifySelected(this, callback)
+            else YoutubeCookieVerification.verifyLastFailure(this, callback)
+        if (!started) {
+            verifying = false
+            verificationMessage = ""
+            refreshStatus()
+        }
     }
 
     /** One row in the list of stored cookie sets: a radio button, the state and a delete button. */
@@ -430,11 +598,16 @@ class YouTubeCookiesActivity : AppCompatActivity() {
 
         val state = TextView(this).apply {
             text = when {
+                health.state == CookieState.FILE_MISSING -> "missing"
+                health.state == CookieState.EMPTY -> "empty"
+                health.state == CookieState.BAD_FORMAT -> if (health.json) "JSON unsupported" else "invalid format"
+                health.state == CookieState.NO_YOUTUBE_COOKIES -> "no YouTube cookies"
                 health.expired -> "expired"
                 !health.signedIn -> "not signed in"
                 health.signInExpiry > 0L -> {
-                    val until = SimpleDateFormat("dd MMM", Locale.getDefault())
-                        .format(Date(health.signInExpiry * 1000L))
+                    val until = SimpleDateFormat("dd MMM yyyy", Locale.US).apply {
+                        timeZone = TimeZone.getTimeZone("UTC")
+                    }.format(Date(health.signInExpiry * 1000L))
                     "until $until"
                 }
                 else -> "ready"
@@ -458,7 +631,12 @@ class YouTubeCookiesActivity : AppCompatActivity() {
             setBackgroundResource(R.drawable.pause_button_bg)
             setOnClickListener {
                 CookieStore.deleteCustom(this@YouTubeCookiesActivity, name)
-                if (selectedSet == name) selectedSet = ""
+                if (selectedSet == name) {
+                    selectedSet = ""
+                    verificationGeneration++
+                    verifying = false
+                    verificationMessage = ""
+                }
                 Toast.makeText(this@YouTubeCookiesActivity, "\"$name\" removed.", Toast.LENGTH_SHORT).show()
                 refreshStatus()
             }

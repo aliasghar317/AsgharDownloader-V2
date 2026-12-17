@@ -1,12 +1,17 @@
 """Offline regressions for YouTube VOD startup, ad waits and safe resume manifests."""
+import contextlib
 import hashlib
+import importlib.util
+import io
 import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
+import types
 from pathlib import Path
 from unittest.mock import patch
 
@@ -48,6 +53,21 @@ def main():
           hashlib.sha256(ARCHIVE.read_bytes()).hexdigest() == '64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf')
     check('the manager replaces older runtimes with the bundled stable version',
           'private const val BUNDLED_VERSION = "2026.12.12"' in manager)
+    check('cold init does not launch an extra Python version process',
+          'installedFileVersion(app) ?: BUNDLED_VERSION' in manager and 'installedVersion(app)}' not in manager)
+    check('cold FFmpeg check is bounded and handles direct and nested native paths',
+          'waiter.join(5_000L)' in manager and 'process.destroy()' in manager and
+          'val direct = File(app.applicationInfo.nativeLibraryDir' in manager and
+          'val nested = File(File(app.applicationInfo.nativeLibraryDir' in manager)
+    check('runtime replacement never removes the path before a complete archive is ready',
+          'target.copyTo(backup, overwrite = true)' in manager and 'tempTarget.renameTo(target)' in manager and
+          'target.renameTo(backup)' not in manager and 'tempTarget.copyTo(target' not in manager)
+    check('automatic updates defer while downloads or verification are active',
+          'activeOperations.get() > 0' in manager and 'YoutubeDLManager.beginOperation()' in service and
+          'YoutubeDLManager.endOperation()' in service and 'automatic = true' in manager and
+          'if (!automatic && activeOperations.get() == 0)' in manager and
+          'fun beginOperation() = synchronized(RUNTIME_LOCK)' in manager and
+          'if (activeOperations.get() > 0) null else installRuntime(temp, runtimeFile)' in manager)
 
     print('1) the primary route does not queue several clients or a redundant API request')
     check('visionOS is the single token-free primary client',
@@ -64,27 +84,38 @@ def main():
     check('the primary skips watch-page, initial data and configs',
           'player_skip=configs,webpage,initial_data' in service and
           'cookieSet == NO_COOKIES_WEBPAGE' in extractor)
-    check('fast retries are bounded and do not repeat a slow extractor',
+    check('engine retries are disabled and the watchdog is bounded',
           'if (mode == "fast") 12_000L else 30_000L' in run_pass and
           'request.addOption("--extractor-retries", "0")' in request and
-          'request.addOption("--socket-timeout", "6")' in request)
-    check('the full route does not repeat a refused fast primary or anonymous failure',
-          'primaryRefused' in execute and 'setToUse == NO_COOKIES_MOBILE) && setToUse in triedAnonymous' in execute)
+          'request.addOption("--socket-timeout", if (fast) "6" else "12")' in request)
+    check('bot checks and pre-transfer network timeouts have bounded retries',
+          'code == YoutubeErrorCode.BOT_CHECK' in execute and 'code == YoutubeErrorCode.NETWORK' in execute and
+          'if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted)' in execute and
+          'cookieRetries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in execute and
+          'retry = true' in execute and 'Thread.sleep' not in execute)
 
     print('2) resume uses the working route and stable partial filenames')
     check('a working route is saved on real bytes and successful completion',
-          'rememberWorkingRoute()' in run_pass and 'YoutubeResumeCache.rememberRoute(workDir, setToUse, isNoCookiesAttempt(setToUse))' in execute)
-    check('resume prefers the saved route or the latest valid manifest route',
-          'val savedRoute = if (isResume' in execute and 'val infoRoute = if (isResume' in execute and
-          'fun preferRoute' in execute and 'listOf(route) + list.filterNot' in execute)
+          'rememberWorkingRoute()' in run_pass and 'YoutubeResumeCache.rememberRoute(workDir, attemptRoute, source == YoutubeCookieSource.NONE)' in execute)
+    check('resume only uses a manifest matching the selected cookie source',
+          'val saved = YoutubeResumeCache.readRoute(workDir)' in execute and 'val info = YoutubeResumeCache.infoRoute(workDir)' in execute and
+          'value != null && isNoCookiesAttempt(value) else value != null' in execute and
+          'selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX' in execute and
+          'selection.route + COOKIE_SAMSUNG_SUFFIX' in execute and 'selection.route + COOKIE_STANDARD_TV_SUFFIX' in execute and
+          'selection.route + COOKIE_WEB_SUFFIX' in execute)
+    check('failed info markers cannot pin retries to the last failed cookie client',
+          'val usableInfo = info?.takeIf' in execute and 'YoutubeResumeCache.usable(workDir, videoId, route)' in execute and
+          'val candidate = usableInfo?.first ?: saved?.takeIf' in execute and 'return usableInfo?.second' in execute)
     check('pause invalidates the old generation and resume gets a fresh process ID',
           'generations.merge(id, 1) { a, b -> a + b }' in service and
           'val processId = "dl-$id-${System.nanoTime()}"' in service and
           'running[id] = processId' in service and 'if (running[id] != processId) return' in service and
           'running.remove(id, process)' in service)
-    check('a paused task cannot unbind another task: native binding is process-local',
-          'YoutubeNetworkRoute.prepare(workDir, network)' in run_pass and
-          'bindProcessToNetwork' not in service and 'getNetworkHandle()' in text(SOURCE / 'utils/YoutubeNetworkRoute.kt'))
+    check('a paused task cannot unbind another task: physical binding is per-task and VPN-only',
+          'YoutubeNetworkRoute.prepare(workDir, null)' in run_pass and
+          'val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null' in run_pass and
+          'usePhysicalRoute = physicalRoute != null && YoutubeNetworkRoute.prepare(workDir, physicalRoute)' in run_pass and
+          'bindProcessToNetwork' not in service)
     check('YouTube work filenames use the ID, not a changing title',
           '%(id)s.%(ext)s' in request and 'titleFromDownloadFile(file, url)' in run_pass and
           'if (id != null && file.name.startsWith("$id.")) return ""' in service)
@@ -115,7 +146,7 @@ def main():
           'request.addOption("--plugin-dirs", pluginDir.absolutePath)' in request and
           'AsgharNoAdWait:when=pre_process$cacheArg' in request and
           'if (resumeInfo == null) ";cache=${YoutubeResumeCache.infoFile(workDir).absolutePath}"' in request)
-    check('anonymous routes explicitly disable cookies', 'if (isNoCookiesAttempt(cookieSet)) request.addOption("--no-cookies")' in request)
+    check('anonymous routes explicitly disable cookies', 'else request.addOption("--no-cookies")' in request)
     check('no extra format preflight requests delay transfer', 'request.addOption("--no-check-formats")' in request)
 
     print('4) bundled yt-dlp discovers the plugin and never waits for VOD prerolls')
@@ -207,6 +238,101 @@ def main():
         with YoutubeDL(opts) as ydl:
             check('the bundled loader can resume from the sanitized manifest without extraction',
                   ydl.download_with_info_file(str(cache_path)) == 0)
+
+    print('5) JavaScript work and mobile-data loading are bounded')
+    policy = text(SOURCE / 'utils/YoutubePolicy.kt')
+    verification = text(SOURCE / 'utils/YoutubeCookieVerification.kt')
+    downloads = text(SOURCE / 'MyDownloadsActivity.kt')
+    adapter = text(SOURCE / 'adapters/DownloadsAdapter.kt')
+    thumbnail = text(SOURCE / 'utils/ThumbnailCache.kt')
+    main = text(SOURCE / 'MainActivity.kt')
+    plugin_source = text(PLUGIN)
+    check('the service and verification are gated by a live VPN and recheck it while running',
+          'if (vpnAtStart != connected)' in run_pass and 'if (!isVpnActive(app))' in verification and
+          'if (!isVpnActive(app)) return false' in verification and 'CookieProvider.forVpn(app, true)' in verification and
+          'selection.source == YoutubeCookieSource.NONE || !isVpnActive(ctx)' in text(SOURCE / 'utils/CookieProvider.kt'))
+    check('JS failures are distinct from rotation, and timeout guidance is not a cookie diagnosis',
+          'watchdogTimeout && jsChallenge -> YoutubeErrorCode.JS_CHALLENGE' in policy and
+          'watchdogTimeout -> YoutubeErrorCode.NETWORK' in policy and
+          'classifyYoutubeError(it) != YoutubeErrorCode.COOKIES_ROTATED' in policy and
+          'This does not mean your cookies expired.' in policy)
+    check('automatic engine downloads are skipped on metered mobile data, not manual updates',
+          'if (!isUnmetered(app))' in manager and 'TRANSPORT_CELLULAR)) return false' in manager and
+          'Automatic engine update deferred on metered data' in manager and
+          'fun updateToLatest' in manager and 'fun updateInBackground' in manager)
+    check('YouTube thumbnail binds are coalesced and repeated failures do not refetch immediately',
+          'thumbnailInFlight[key]' in adapter and 'thumbnailRetryAt[key]' in adapter and
+          'youtubeRemoteTasks.putIfAbsent(url, task)' in thumbnail and 'YOUTUBE_RETRY_MS = 5 * 60_000L' in thumbnail)
+    check('only YouTube thumbnail bodies are bounded; Facebook keeps its original path',
+          'MAX_YOUTUBE_THUMBNAIL_BYTES = 256 * 1024' in thumbnail and
+          'if (!isYoutubeThumbnail(url)) return fetchRemote(url, false)' in thumbnail and
+          'else input.readBytes()' in thumbnail)
+    check('Downloads has one refresh loop and home cookie refresh is VPN-gated',
+          'handler.postDelayed(refreshRunnable, 600L)' in downloads and
+          'handler.post(refreshRunnable)' not in downloads and
+          'if (DownloadService.isVpnConnected(this@MainActivity))' in main)
+    check('the player cache and QuickJS limits are installed in the bundled plugin',
+          'install_player_cache()' in plugin_source and 'install_bounded_quickjs()' in plugin_source and
+          'QUICKJS_TIMEOUT_SECONDS = 15' in plugin_source)
+
+    spec = importlib.util.spec_from_file_location('asghar_startup_plugin_test', PLUGIN)
+    plugin = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(plugin)
+    with tempfile.TemporaryDirectory() as directory:
+        cache = plugin.PlayerScriptCache(directory)
+        url = 'https://www.youtube.com/s/player/12345678/player_ias.vflset/en_US/base.js'
+        alternate = url + '?unrelated=1'
+        data = 'var safe = true;\n' + 'x' * 1100
+        check('the player cache accepts only public YouTube player scripts',
+              cache.path(url) is not None and cache.path('https://example.invalid/s/player/12345678/base.js') is None and
+              cache.path('https://www.youtube.com/watch?v=abc') is None)
+        cache.store(url, data)
+        check('the player script is reused across retries and ignores URL query variation',
+              cache.load(alternate) == data and cache.path(url) == cache.path(alternate))
+        cache.store('https://www.youtube.com/s/player/12345678/html.js', '<html>' + 'x' * 1100)
+        check('HTML failures are never cached as player JavaScript',
+              cache.load('https://www.youtube.com/s/player/12345678/html.js') is None)
+        os.utime(cache.path(url), (1, 1))
+        check('expired player scripts are not reused', cache.load(url) is None)
+        for index in range(6):
+            cache.store(f'https://www.youtube.com/s/player/{index:08d}/base.js', data)
+        check('the player script cache is bounded to four files', len(list(Path(directory).glob('asghar-player/*.js'))) == 4)
+
+    from yt_dlp.extractor.youtube.jsc._builtin import quickjs
+    class FakeProcess:
+        def __init__(self, command, **kwargs):
+            self.command = command
+            self.returncode = None
+            self.timeout = None
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def communicate_or_kill(self, timeout=None):
+            self.timeout = timeout
+            raise subprocess.TimeoutExpired(self.command, timeout)
+    process = []
+    def popen(command, **kwargs):
+        item = FakeProcess(command, **kwargs)
+        process.append(item)
+        return item
+    fake_self = types.SimpleNamespace(
+        _QJS_MIN_RECOMMENDED=quickjs.QuickJSJCP._QJS_MIN_RECOMMENDED,
+        runtime_info=types.SimpleNamespace(name='quickjs', version_tuple=(2025, 4, 26), path='/fixture/quickjs'),
+        logger=types.SimpleNamespace(debug=lambda *_: None, warning=lambda *_: None))
+    captured = io.StringIO()
+    with patch.object(quickjs, 'Popen', side_effect=popen), contextlib.redirect_stdout(captured):
+        try:
+            quickjs.QuickJSJCP._run_js_runtime(fake_self, 'fixture JS')
+        except quickjs.JsChallengeProviderError as error:
+            message = str(error)
+        else:
+            message = ''
+    check('QuickJS is killed after 15 seconds and emits an explicit timeout marker',
+          process and process[0].timeout == 15 and 'ASGHAR_JS_TIMEOUT' in message and
+          'ASGHAR_JS_START' in captured.getvalue() and 'ASGHAR_JS_TIMEOUT' in captured.getvalue())
+    check('the temporary QuickJS script is removed even on timeout',
+          process and not Path(process[0].command[-1]).exists())
 
     if FAILURES:
         print(f'FAILED: {len(FAILURES)} check(s): {", ".join(FAILURES)}')

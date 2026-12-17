@@ -27,8 +27,8 @@ android {
         applicationId "com.asghar.downloader"
         minSdk 24
         targetSdk 34
-        versionCode 33
-        versionName "0.04"
+        versionCode 34
+        versionName "0.05"
 
         // The commit of the build is shown in the app, so that it is easy to
         // see which APK is on the phone. Without it an old APK looks like a
@@ -104,4 +104,6 @@ dependencies {
     // to yt-dlp, so the small binary has to sit under exactly that name. It is
     // fetched during the build by tools/fetch_minimal_ffmpeg.py, which checks
     // the SHA-256 of the release and the ELF header.
+
+    testImplementation 'junit:junit:4.13.2'
 }

@@ -95,6 +95,7 @@ class CookieStore:
         "SID", "__Secure-1PSID", "__Secure-3PSID", "SAPISID", "LOGIN_INFO",
         "__Secure-1PAPISID", "__Secure-3PAPISID", "APISID", "HSID", "SSID",
     }
+    AUTH_NAMES = {"SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID"}
 
     def __init__(self, root):
         self.root = root
@@ -160,7 +161,7 @@ class CookieStore:
                 expiry = int(float(fields[4]))
             except ValueError:
                 continue
-            lines.append((fields[0], expiry, fields[5]))
+            lines.append((fields[0], expiry, fields[5], fields[6]))
         if not lines:
             return (False, False, False, 0)
         now = 1_700_000_000
@@ -169,7 +170,8 @@ class CookieStore:
         expiry = min([l[1] for l in sign_in if l[1] > 0], default=0)
         if not alive:
             return (False, True, False, 0)
-        return (True, False, bool(sign_in), expiry)
+        auth = [l[2] for l in alive if l[3] and l[0].lstrip('.') in {'youtube.com', 'www.youtube.com'}]
+        return (True, False, 'LOGIN_INFO' in auth and bool(self.AUTH_NAMES.intersection(auth)), expiry)
 
     def custom_health(self, name):
         p = self.path(name)
@@ -197,7 +199,7 @@ class CookieStore:
                 expiry = int(float(fields[4]))
             except ValueError:
                 continue
-            lines.append((fields[0], expiry, fields[5]))
+            lines.append((fields[0], expiry, fields[5], fields[6]))
         if not lines:
             return (False, "not recognised")
         if not any("youtube.com" in l[0] or "google.com" in l[0] for l in lines):
@@ -206,7 +208,8 @@ class CookieStore:
         alive = [l for l in lines if l[1] == 0 or l[1] > now]
         if not alive:
             return (False, "expired")
-        signed_in = any(l[2] in self.SIGN_IN_NAMES for l in lines)
+        auth = [l[2] for l in alive if l[3] and l[0].lstrip('.') in {'youtube.com', 'www.youtube.com'}]
+        signed_in = 'LOGIN_INFO' in auth and bool(self.AUTH_NAMES.intersection(auth))
 
         final = (name or "").strip() or "Set %d" % (len(self.names) + 1)
         final = "".join(c if (c.isalnum() or c in " _-") else " " for c in final)
@@ -257,8 +260,7 @@ class CookieStore:
 
     def retire_default(self):
         self.default_retired = True
-        if os.path.exists(self.default_file()):
-            os.remove(self.default_file())
+        # The default file is preserved; retirement is logical.
 
     def clear_all(self):
         self.retire_default()
@@ -269,8 +271,6 @@ class CookieStore:
 
     def restore_default(self):
         self.default_retired = False
-        if os.path.exists(self.default_file()):
-            os.remove(self.default_file())
         return self.materialize_default() is not None
 
     def cookies_file_for(self, name):
@@ -348,6 +348,7 @@ def main():
                 "# Netscape HTTP Cookie File\n"
                 ".youtube.com\tTRUE\t/\tTRUE\t1830481272\tSID\tabc\n"
                 ".youtube.com\tTRUE\t/\tTRUE\t1830481272\tLOGIN_INFO\tCAg\n"
+                ".youtube.com\tTRUE\t/\tTRUE\t1830481272\tSAPISID\tauth\n"
                 ".youtube.com\tTRUE\t/\tTRUE\t1830481272\t__Secure-3PSID\tdef\n"
             )
 
@@ -356,6 +357,7 @@ def main():
             "# Netscape HTTP Cookie File\n"
             ".youtube.com\tTRUE\t/\tTRUE\t1830481272\tSID\tnew\n"
             ".youtube.com\tTRUE\t/\tTRUE\t1830481272\tLOGIN_INFO\tCAgnew\n"
+            ".youtube.com\tTRUE\t/\tTRUE\t1830481272\tSAPISID\tnewauth\n"
             ".youtube.com\tTRUE\t/\tTRUE\t1830481272\t__Secure-3PSID\tnewdef\n"
         )
 
@@ -413,9 +415,13 @@ def main():
         extractor = kotlin_function(src, "youtubeExtractorArgs")
         request = kotlin_function(src, "buildRequest")
         execute = kotlin_function(src, "executeTask")
+        youtube = kotlin_function(src, "executeYoutubeTask")
         primary = kotlin_constant(src, "PRIMARY_YOUTUBE_EXTRACTOR_ARGS")
         mobile = kotlin_constant(src, "MOBILE_YOUTUBE_EXTRACTOR_ARGS")
-        cookie_clients = kotlin_constant(src, "COOKIE_YOUTUBE_CLIENTS")
+        routes = read_source("utils/YoutubeCookieRoutes.kt")
+        cookie_clients = re.search(r'const val PRIMARY_CLIENT\s*=\s*"([^"]+)"', routes).group(1)
+        cookie_recovery = re.search(r'const val RECOVERY_CLIENT\s*=\s*"([^"]+)"', routes).group(1)
+        service_cookie_clients = kotlin_constant(src, "COOKIE_YOUTUBE_CLIENTS")
         legacy_clients = kotlin_constant(src, "LEGACY_YOUTUBE_CLIENTS")
         check("the exact token-free mobile extractor options are primary",
               primary == "youtube:player_client=visionos;player_skip=configs,webpage,initial_data;formats=missing_pot", primary)
@@ -426,58 +432,63 @@ def main():
               'versionSupportsIosProducer' in extractor and 'LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS' in extractor)
         check("fast and full share the same primary options", "return PRIMARY_YOUTUBE_EXTRACTOR_ARGS" in extractor and
               'request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))' in request)
-        check("the cookie fallback contains web_embedded", "web_embedded" in cookie_clients.split(","))
-        check("the cookie fallback contains web_creator", "web_creator" in cookie_clients.split(","))
-        check("the cookie fallback retains web", "web" in cookie_clients.split(","))
-        check("the cookie fallback does not pass clients yt-dlp strips for authenticated cookies",
-              not {"android", "ios", "visionos"}.intersection(cookie_clients.split(",")))
+        check("the exact authenticated client list is defined and used by downloads",
+              service_cookie_clients == "android,ios,web_embedded,web" and cookie_clients == service_cookie_clients and
+              'if (cookieFile != null) return YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in extractor)
+        check("cookie recovery uses a distinct embedded client", cookie_recovery == "web_embedded")
+        check("the cookie primary allows mobile alongside embedded and web, but not visionOS or web_creator",
+              cookie_clients.split(",") == ["android", "ios", "web_embedded", "web"] and
+              not {"web_creator", "visionos"}.intersection((cookie_clients + "," + cookie_recovery).split(",")))
+        check("the TV fallbacks stay separate and cookie-capable", 'FORMAT_CLIENT = "tv_downgraded"' in routes and
+              'ALTERNATE_FORMAT_CLIENT = "tv_samsung"' in routes and 'STANDARD_TV_CLIENT = "tv"' in routes)
         check("the final anonymous legacy fallback is distinct from primary and recovery", legacy_clients == "web")
         check("the primary visionOS client is gated by runtime version",
               "versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))" in extractor)
-        for broken in ("tv_downgraded", "tv_samsung", "tv"):
-            check("the broken client %s is not used" % broken,
-                  not re.search(rf'(?<![A-Za-z0-9_]){broken}(?![A-Za-z0-9_])',
-                                ",".join((primary, mobile, cookie_clients, legacy_clients))) and
-                  not re.search(rf'(?<![A-Za-z0-9_]){broken}(?![A-Za-z0-9_])', code))
+        for client in ("tv_downgraded", "tv_samsung", "tv"):
+            check("the TV client %s is not used on the anonymous primary" % client,
+                  not re.search(rf'(?<![A-Za-z0-9_]){client}(?![A-Za-z0-9_])',
+                                ",".join((primary, mobile, legacy_clients))) and
+                  'COOKIE_' + {'tv_downgraded': 'TV', 'tv_samsung': 'SAMSUNG', 'tv': 'STANDARD_TV'}[client] + '_SUFFIX' in code)
 
         print("5c) the primary skips redundant data; authenticated and legacy fallbacks retain the webpage")
         check("the primary skips configs, the watch page and initial data", "player_skip=configs,webpage,initial_data" in primary)
         check("the watch page is available as a separate anonymous fallback", 'if (cookieSet == NO_COOKIES_WEBPAGE)' in extractor)
         check("the Android/iOS fallback skips the webpage and redundant initial data", "player_skip=configs,webpage,initial_data" in mobile)
         check("missing PO-token formats are not dropped", primary.endswith(";formats=missing_pot"))
-        check("the fast cookie fallback skips configs and initial data", 'if (fast) "configs,initial_data"' in extractor)
-        check("the full cookie fallback retains the webpage and skips initial data", 'else "initial_data"' in extractor)
+        check("cookie primary and recovery skip redundant configs and initial data", 'player_client=$primaryClients;player_skip=configs,initial_data' in routes and
+              'player_client=$RECOVERY_CLIENT;player_skip=configs,initial_data' in routes and
+              'webpage_skip=player_response' in routes and 'YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in extractor)
+        check("JavaScript is skipped only on the distinct cookie recovery route", 'route.endsWith(JSLESS_SUFFIX)' in routes and
+              'player_skip=configs,webpage,initial_data,js' in routes)
         check("the legacy anonymous fallback retains the webpage", "player_skip=initial_data" in extractor)
         check("the cookie file is only passed for a real cookie attempt",
-              'cookieFile?.let { file -> request.addOption("--cookies", file.absolutePath) }' in request)
+              'if (cookieFile != null) request.addOption("--cookies", cookieFile.absolutePath)' in request and
+              'else request.addOption("--no-cookies")' in request)
 
-        print("5d) anonymous attempts are first and cookie sets are deduplicated")
-        fast_line = re.search(r'val fastAttempts = ([^\n]+)', execute)
-        full_lines = re.findall(r'(?:hasCustomCookies|else) -> \(([^\n]+)\)\.distinct\(\)', execute)
-        check("the fast route starts with NO_COOKIES and a separate watch-page retry", 'listOf(NO_COOKIES, NO_COOKIES_WEBPAGE, NO_COOKIES_MOBILE)' in execute and
-              bool(fast_line) and "anonymousAttempts +" in fast_line.group(1))
-        check("the fast route does not use otherSets or the legacy fallback", bool(fast_line) and
-              "otherSets" not in fast_line.group(1) and "NO_COOKIES_FALLBACK" not in fast_line.group(1))
-        check("the fast route has a separate anonymous Android/iOS fallback", 'NO_COOKIES_MOBILE' in execute and
-              'if (cookieSet == NO_COOKIES_MOBILE) return MOBILE_YOUTUBE_EXTRACTOR_ARGS' in extractor)
-        check("the full route starts with the same anonymous routes with and without custom cookies", len(full_lines) == 2 and
-              all(line.startswith("anonymousAttempts +") for line in full_lines), full_lines)
-        check("the full route uses otherSets and retains an anonymous fallback", len(full_lines) == 2 and
-              all("otherSets" in line and line.endswith("NO_COOKIES_FALLBACK") for line in full_lines), full_lines)
+        print("5d) cookies require a real VPN; anonymous and cookie retries stay separate")
+        provider = read_source("utils/CookieProvider.kt")
+        check("VPN is detected synchronously and cookie selection is local", 'isVpnActive(this)' in execute and
+              'CookieProvider.forVpn(this, vpn)' in execute and 'if (vpn && isVpnActive(ctx)) select(ctx) else none()' in provider)
+        check("VPN-off ignores even a selected custom set", 'CookieProvider.forVpn(this, connected)' in youtube and
+              'CookieProvider.none()' in youtube and 'vpn || CookieStore.activeCustomNamePublic' not in src)
+        check("the bot retry is immediate and bounded", 'code == YoutubeErrorCode.BOT_CHECK' in youtube and
+              'if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted)' in youtube and
+              'cookieRetries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in youtube and
+              'retry = true' in youtube and 'starting()' in youtube and 'Thread.sleep' not in youtube)
+        check("a pre-transfer network timeout tries a distinct anonymous client once", 'code == YoutubeErrorCode.NETWORK' in youtube and
+              'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in youtube and
+              'NO_COOKIES_WEBPAGE else NO_COOKIES_RECOVERY' in youtube)
+        check("the cookie-first bot retry keeps cookies while VPN is connected", 'if (source != YoutubeCookieSource.NONE && activeVpn)' in youtube and
+              'YoutubeCookieRoutes.retrySuffix(cookieRecovery, code, raw)' in youtube and 'cookieRecovery = cookieRetry' in youtube)
+        check("cookie retries reuse a private jar and do not commit failed downloads", 'if (run == null) run = CookieProvider.open(this, selection)' in youtube and
+              'if (!handedOff) run?.close()' in youtube and 'commitIfChanged()' in src and 'fun restore(): Boolean' in provider)
+        check("the no-cookie bot retry stays anonymous when VPN is off", 'VPN off is always anonymous' in src and
+              'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in youtube and
+              'selection = available' not in youtube)
         check("the no-cookie sentinel is defined", kotlin_constant(src, "NO_COOKIES") == "__no_cookies__")
-        check("the fallback sentinel is distinct", kotlin_constant(src, "NO_COOKIES_FALLBACK") == "__no_cookies_fallback__")
-        check("the fallback is not deduplicated as the primary anonymous request",
-              "if (a == NO_COOKIES_FALLBACK || b == NO_COOKIES_FALLBACK) return false" in execute)
-        check("two attempts with the same cookies are still dropped", "fun withoutDuplicates" in execute and
-              "if (result.any { sameCookies(it, name) }) continue" in execute)
-        check("cookie files are never read for any anonymous sentinel",
-              'if (platform == "YouTube" && !isNoCookiesAttempt(cookieSet))' in request and
-              all(f'name == {name}' in src for name in ('NO_COOKIES', 'NO_COOKIES_WEBPAGE', 'NO_COOKIES_RECOVERY', 'NO_COOKIES_MOBILE', 'NO_COOKIES_FALLBACK')))
         check("the request and pass default to no cookies", src.count('cookieSet: String = NO_COOKIES') == 2)
-        check("session checks are only scheduled for real YouTube cookie attempts",
-              'if (platform == "YouTube" && !isNoCookiesAttempt(setToUse))' in execute and
-              'if (isNoCookiesAttempt(name)) continue' in execute and
-              'CookieStore.scheduleSessionCheck(this@DownloadService, setToUse)' in execute)
+        check("cookie pre-checks are never scheduled", 'scheduleSessionCheck' not in execute and
+              'scheduleSessionCheck' not in youtube)
 
         print("5e) adaptive YouTube formats and direct Facebook formats")
         for height in (2160, 1080, 720, 480, 360, 240):
@@ -520,9 +531,9 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.04 build 33", 'versionCode 33' in gradle and 'versionName "0.04"' in gradle)
+        check("the release is version 0.05 build 34", 'versionCode 34' in gradle and 'versionName "0.05"' in gradle)
 
-        print("6) Clear removes everything")
+        print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()
         screen.force_paste_box_open = True
         badge, box, panel, _ = screen.refresh()
@@ -530,6 +541,7 @@ def main():
         check("paste box is open", box is True)
         check("no custom sets are left", store.list_custom_names() == [])
         check("no cookies are given to yt-dlp", store.active_cookies_file() is None)
+        check("the stored default file is preserved", os.path.exists(store.default_file()))
 
         print("7) the built-in set can be restored")
         check("restore works", store.restore_default() is True)

@@ -1080,16 +1080,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Brings the built-in cookies up to date when they are old.
-     *
-     * It happens in the background and nothing is said about it. The
-     * download of the fresh cookies is made by [CookieStore] and the file
-     * on the phone is only replaced when the new one really is a cookie
-     * file.
+     * Fills a missing built-in cookie file from an optional bundled or explicitly configured source.
+     * Existing defaults are never replaced by a remote fetch; downloads do not wait for this work.
      */
     private fun refreshCookiesFromInternet() {
+        if (!DownloadService.isVpnConnected(this)) return
         engineExecutor.execute {
-            runCatching { CookieStore.refreshDefaultCookiesFromInternet(this@MainActivity) }
+            if (DownloadService.isVpnConnected(this@MainActivity)) {
+                runCatching { CookieStore.refreshDefaultCookiesFromInternet(this@MainActivity) }
+            }
         }
     }
 
@@ -1315,6 +1314,7 @@ class MainActivity : AppCompatActivity() {
         // The cookie sets can be changed on the cookies screen, so the hint on
         // the home screen is refreshed every time the app comes back to front.
         refreshCookieHint()
+        if (DownloadService.isVpnConnected(this)) refreshCookiesFromInternet()
     }
 
     override fun onStart() {
@@ -1468,6 +1468,8 @@ class MainActivity : AppCompatActivity() {
                             "yt-dlp updated to $date"
                         YoutubeDLManager.UpdateResult.ALREADY_LATEST ->
                             "yt-dlp is already up to date ($date)."
+                        YoutubeDLManager.UpdateResult.DEFERRED ->
+                            "A download or cookie check is running. Try updating after it finishes."
                         YoutubeDLManager.UpdateResult.NO_INTERNET ->
                             "No internet connection. Connect and try again."
                         YoutubeDLManager.UpdateResult.GITHUB_UNREACHABLE ->
@@ -1489,6 +1491,10 @@ class MainActivity : AppCompatActivity() {
      * see at a glance whether a signed-in session is in use.
      */
     private fun refreshCookieHint() {
+        if (!DownloadService.isVpnConnected(this)) {
+            binding.btnOpenCookies.text = "Cookies: VPN only"
+            return
+        }
         val active = CookieStore.activeCustomNamePublic(this)
         // The status is written on the button that opens the cookies
         // screen, so that both things are in one place. The button says
@@ -1501,6 +1507,7 @@ class MainActivity : AppCompatActivity() {
             shortText = when {
                 health.expired -> RemoteConfig.cookiesLabel(this, "custom_expired")
                     ?.replace("{name}", name) ?: "$name expired"
+                !health.usable -> "$name needs refresh"
                 !health.signedIn -> RemoteConfig.cookiesLabel(this, "custom_not_signed_in")
                     ?.replace("{name}", name) ?: "$name not signed in"
                 else -> RemoteConfig.cookiesLabel(this, "custom_active")
@@ -1517,6 +1524,7 @@ class MainActivity : AppCompatActivity() {
                     ?: "Cookies: none"
                 health.expired -> RemoteConfig.cookiesLabel(this, "expired")
                     ?: "Cookies: expired"
+                !health.usable -> "Cookies: needs refresh"
                 dead -> RemoteConfig.cookiesLabel(this, "not_accepted")
                     ?: "Cookies: not accepted"
                 else -> RemoteConfig.cookiesLabel(this, "default_active")
@@ -1664,18 +1672,14 @@ class MainActivity : AppCompatActivity() {
         binding.btnDownload.isEnabled = false
         thread(name = "engine-init") {
             // Startup is strictly offline: only initialize the bundled engine.
-            val initialized = YoutubeDLManager.init(this@MainActivity)
+            val initialized = YoutubeDLManager.ready || YoutubeDLManager.init(this@MainActivity) || YoutubeDLManager.init(this@MainActivity)
             val ok = initialized && YoutubeDLManager.ready
-            // The engine is brought up to date in the background. Nothing is
-            // said about it: the person sees the new date in the version
-            // line on the Downloads screen, and nothing else changes.
-            if (ok) {
-                runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
-            }
             runOnUiThread {
                 engineReady = ok
                 binding.tvEngineStatus.text = if (ok) "Downloader ready" else "Downloader unavailable"
                 binding.btnDownload.isEnabled = ok
+                // The first download has priority; the manager defers updates while it runs.
+                if (ok) runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
             }
         }
     }

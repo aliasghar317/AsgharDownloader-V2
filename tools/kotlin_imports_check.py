@@ -31,10 +31,11 @@ def check(name, condition, detail=""):
 
 
 def kotlin_files():
-    for base, _dirs, files in os.walk(KT):
-        for name in files:
-            if name.endswith(".kt"):
-                yield os.path.join(base, name)
+    for root in (KT, os.path.join(REPO_ROOT, "app", "src", "test", "java")):
+        for base, _dirs, files in os.walk(root):
+            for name in files:
+                if name.endswith(".kt"):
+                    yield os.path.join(base, name)
 
 
 def strip_noise(text):
@@ -60,7 +61,14 @@ def strip_noise(text):
         # A string that holds a line break.
         if text.startswith('"""', i):
             i += 3
-            while i < n and not text.startswith('"""', i):
+            while i < n:
+                if text.startswith('"""', i):
+                    # Kotlin allows a literal final quote immediately before the
+                    # closing delimiter (four quotes in a row).
+                    if i + 3 < n and text[i + 3] == '"':
+                        i += 1
+                        continue
+                    break
                 i += 1
             i += 3
             out.append('""')
@@ -125,17 +133,18 @@ def main():
     check("there is no name that is imported twice", not problems, problems)
 
     print("2) the brackets are balanced")
-    # Only the files that were made for the work on the settings are looked
-    # at here. The older files hold regular expressions with brackets in
-    # them, and counting brackets by hand cannot tell a bracket in a
-    # pattern from a bracket in the code. The real check is the build
-    # itself: it reads every file and says if the code is right.
+    # Check the changed files and the main UI/runtime files. Raw strings are
+    # stripped without mistaking a quoted regular expression for Kotlin code.
+    # The Android build remains the authoritative compiler check.
     for path in files:
         name = os.path.basename(path)
         if name not in ("RemoteConfig.kt", "MainActivity.kt",
                         "CookieStore.kt", "MyDownloadsActivity.kt",
                         "DownloadsAdapter.kt", "VideoPlayerActivity.kt",
-                        "YoutubeDLManager.kt"):
+                        "YoutubeDLManager.kt", "DownloadService.kt", "YouTubeCookiesActivity.kt",
+                        "CookieProvider.kt", "YoutubeCookieFormat.kt", "YoutubePolicy.kt", "YoutubeCookieRoutes.kt",
+                        "DownloadStatusText.kt", "YoutubeCookieVerification.kt", "YoutubeNetworkRoute.kt", "LinkParser.kt",
+                        "YoutubePolicyTest.kt", "YoutubeCookieFormatTest.kt"):
             continue
         text = strip_noise(open(path, encoding="utf-8").read())
         depth = 0

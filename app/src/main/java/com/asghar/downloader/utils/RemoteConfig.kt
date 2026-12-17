@@ -742,29 +742,22 @@ object RemoteConfig {
      */
     fun cookiesUrl(context: Context): String? = cookiesUrls(context).firstOrNull()
 
-    /**
-     * Every place the fresh cookies can be taken from.
-     *
-     * The address that the settings file names comes first. The same file
-     * on the main branch is tried after it, so that the cookies keep
-     * coming when the branch of the work is closed.
-     */
+    /** Only an explicitly configured HTTPS source can fill a missing default. */
     fun cookiesUrls(context: Context): List<String> {
-        val json = load(context)
-        val named = json.optString("cookies_url").trim()
-        val list = ArrayList<String>()
-        if (named.isNotEmpty()) list.add(named)
-        for (extra in COOKIE_URLS_FALLBACK) {
-            if (!list.contains(extra)) list.add(extra)
-        }
-        return list
+        val named = load(context).optString("cookies_url").trim()
+        if (!named.startsWith("https://", ignoreCase = true) || legacyCookieUrl(named)) return emptyList()
+        return listOf(named)
     }
 
-    /** The same cookies file on the main branch, used when the first address fails. */
-    private val COOKIE_URLS_FALLBACK = listOf(
-        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/app/src/main/assets/cookies/default_youtube_cookies.txt",
-        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/app/src/main/assets/cookies/default_youtube_cookies.txt"
-    )
+    /** Old public asset URLs must not silently restore the retired default on upgrades. */
+    private fun legacyCookieUrl(value: String): Boolean = runCatching {
+        val uri = java.net.URI(value)
+        val host = uri.host?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val path = uri.path?.lowercase(java.util.Locale.ROOT).orEmpty()
+        host in setOf("raw.githubusercontent.com", "github.com") &&
+            path.startsWith("/aliasghar317/asghardownloader-v2/") &&
+            path.endsWith("/app/src/main/assets/cookies/default_youtube_cookies.txt")
+    }.getOrDefault(true)
 
     /** The time of the last check, for the screen that shows it. */
     fun lastCheck(context: Context): Long =

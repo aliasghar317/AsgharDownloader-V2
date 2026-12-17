@@ -30,6 +30,7 @@ class MyDownloadsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMyDownloadsBinding
     private lateinit var mainAdapter: DownloadsAdapter
     private val handler = Handler(Looper.getMainLooper())
+    @Volatile private var cookieVpnState: Boolean? = null
 
     private val refreshRunnable = object : Runnable {
         override fun run() {
@@ -86,6 +87,7 @@ class MyDownloadsActivity : AppCompatActivity() {
         // The words and the parts of this screen come from the settings
         // file, so that they can be changed without a new APK.
         applyRemoteDownloadsSettings()
+        cookieVpnState = DownloadService.isVpnConnected(this)
         loadCookieStatus()
 
         // The settings are read from the internet in the background. When
@@ -233,15 +235,20 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     private fun loadCookieStatus() {
         updateExecutor.execute {
-            val active = CookieStore.activeCustomNamePublic(this)
+            val vpn = DownloadService.isVpnConnected(this)
+            val active = if (vpn) CookieStore.activeCustomNamePublic(this) else ""
             val text: String
             val color: Int
-            if (active.isNotEmpty()) {
+            if (!vpn) {
+                text = "${cookieWord()} not used (VPN off)"
+                color = 0xFFB9A5F4.toInt()
+            } else if (active.isNotEmpty()) {
                 val health = CookieStore.customHealth(this, active)
                 val dead = CookieStore.customSessionDead(this, active)
                 val word = cookieWord()
                 text = when {
                     health.expired -> "$word \"$active\" - EXPIRED, export a fresh set"
+                    !health.usable -> "$word \"$active\" - ${health.problem}"
                     dead -> "$word \"$active\" - YouTube no longer accepts it, export a fresh set"
                     !health.signedIn -> "$word \"$active\" - not signed in"
                     health.signInExpiry > 0L -> {
@@ -259,6 +266,7 @@ class MyDownloadsActivity : AppCompatActivity() {
                 text = when {
                     !health.exists -> "$word none - tap YouTube Sign-in to add your own"
                     health.expired -> "$word built-in - EXPIRED, add your own set"
+                    !health.usable -> "$word built-in - ${health.problem}"
                     dead -> "$word built-in - YouTube no longer accepts it, add your own set"
                     else -> "$word built-in"
                 }
@@ -285,8 +293,7 @@ class MyDownloadsActivity : AppCompatActivity() {
         applyRemoteDownloadsSettings()
         refresh()
         handler.removeCallbacks(refreshRunnable)
-        handler.post(refreshRunnable)
-        handler.post(refreshRunnable)
+        handler.postDelayed(refreshRunnable, 600L)
     }
 
     override fun onPause() {
@@ -304,6 +311,11 @@ class MyDownloadsActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
+        val vpn = DownloadService.isVpnConnected(this)
+        if (cookieVpnState != vpn) {
+            cookieVpnState = vpn
+            loadCookieStatus()
+        }
         val all = DownloadStore.all(this)
         mainAdapter.submitAll(all)
         binding.tvEmpty.visibility =

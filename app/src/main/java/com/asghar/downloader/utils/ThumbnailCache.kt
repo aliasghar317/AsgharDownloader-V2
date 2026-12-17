@@ -7,19 +7,33 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.ImageView
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
 /** Persistent, small thumbnail cache. It survives activity/app restarts so thumbnails are not re-downloaded. */
 object ThumbnailCache {
     private const val DIR = "thumbnail_cache"
     private const val MAX_FILES = 300
     private const val MAX_BYTES = 50L * 1024L * 1024L
+    private const val MAX_YOUTUBE_THUMBNAIL_BYTES = 256 * 1024
+    private const val YOUTUBE_RETRY_MS = 5 * 60_000L
+    private val youtubeRemoteTasks = ConcurrentHashMap<String, FutureTask<Bitmap?>>()
+    private val youtubeRemoteRetryAt = ConcurrentHashMap<String, Long>()
+
+    fun isYoutubeThumbnail(url: String): Boolean {
+        val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull().orEmpty()
+        return host == "ytimg.com" || host.endsWith(".ytimg.com") || host == "youtube.com" || host.endsWith(".youtube.com")
+    }
 
     private fun file(context: Context, key: String): File {
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
@@ -46,7 +60,31 @@ object ThumbnailCache {
         }
     }
 
-    fun loadRemote(context: Context, url: String): Bitmap? = runCatching {
+    fun loadRemote(context: Context, url: String): Bitmap? {
+        if (!isYoutubeThumbnail(url)) return fetchRemote(url, false)
+        val now = SystemClock.elapsedRealtime()
+        if ((youtubeRemoteRetryAt[url] ?: 0L) > now) return null
+        val task = FutureTask<Bitmap?> { fetchRemote(url, true) }
+        val existing = youtubeRemoteTasks.putIfAbsent(url, task)
+        if (existing != null) return runCatching { existing.get(16, TimeUnit.SECONDS) }.getOrNull()
+        return try {
+            task.run()
+            val bitmap = task.get()
+            if (bitmap == null) {
+                val current = SystemClock.elapsedRealtime()
+                youtubeRemoteRetryAt.entries.removeAll { it.value <= current }
+                if (youtubeRemoteRetryAt.size >= 256) youtubeRemoteRetryAt.clear()
+                youtubeRemoteRetryAt[url] = current + YOUTUBE_RETRY_MS
+            } else youtubeRemoteRetryAt.remove(url)
+            bitmap
+        } catch (_: Exception) {
+            null
+        } finally {
+            youtubeRemoteTasks.remove(url, task)
+        }
+    }
+
+    private fun fetchRemote(url: String, youtube: Boolean): Bitmap? = runCatching {
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 6_000
             readTimeout = 8_000
@@ -54,8 +92,21 @@ object ThumbnailCache {
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36")
         }
         try {
+            if (youtube && c.contentLengthLong > MAX_YOUTUBE_THUMBNAIL_BYTES) return@runCatching null
             c.inputStream.use { input ->
-                val bytes = input.readBytes()
+                val bytes = if (youtube) {
+                    val out = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > MAX_YOUTUBE_THUMBNAIL_BYTES) return@runCatching null
+                        out.write(buffer, 0, read)
+                    }
+                    out.toByteArray()
+                } else input.readBytes()
                 decodeSampled(bytes)
             }
         } finally { c.disconnect() }

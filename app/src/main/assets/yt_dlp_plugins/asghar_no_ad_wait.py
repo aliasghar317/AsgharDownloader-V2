@@ -1,8 +1,15 @@
 """Keep YouTube VOD downloads from waiting for preroll ads; cache safe resume data."""
 
+import hashlib
 import json
 import os
+import pathlib
+import shlex
+import subprocess
 import sys
+import tempfile
+import time
+import urllib.parse
 
 from yt_dlp.postprocessor.common import PostProcessor
 
@@ -66,6 +73,157 @@ def bind_android_network(argv=None, loader=None):
 # yt-dlp imports postprocessor plugins before extraction or any downloader socket is opened.
 # The service passes the per-task work directory through -o; no global process state is used.
 bind_android_network()
+
+
+class PlayerScriptCache:
+    """Bounded cache for public YouTube player scripts, not cookies or video data."""
+
+    MAX_FILES = 4
+    MAX_BYTES = 3 * 1024 * 1024
+    MAX_AGE = 48 * 60 * 60
+
+    def __init__(self, root):
+        self.directory = os.path.join(root, 'asghar-player') if isinstance(root, str) and root else None
+
+    def key(self, url):
+        if not isinstance(url, str):
+            return None
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme != 'https' or parsed.hostname not in {'www.youtube.com', 'youtube.com'}:
+            return None
+        if not parsed.path.startswith('/s/player/') or not parsed.path.endswith('.js'):
+            return None
+        return hashlib.sha256(parsed.path.encode()).hexdigest() + '.js'
+
+    def path(self, url):
+        key = self.key(url)
+        return os.path.join(self.directory, key) if key and self.directory else None
+
+    def load(self, url):
+        path = self.path(url)
+        if not path:
+            return None
+        try:
+            stat = os.stat(path)
+            if stat.st_size <= 0 or stat.st_size > self.MAX_BYTES or time.time() - stat.st_mtime > self.MAX_AGE:
+                os.unlink(path)
+                return None
+            with open(path, encoding='utf-8') as handle:
+                return handle.read()
+        except (OSError, UnicodeError):
+            return None
+
+    def store(self, url, code):
+        path = self.path(url)
+        if not path or not isinstance(code, str) or not 1000 < len(code) <= self.MAX_BYTES:
+            return
+        head = code[:1024].lower()
+        if '<html' in head or '<!doctype' in head:
+            return
+        temporary = None
+        try:
+            os.makedirs(self.directory, exist_ok=True)
+            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=self.directory, suffix='.tmp', delete=False) as handle:
+                temporary = handle.name
+                handle.write(code)
+            os.replace(temporary, path)
+            temporary = None
+            entries = sorted((entry for entry in os.scandir(self.directory) if entry.name.endswith('.js')),
+                             key=lambda entry: entry.stat().st_mtime, reverse=True)
+            for entry in entries[self.MAX_FILES:]:
+                try:
+                    os.unlink(entry.path)
+                except OSError:
+                    pass
+        except (OSError, UnicodeError):
+            pass
+        finally:
+            if temporary:
+                try:
+                    os.unlink(temporary)
+                except OSError:
+                    pass
+
+
+def install_player_cache():
+    try:
+        from yt_dlp.extractor.youtube._video import YoutubeIE
+    except Exception:
+        return
+    original = getattr(YoutubeIE, '_load_player', None)
+    if not original or getattr(original, '_asghar_cached', False):
+        return
+
+    def load_player(self, video_id, player_url, fatal=True):
+        cache = PlayerScriptCache(self.get_param('cachedir'))
+        key = self._player_js_cache_key(player_url)
+        if key in self._code_cache:
+            return self._code_cache[key]
+        code = cache.load(player_url)
+        if code:
+            self._code_cache[key] = code
+            self.write_debug(f'Using cached YouTube player {key}')
+            return code
+        code = original(self, video_id, player_url, fatal=fatal)
+        if code:
+            cache.store(player_url, code)
+        return code
+
+    load_player._asghar_cached = True
+    YoutubeIE._load_player = load_player
+
+
+QUICKJS_TIMEOUT_SECONDS = 15
+
+
+def install_bounded_quickjs():
+    try:
+        from yt_dlp.extractor.youtube.jsc._builtin import quickjs
+    except Exception:
+        return
+    provider = getattr(quickjs, 'QuickJSJCP', None)
+    original = getattr(provider, '_run_js_runtime', None) if provider else None
+    if not original or getattr(original, '_asghar_bounded', False):
+        return
+
+    def run_js(self, stdin):
+        minimum = self._QJS_MIN_RECOMMENDED[self.runtime_info.name]
+        if self.runtime_info.version_tuple < minimum:
+            self.logger.warning(self._QJS_WARNING_TMPL.format(
+                name=self.runtime_info.name, version='.'.join(map(str, minimum))))
+        temp_file = tempfile.NamedTemporaryFile(mode='w', suffix='.js', delete=False, encoding='utf-8')
+        try:
+            temp_file.write(stdin)
+            temp_file.close()
+            command = [self.runtime_info.path, '--script', temp_file.name]
+            self.logger.debug(f'Running QuickJS: {shlex.join(command)}')
+            print('ASGHAR_JS_START', flush=True)
+            with quickjs.Popen(command, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+                try:
+                    stdout, stderr = proc.communicate_or_kill(timeout=QUICKJS_TIMEOUT_SECONDS)
+                except subprocess.TimeoutExpired as error:
+                    print(f'ASGHAR_JS_TIMEOUT: QuickJS did not finish within {QUICKJS_TIMEOUT_SECONDS} seconds', flush=True)
+                    raise quickjs.JsChallengeProviderError(
+                        f'ASGHAR_JS_TIMEOUT: QuickJS did not finish within {QUICKJS_TIMEOUT_SECONDS} seconds') from error
+                if proc.returncode or stderr:
+                    message = f'Error running QuickJS process (returncode: {proc.returncode})'
+                    if stderr:
+                        message = f'{message}: {stderr.strip()}'
+                    raise quickjs.JsChallengeProviderError(message)
+        finally:
+            pathlib.Path(temp_file.name).unlink(missing_ok=True)
+        return stdout
+
+    run_js._asghar_bounded = True
+    provider._run_js_runtime = run_js
+
+
+try:
+    install_player_cache()
+    install_bounded_quickjs()
+except Exception:
+    # Optional acceleration must never prevent the VOD postprocessor from registering.
+    pass
 
 
 SAFE_HEADERS = {'accept', 'accept-encoding', 'accept-language', 'origin', 'referer', 'user-agent'}

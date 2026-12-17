@@ -14,7 +14,7 @@
     "  labels    - the words on the screen",
     "  qualities - the list of the qualities",
     "  features  - the switches of the features",
-    "  cookies_url - where the fresh cookies are taken from",
+    "  cookies_url - optional HTTPS source for a missing default; empty for public builds",
     "  theme     - the look of the app: dark, purple or light",
     "  player    - the parts of the video player, the words on the",
     "             buttons, the speeds, the order of the sizes of the",
@@ -82,7 +82,7 @@
     "fast_youtube": true,
     "remote_settings": true
   },
-  "cookies_url": "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/app/src/main/assets/cookies/default_youtube_cookies.txt",
+  "cookies_url": "",
   "theme": "dark",
   "downloads": {
     "_readme": [
@@ -191,15 +191,17 @@
       "title": "YouTube Cookies",
       "your_sets": "Your cookie sets",
       "how_to": "How to get cookies:",
-      "no_custom_sets": "No custom sets yet. Paste cookies below to create one.",
+      "no_custom_sets": "No custom sets yet. Import a file or paste cookies below to create one.",
       "default_set": "Built-in cookies",
       "default_active": "Cookies Active",
       "restore_default": "Restore built-in",
       "remove_default": "Remove built-in",
       "save": "Save",
       "clear": "Clear",
+      "import": "Import file",
+      "paste": "Paste cookies",
       "set_name_hint": "Set name (for example: Home, VPN, Work)",
-      "cookies_hint": "# Netscape HTTP Cookie File\n# domain\tflag\tpath\tsecure\texpiration\tname\tvalue\n.youtube.com\tTRUE\t/\tTRUE\t1234567890\tVISITOR_INFO1_LIVE\tabc123",
+      "cookies_hint": "Paste the full Netscape cookies.txt export here, or tap Import file. Do not paste only one cookie.",
       "badge": "NO COOKIES❌",
       "added": "COOKIES ADDED✅",
       "in_use": "YouTube downloads are using these cookies",
@@ -215,8 +217,8 @@
       "2. Install browser extension: \"EditThisCookie\" or \"Get cookies.txt\"",
       "3. Go to youtube.com, log in, click the extension icon",
       "4. Export as \"Netscape\" format",
-      "5. Give the set a name (e.g. \"VPN\") and tap Save",
-      "6. Export fresh cookies every few days - they expire"
+      "5. Give the set a name (optional). Import file saves immediately; for pasted cookies, tap Save.",
+      "6. The cookie expiry is set by the browser; a new export from the same session can have the same date."
     ]
   },
   "folders": {

@@ -4,10 +4,31 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.util.Log
 import org.json.JSONObject
 import java.io.File
 
-/** Selects a real transport and passes it to yt-dlp's separate Python process. */
+/** Synchronous VPN detection. A cached intent hint must not decide a YouTube download. */
+fun isVpnActive(context: Context): Boolean {
+    return try {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val active = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        if (active?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return true
+        // A configured VPN app alone is not a connection. Android tracks a connected tunnel
+        // as a VPN network with an interface; do not use the old intent hint or a physical route.
+        cm.allNetworks.any { network ->
+            val caps = cm.getNetworkCapabilities(network)
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
+                (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true ||
+                    !cm.getLinkProperties(network)?.interfaceName.isNullOrBlank())
+        }
+    } catch (e: Exception) {
+        Log.w("YoutubeNetworkRoute", "Could not detect VPN state", e)
+        false
+    }
+}
+
+/** Per-task physical routing for VPN YouTube downloads; other downloads keep Android default. */
 object YoutubeNetworkRoute {
     const val FILE = ".asghar_network"
 
@@ -38,7 +59,7 @@ object YoutubeNetworkRoute {
         "http://$address:${proxy.port}"
     }.getOrNull()
 
-    /** Optional last resort only; a VPN is never selected. Prefer active physical, then validated Wi-Fi/mobile. */
+    /** Primary when a VPN is connected; never select the VPN. Prefer active physical, then validated Wi-Fi/mobile. */
     fun select(context: Context): Route? = runCatching {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
         cm.activeNetwork?.let { candidate(cm, it) }?.let { return it }

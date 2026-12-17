@@ -273,8 +273,9 @@ def main():
     print("4b) the switches of the features are really used")
     # A switch that is read but never used is of no use to anybody.
     check("the sound switch is used", 'feature(this, "eq"' in player)
-    check("the fast route switch is used",
-          'feature(this, "fast_youtube"' in service)
+    check("the remote fast switch cannot override the YouTube policy",
+          'feature(this, "fast_youtube"' not in service and 'code == YoutubeErrorCode.BOT_CHECK' in service and
+          'if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted)' in service)
     check("the whole remote system can be switched off",
           'feature(context, "remote_settings"' in remote)
     check("a switch that is not in the file keeps it on",
@@ -284,14 +285,17 @@ def main():
     check("the address of the cookies is read", "fun cookiesUrl(" in remote)
     check("the cookies are brought up to date",
           "refreshDefaultCookiesFromInternet" in cookies)
-    check("the fresh cookies are really put in place",
-          "target.writeText(good)" in cookies)
-    check("the file has to look like a cookie file",
-          "looksLikeCookies" in cookies)
+    check("remote cookies only fill a missing default",
+          'if (target.exists()) return@synchronized false' in cookies and 'atomicCreate(target' in cookies)
+    check("the file has to be locally valid Netscape cookies",
+          'YoutubeCookieFormat.validate(good)' in cookies and 'if (!validation.usable) continue' in cookies)
     check("a wrong page cannot replace the cookies",
-          "usable > 0" in cookies)
-    check("the old cookies are kept when it fails",
-          "The fresh cookies could not be saved" in cookies)
+          'if (!validation.usable) continue' in cookies and 'if (target.exists()) return@synchronized false' in cookies)
+    check("an existing current default is kept when a remote fetch fails",
+          'target.takeIf { it.isFile }' in cookies and 'if (target.exists()) return@synchronized false' in cookies)
+    check("the obsolete public cookie asset is never fetched again",
+          'legacyCookieUrl(named)' in remote and 'path.endsWith("/app/src/main/assets/cookies/default_youtube_cookies.txt")' in remote and
+          'COOKIE_URLS_FALLBACK' not in remote)
     check("it happens in the background", "refreshCookiesFromInternet" in home)
 
     print("6) the file that holds the settings")
@@ -395,14 +399,14 @@ def main():
                 check("the sound settings have names",
                       all(isinstance(x, str) and x.strip()
                           for x in pl.get("eq_presets", [])))
-            check("the file names the cookies",
-                  "cookies_url" in data and data.get("cookies_url"))
-            # The address of the cookies has to be a real address.
+            check("the file names the optional cookie source",
+                  "cookies_url" in data)
+            # No public account cookies are shipped or fetched by default.
             url = str(data.get("cookies_url", ""))
-            check("the address of the cookies is a full address",
-                  url.startswith("https://"), url)
-            check("the address of the cookies points at the raw file",
-                  "raw.githubusercontent.com" in url, url)
+            check("an optional cookie source is a full HTTPS address",
+                  not url or url.startswith("https://"), url)
+            check("the obsolete public asset is not configured",
+                  not url.endswith("/app/src/main/assets/cookies/default_youtube_cookies.txt"), url)
             # The settings live on a branch that holds only the settings,
             # so that they can be changed without touching the code.
             check("the settings are read from the settings branch",

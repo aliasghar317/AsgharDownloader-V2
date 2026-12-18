@@ -28,10 +28,14 @@ import com.asghar.downloader.utils.DownloadStorage
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.ThumbnailCache
 import com.asghar.downloader.views.BrandTypefaces
+import com.asghar.downloader.utils.RemoteConfig
+import com.asghar.downloader.utils.LiveTextStyler
 import java.io.File
 import java.util.concurrent.Executors
 
 class PlatformVideosActivity : AppCompatActivity() {
+    private val liveTextStyler = LiveTextStyler()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_platform_videos)
@@ -82,6 +86,22 @@ class PlatformVideosActivity : AppCompatActivity() {
         recycler.adapter = VideoListAdapter(ids, platform)
     }
 
+    private val remoteSettingsListener: () -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) findViewById<RecyclerView>(R.id.rvVideos).adapter?.notifyDataSetChanged()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        RemoteConfig.addSettingsListener(remoteSettingsListener)
+    }
+
+    override fun onStop() {
+        RemoteConfig.removeSettingsListener(remoteSettingsListener)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         (findViewById<RecyclerView>(R.id.rvVideos).adapter as? VideoListAdapter)?.refreshTasks()
@@ -92,6 +112,7 @@ class PlatformVideosActivity : AppCompatActivity() {
         private val platformName: String
     ) : RecyclerView.Adapter<VideoListAdapter.Holder>() {
         private var tasks: List<DownloadStore.Task> = loadTasks()
+        private fun durationPrefix() = RemoteConfig.screenText(this@PlatformVideosActivity, "folder_items", "duration", "Duration")
 
         private fun loadTasks(): List<DownloadStore.Task> = ids.mapNotNull { id ->
             DownloadStore.get(this@PlatformVideosActivity, id)?.let {
@@ -160,13 +181,14 @@ class PlatformVideosActivity : AppCompatActivity() {
                 holder.watchProgress.progressTintList = ColorStateList.valueOf(watchColor)
             }
 
+            liveTextStyler.apply(holder.duration, RemoteConfig.textStyle(this@PlatformVideosActivity, "folder_items", "duration"))
             // Line 4: Duration with "Duration " prefix
             holder.duration.typeface = boldFace
             val durMs = task.durationMs
             if (durMs > 0L) {
-                holder.duration.text = "Duration " + formatDuration(durMs)
+                holder.duration.text = durationPrefix() + " " + formatDuration(durMs)
             } else {
-                holder.duration.text = "Duration --:--"
+                holder.duration.text = durationPrefix() + " --:--"
                 val currentTaskId = task.id
                 val currentPath = task.outputPath
                 if (currentPath.isNotBlank()) {
@@ -178,7 +200,7 @@ class PlatformVideosActivity : AppCompatActivity() {
                             }
                             main.post {
                                 if (holder.itemView.tag == currentTaskId) {
-                                    holder.duration.text = "Duration " + formatDuration(resolved)
+                                    holder.duration.text = durationPrefix() + " " + formatDuration(resolved)
                                 }
                             }
                         }

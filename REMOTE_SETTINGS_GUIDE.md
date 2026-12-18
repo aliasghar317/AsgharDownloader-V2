@@ -1,50 +1,57 @@
-# Live settings (build 47 and later)
+# Live text: build 48 and later
 
-`live-settings-v1.json` is the new independent settings file. The app checks
-`main/live-settings-v1.json` asynchronously when it opens, and roughly every
-minute while any app activity is open. A push to a feature branch is not live;
-the file must be merged to `main`. Network/CDN delays and Android scheduling
-mean there is no guarantee that every device updates instantly. The app keeps
-its last validated settings if the network fails, the response is too large,
-the file is invalid, or its schema version is not 1. A new cache prevents old
-settings on a device from silently replacing the new defaults.
+The only live file for this build is `live-settings-v1.json` on `main`. It is a
+fresh schema: the app requires `schema_version` **2**, and does not read the
+old `labels` or `ui_text` trees. The old cache is not reused. Do not change
+keys, rename groups or change the schema version.
 
-To change text, change the **value**, not its key. `schema_version` must stay
-`1`; the root `labels` object must remain present. JSON syntax must be valid.
+## Changing a supported item
 
-* `labels`: Home labels, footer, tag line, engine status words and subtitle.
-  The picture contains some text (especially quality names): image pixels do
-  not change through JSON. Do not put a huge sentence into a tiny label.
-* `downloads.labels` and `downloads.status`: download heading, actions,
-  empty state, common status labels and `download_starting` (one line, max
-  40 characters). `folders.labels` controls section and folder words.
-* `cookies.labels`, `cookies.steps` and `ui_text`: the listed cookie screen
-  labels, steps, badge texts and fixed messages. Cookie health and server errors
-  can include diagnostic values and are not all editable. Steps are read on
-  opening the screen.
-* `dialogs.labels` and `ui_text`: listed dialog buttons and fixed messages.
-  In `ui_text`, the exact original English text is the key; edit the value.
-  Welcome dialog text is loaded when that dialog opens, not while it is drawn.
-* `player.labels`: listed player labels, read on opening the player. The
-  existing player options, quality list, parts and engine defaults are retained
-  to preserve the working app; do not change those without testing.
-* `message` and `popup`: optional announcements. Change `id` for a new
-  announcement; a given id is displayed only once per installation. Share
-  launches intentionally suppress popups.
-* `links`: public WhatsApp and Telegram destinations. Never add credentials,
-  cookies or private information: this file is public.
+The `screens` section groups items by screen. For example:
 
-The new system does not magically control arbitrary code-generated messages,
-video titles, filenames, external yt-dlp errors, strings drawn into bitmap
-images, or future features. Those need an app update to add a binding. Check
-`tools/remote_text_check.py` for the bound `ui_text` entries. Avoid deleting
-or changing fields needed by older distributed builds: older versions may use
-`config-live/remote-config.json` or `main/remote-config.json` instead. The old
-main file is removed in this change as requested; this can affect old builds
-that fall back to it. A build already installed cannot be made to read the new
-URL without an APK update.
+```json
+"download": {
+  "text": "DOWNLOAD",
+  "size_sp": null,
+  "move_x_dp": 0,
+  "move_y_dp": 0
+}
+```
 
-Before distributing, merge the new file to main and test on a physical phone:
-change a harmless text, publish it, verify it after opening the app, restore it,
-and verify offline/invalid-JSON behavior. No live Android test is available in
-this development environment. APK signing keys must match for an in-place update.
+Change only the values: `text` is the displayed wording. On items with the
+other three fields, `size_sp` is an optional text size (8–32 sp, or `null` to
+keep the built-in size); `move_x_dp` is left/right and `move_y_dp` is up/down
+(negative = left/up, positive = right/down; each between -16 and +16 dp).
+Out-of-range values are ignored. Offsets move the associated view and its tap
+target, not the background frame. Small fixed frames may clip large text or
+make it overlap; test on several devices. A field without these three options
+has wording only — it does not claim to support positioning or size.
+
+`messages` contains one readable ID per supported fixed message. Edit the
+value, not the ID. System toasts/dialogs and bitmap- or canvas-drawn text do
+not all expose independent size or position. In particular the quality names
+are part of an image. Dynamic filenames, media titles, yt-dlp diagnostics,
+some status messages and future features are not all covered; they cannot be
+made configurable merely by adding a new key to this file.
+
+`cookie_instructions` is read when the cookie screen opens. `announcements`
+can show a message or popup: set `show` to true and use a new `id` for each
+new announcement. Popup display is intentionally suppressed when launched
+from a share. `links` are public WhatsApp/Telegram URLs. `app_options`
+preserves existing behavior; avoid changing it without testing. Never put
+private cookies, passwords or tokens in this public file.
+
+## Publishing and testing
+
+A push to a feature branch is not live: merge the file to `main`. The app
+checks asynchronously on opening and about once a minute while foregrounded.
+GitHub/CDN caching, offline devices and Android scheduling can delay changes;
+instant delivery cannot be guaranteed. Some screens apply updates only when
+reopened. A malformed or wrong-version file is rejected; the last valid cache
+is retained. This has not yet been verified on a physical device.
+
+Older APKs have different built-in URLs and schemas; the new schema cannot
+retrofit those apps. The previous `main/remote-config.json` is removed on this
+branch as requested; older APKs that fall back to that path can be affected.
+Install and test this new build before sharing it. APK signing keys must match
+for in-place updates; back up app data before any uninstall.

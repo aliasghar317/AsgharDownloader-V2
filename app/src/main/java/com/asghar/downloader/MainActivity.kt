@@ -570,6 +570,7 @@ class MainActivity : AppCompatActivity() {
         syncQualitySelection()
         val styled = listOf(
             "download" to binding.btnDownload, "quality" to binding.tvQualityLabel,
+            "url_hint" to binding.etUrl,
             "whatsapp" to binding.tvWhatsappLabel, "downloads" to binding.tvDownloadsLabel,
             "telegram" to binding.tvTelegramLabel, "update" to binding.btnUpdateYtDlpMain,
             "tagline" to binding.tvTagline, "footer" to binding.tvFooterTagline,

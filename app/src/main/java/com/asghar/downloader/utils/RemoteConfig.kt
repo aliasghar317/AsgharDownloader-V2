@@ -85,6 +85,12 @@ object RemoteConfig {
         }.apply { isDaemon = true; name = "live-settings" }.start()
     }
 
+    internal fun screenText(context: Context, screen: String, key: String, fallback: String): String {
+        val raw = load(context).optJSONObject("screen_styles")?.optJSONObject(screen)?.opt(key)
+        val value = if (raw is JSONObject) raw.opt("text") as? String else raw as? String
+        return value?.takeIf { it.isNotBlank() && it.length <= 240 } ?: fallback
+    }
+
     internal fun textStyle(context: Context, screen: String, key: String): LiveTextStylePolicy.Style {
         val item = load(context).optJSONObject("screen_styles")?.optJSONObject(screen)?.optJSONObject(key)
         fun number(name: String): Float? = (item?.opt(name) as? Number)?.toFloat()

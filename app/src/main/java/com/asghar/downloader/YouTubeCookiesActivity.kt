@@ -199,7 +199,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
             }
             if (active.isEmpty()) {
                 targets.add(BUILT_IN)
-                options.add(RemoteConfig.uiText(this, "Built-in cookies"))
+                options.add(RemoteConfig.cookiesLabel(this, "default_set") ?: "Built-in cookies")
             }
             names.filter { it != active }.forEach {
                 targets.add(it)
@@ -358,6 +358,8 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         RemoteConfig.cookiesLabel(this, "default_active")?.let { tvDefaultState.text = it }
         RemoteConfig.cookiesLabel(this, "restore_default")?.let { btnRestoreDefault.text = it }
         RemoteConfig.cookiesLabel(this, "remove_default")?.let { btnClearDefault.text = it }
+        RemoteConfig.cookiesLabel(this, "vpn_explanation")?.let { findViewById<TextView>(R.id.tvVpnExplanation).text = it }
+        RemoteConfig.cookiesLabel(this, "import_explanation")?.let { findViewById<TextView>(R.id.tvImportExplanation).text = it }
         RemoteConfig.cookiesLabel(this, "verify")?.let { btnVerify.text = it }
         RemoteConfig.cookiesLabel(this, "save")?.let { btnSave.text = it }
         RemoteConfig.cookiesLabel(this, "import")?.let { btnImport.text = it }
@@ -371,8 +373,11 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         RemoteConfig.cookiesLabel(this, "added")?.let { tvCookieStatus.text = it }
         val styled = listOf(
             "title" to findViewById<TextView>(R.id.tvTitle),
+            "vpn_explanation" to findViewById<TextView>(R.id.tvVpnExplanation),
+            "import_explanation" to findViewById<TextView>(R.id.tvImportExplanation),
             "your_sets" to findViewById<TextView>(R.id.tvYourSets),
             "how_to" to findViewById<TextView>(R.id.tvHowTo),
+            "set_name_hint" to etSetName, "cookies_hint" to etCookies, "default_set" to rbDefaultSet,
             "no_custom_sets" to tvNoCustomSets, "restore_default" to btnRestoreDefault,
             "remove_default" to btnClearDefault, "verify" to btnVerify,
             "save" to btnSave, "import" to btnImport, "paste" to btnPaste, "clear" to btnClear

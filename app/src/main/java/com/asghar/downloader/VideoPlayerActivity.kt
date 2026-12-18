@@ -1405,7 +1405,19 @@ class VideoPlayerActivity : AppCompatActivity() {
         outState.putInt(KEY_RESIZE_MODE, resizeMode)
     }
 
+    private val remoteSettingsListener: () -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) applyRemotePlayerSettings()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        RemoteConfig.addSettingsListener(remoteSettingsListener)
+    }
+
     override fun onStop() {
+        RemoteConfig.removeSettingsListener(remoteSettingsListener)
         // Also reached when the floating window is closed: stop playback then.
         player?.pause()
         savePlayback()

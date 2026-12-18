@@ -15,7 +15,10 @@
         "move_y_dp": 0
       },
       "url_hint": {
-        "text": "Paste video link here..."
+        "text": "Paste video link here...",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0
       },
       "whatsapp": {
         "text": "WhatsApp",
@@ -211,7 +214,12 @@
         "move_x_dp": 0,
         "move_y_dp": 0
       },
-      "default_set": "Built-in cookies",
+      "default_set": {
+        "text": "Built-in cookies",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0
+      },
       "default_active": "Cookies Active",
       "restore_default": {
         "text": "Restore built-in",
@@ -249,8 +257,18 @@
         "move_x_dp": 0,
         "move_y_dp": 0
       },
-      "set_name_hint": "Set name (for example: Home, VPN, Work)",
-      "cookies_hint": "Paste the full Netscape cookies.txt export here, or tap Import file. Do not paste only one cookie.",
+      "set_name_hint": {
+        "text": "Set name (for example: Home, VPN, Work)",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0
+      },
+      "cookies_hint": {
+        "text": "Paste the full Netscape cookies.txt export here, or tap Import file. Do not paste only one cookie.",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0
+      },
       "custom_active": "{name} active",
       "custom_expired": "{name} expired",
       "custom_not_signed_in": "{name} not signed in",
@@ -259,6 +277,18 @@
       "not_accepted": "Cookies: not accepted",
       "verify": {
         "text": "Verify cookies",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0
+      },
+      "vpn_explanation": {
+        "text": "VPN-on downloads try cookies for up to 45 seconds when available. VPN-off downloads use fast direct mode without cookies. YouTube can block a VPN IP even with fresh cookies; import or paste your own Netscape set here if needed.",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0
+      },
+      "import_explanation": {
+        "text": "Import file saves immediately. Save is for pasted cookies. The expiry comes from the browser and can stay the same for the same session.",
         "size_sp": null,
         "move_x_dp": 0,
         "move_y_dp": 0
@@ -291,6 +321,14 @@
         "move_y_dp": 0
       },
       "brand": "Asghar Downloader"
+    },
+    "folder_items": {
+      "duration": {
+        "text": "Duration",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0
+      }
     }
   },
   "messages": {
@@ -331,7 +369,6 @@
     "the_built_in_cookies_could_not_be_restored": "The built-in cookies could not be restored.",
     "all_cookies_cleared_paste_fresh_cookies_and_tap_": "All cookies cleared. Paste fresh cookies and tap Save to add them again.",
     "built_in_cookies_cleared_paste_fresh_cookies_and": "Built-in cookies cleared. Paste fresh cookies and tap Save to add them again.",
-    "built_in_cookies": "Built-in cookies",
     "all_cookies": "All cookies",
     "cookies_vpn_only": "Cookies: VPN only",
     "downloading": "Downloading…",

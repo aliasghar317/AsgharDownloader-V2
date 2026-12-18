@@ -40,7 +40,6 @@ internal object LiveMessageIds {
         "The built-in cookies could not be restored." to "the_built_in_cookies_could_not_be_restored",
         "All cookies cleared. Paste fresh cookies and tap Save to add them again." to "all_cookies_cleared_paste_fresh_cookies_and_tap_",
         "Built-in cookies cleared. Paste fresh cookies and tap Save to add them again." to "built_in_cookies_cleared_paste_fresh_cookies_and",
-        "Built-in cookies" to "built_in_cookies",
         "All cookies" to "all_cookies",
         "Cookies: VPN only" to "cookies_vpn_only",
         "Downloading…" to "downloading",

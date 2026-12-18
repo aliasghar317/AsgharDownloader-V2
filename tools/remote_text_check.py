@@ -13,6 +13,7 @@ downloads = (base/'MyDownloadsActivity.kt').read_text()
 cookies = (base/'YouTubeCookiesActivity.kt').read_text()
 player = (base/'VideoPlayerActivity.kt').read_text()
 adapter = (base/'adapters/DownloadsAdapter.kt').read_text()
+folder_items = (base/'PlatformVideosActivity.kt').read_text()
 ids = (base/'utils/LiveMessageIds.kt').read_text()
 assert config['schema_version'] == 2 and 'source.opt("schema_version") != 2' in codec
 assert '/main/live-settings-v1.json' in remote
@@ -25,7 +26,7 @@ for key, val in config['messages'].items():
     assert re.fullmatch(r'[a-z0-9_]+', key) and isinstance(val,str) and 0 < len(val) <= 240
     assert f' to "{key}"' in ids, key
 assert len(config['messages']) == ids.count(' to "')
-for group,source in [('home',home),('downloads',downloads+'\n'+adapter),('download_status',adapter),('folders',adapter),('cookies',cookies),('player',player)]:
+for group,source in [('home',home),('downloads',downloads+'\n'+adapter),('download_status',adapter),('folders',adapter),('cookies',cookies),('player',player),('folder_items',folder_items)]:
     for key,item in config['screens'][group].items():
         if isinstance(item, dict) and 'size_sp' in item:
             assert all(field in item for field in ('text','size_sp','move_x_dp','move_y_dp'))

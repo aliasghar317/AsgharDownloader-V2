@@ -432,7 +432,7 @@ def main():
               'request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))' in request)
         check("the exact authenticated client is defined and used by downloads",
               service_cookie_clients == "tv_downgraded" and cookie_clients == service_cookie_clients and
-              'if (cookieFile != null) return YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in extractor)
+              'if (cookieFile != null) return YoutubeV3CookiePolicy.args(cookieSet)' in extractor)
         check("cookie recovery uses a distinct embedded client", cookie_recovery == "web_embedded")
         check("the cookie primary is token-free TV, not anonymous visionOS or web_creator",
               cookie_clients == "tv_downgraded" and
@@ -455,12 +455,12 @@ def main():
         check("missing PO-token formats are not dropped", primary.endswith(";formats=missing_pot"))
         check("cookie primary retains watch data but not its player response; recovery is distinct", 'player_client=$primaryClients;player_skip=configs,initial_data' in routes and
               'player_client=$RECOVERY_CLIENT;player_skip=configs,initial_data' in routes and
-              'webpage_skip=player_response' in routes and 'YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in extractor)
+              'webpage_skip=player_response' in routes and 'YoutubeV3CookiePolicy.args(cookieSet)' in extractor)
         check("JavaScript is skipped only on the distinct cookie recovery route", 'route.endsWith(JSLESS_SUFFIX)' in routes and
               'player_skip=configs,webpage,initial_data,js' in routes)
         check("the legacy anonymous fallback retains the webpage", "player_skip=initial_data" in extractor)
         check("the cookie file is only passed for a real cookie attempt",
-              'if (cookieFile != null) request.addOption("--cookies", cookieFile.absolutePath)' in request and
+              'if (cookieFile != null) {' in request and 'request.addOption("--cookies", cookieFile.absolutePath)' in request and
               'else request.addOption("--no-cookies")' in request)
 
         print("5d) cookies require a real VPN; anonymous and cookie retries stay separate")
@@ -487,51 +487,54 @@ def main():
         check("VPN cookies get a bounded window before anonymous fallback",
               'YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)' in youtube and
               'selection = CookieProvider.none()' in youtube and 'anonymousRoute = NO_COOKIES' in youtube and
-              'if (!activeVpn || cookieSelection == null)' in youtube and 'cookieRecovery = cookieRetry' in youtube)
+              'if (!activeVpn || cookieSelection == null)' in youtube and 'YoutubeV3CookiePolicy.args(cookieSet)' in src and 'shouldTryAnonymousAfterCookies' in youtube)
         check("cookie retries reuse a private jar and do not commit failed downloads", 'if (run == null) run = CookieProvider.open(this, selection)' in youtube and
               'if (!handedOff) run?.close()' in youtube and 'commitIfChanged()' in src and 'fun restore(): Boolean' in provider)
         check("the cookie window is paced and pause-aware", 'waitForRetry(delay)' in youtube and
-              'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in youtube and 'retry = true' in youtube and
+              'YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in youtube and 'retry = true' in youtube and
               'if (source == YoutubeCookieSource.NONE) {\n                        run?.close()' in youtube)
         check("the no-cookie sentinel is defined", kotlin_constant(src, "NO_COOKIES") == "__no_cookies__")
         check("the request and pass default to no cookies", src.count('cookieSet: String = NO_COOKIES') == 2)
         check("cookie pre-checks are never scheduled", 'scheduleSessionCheck' not in execute and
               'scheduleSessionCheck' not in youtube)
 
+        home_layout = open(os.path.join(REPO_ROOT, "app/src/main/res/layout/activity_main.xml"), encoding="utf-8").read()
+        home_activity = open(os.path.join(REPO_ROOT, "app/src/main/java/com/asghar/downloader/MainActivity.kt"), encoding="utf-8").read()
+        check("720p is the checked XML default", bool(re.search(r'<RadioButton[^>]*android:id="@\+id/rb720p"[^>]*android:checked="true"', home_layout)))
+        check("remote quality rebuild falls back to 720p while preserving a user selection", 'if (checkedId >= 0) checkedId' in home_activity and
+              'equals("720p", ignoreCase = true)' in home_activity and 'binding.rb720p.id' in home_activity)
+
         print("5e) adaptive YouTube formats and direct Facebook formats")
         for height in (2160, 1080, 720, 480, 360, 240):
-            expected = f"bestvideo[height<={height}]+bestaudio/best[height<={height}]/best"
-            selector = selector_from_source(request, height)
-            check(f"the exact {height}p selector is wired", selector == expected, selector)
+            selector = f"bv*[height<={height}]+ba/b[height<={height}]"
+            check(f"{height}p ceiling selector is wired", 'bv*[height<=$h]+ba/b[height<=$h]' in request)
             formats = [synthetic_format(f"v{height}", height, "avc1"),
                        synthetic_format(f"v{height + 1}", height + 1, "avc1"),
-                       synthetic_format(f"p{height}", height, "avc1", "mp4a"),
                        synthetic_format("a", vcodec="none", acodec="mp4a", ext="m4a")]
-            selected = bundled_selection(selector, formats, [f"res:{height}", "vcodec:h264", "acodec:aac", "ext:mp4:m4a"])
-            check(f"{height}p muxes separate adaptive video/audio instead of a progressive file",
-                  len(selected) == 1 and [f.get("format_id") for f in selected[0].get("requested_formats", [])] ==
-                  [f"v{height}", "a"], selected)
-        fallback = bundled_selection(selector_from_source(request, 720),
-                                     [synthetic_format("p360", 360, "avc1", "mp4a"),
-                                      synthetic_format("p240", 240, "avc1", "mp4a")], ["res:720"])
-        check("a progressive format remains a fallback", len(fallback) == 1 and fallback[0].get("format_id") == "p360", fallback)
-        above = bundled_selection(selector_from_source(request, 720),
-                                  [synthetic_format("p1080", 1080, "avc1", "mp4a")], ["res:720"])
-        check("the final best fallback handles a missing requested height", len(above) == 1 and
-              above[0].get("format_id") == "p1080", above)
+            selected = bundled_selection(selector, formats, [f"res:{height}"])
+            check(f"{height}p selects at most the requested height",
+                  len(selected) == 1 and selected[0].get("height") == height, selected)
+        selector = "bv*[height<=720]+ba/b[height<=720]"
+        fallback = bundled_selection(selector, [synthetic_format("p720", 720, "avc1", "mp4a")], ["res:720"])
+        check("a progressive format remains a fallback", len(fallback) == 1 and fallback[0].get("format_id") == "p720", fallback)
+        above = bundled_selection(selector, [synthetic_format("p1080", 1080, "avc1", "mp4a")], ["res:720"])
+        check("missing requested height does not select 1080p", not above, above)
+        lower = bundled_selection(selector, [synthetic_format("p360", 360, "avc1", "mp4a"),
+                                            synthetic_format("p480", 480, "avc1", "mp4a")], ["res:720"])
+        check("the nearest known lower progressive height wins", len(lower) == 1 and lower[0].get("height") == 480, lower)
         check("adaptive streams are merged as MP4 with MKV fallback", '--merge-output-format", "mp4/mkv"' in request)
         check("MP3 keeps its real-audio selector and conversion", "ba[acodec!=none][ext=m4a]/ba[acodec!=none]/b[acodec!=none]/ba/b" in request and
               '"-x"' in request and '"--audio-format", "mp3"' in request)
-        check("Facebook uses the exact direct HTTP selector", 'request.addOption("-f", "best[protocol^=http]/best")' in request)
+        check("Facebook filters the chosen height before preferring direct HTTP", 'best[height=$h][protocol^=http]/bestvideo[height=$h]+bestaudio/best[height=$h]' in request)
         check("Facebook passes the requested no-DASH extractor option", '"facebook:no_dash=1"' in request)
         check("Facebook protocol sorting prioritizes direct formats", '"proto,quality,res:$h,ext:mp4:m4a,vcodec:h264,acodec:aac"' in request)
         facebook_sort = ["proto", "quality", "res:720", "ext:mp4:m4a", "vcodec:h264", "acodec:aac"]
-        direct = synthetic_format("direct", 720, None, None, quality=-3)
-        dash = synthetic_format("dash", 1080, "avc1", "mp4a", "http_dash_segments", quality=0)
-        selected_fb = bundled_selection("best[protocol^=http]/best", [dash, direct], facebook_sort)
+        direct = synthetic_format("direct", 720, "avc1", "mp4a", quality=-3)
+        dash = synthetic_format("dash", 720, "avc1", "mp4a", "http_dash_segments", quality=0)
+        selected_fb = bundled_selection("best[height=720][protocol^=http]/bestvideo[height=720]+bestaudio/best[height=720]", [dash, direct], facebook_sort)
         check("Facebook selects direct HTTPS before a combined DASH format", len(selected_fb) == 1 and
               selected_fb[0].get("format_id") == "direct", selected_fb)
-        dash_only = bundled_selection("best[protocol^=http]/best", [dash], facebook_sort)
+        dash_only = bundled_selection("best[height=720][protocol^=http]/bestvideo[height=720]+bestaudio/best[height=720]", [dash], facebook_sort)
         check("Facebook can still fall back to DASH when it is the only format", len(dash_only) == 1 and
               dash_only[0].get("format_id") == "dash", dash_only)
         check("playlist extraction stays disabled", 'request.addOption("--no-playlist")' in request)
@@ -539,7 +542,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.05 build 65", 'versionCode 65' in gradle and 'versionName "0.05"' in gradle)
+        check("the release is version 0.05 build 75", 'versionCode 75' in gradle and 'versionName "0.05"' in gradle)
 
         print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()

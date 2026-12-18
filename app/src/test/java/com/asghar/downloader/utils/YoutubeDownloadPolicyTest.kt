@@ -50,12 +50,12 @@ class YoutubeDownloadPolicyTest {
         assertFalse(YoutubeDownloadPolicy.handoffToCookies(true, true, false, alreadyTried = true))
     }
 
-    @Test fun vpnCookiesGetSeventySecondsAndNeverSwitchImmediately() {
+    @Test fun vpnCookiesGetTwoMinutesAndNeverSwitchImmediately() {
         assertEquals("full", YoutubeDownloadPolicy.mode(true, YoutubeCookieSource.DEFAULT))
         assertEquals("full", YoutubeDownloadPolicy.mode(true, YoutubeCookieSource.CUSTOM))
-        assertEquals(70_000L, YoutubeDownloadPolicy.timeoutMs(true, YoutubeCookieSource.DEFAULT))
-        assertEquals(45_000L, YoutubeDownloadPolicy.timeoutMs(true, YoutubeCookieSource.CUSTOM, 25_000L))
-        assertEquals(1L, YoutubeDownloadPolicy.timeoutMs(true, YoutubeCookieSource.DEFAULT, 70_000L))
+        assertEquals(120_000L, YoutubeDownloadPolicy.timeoutMs(true, YoutubeCookieSource.DEFAULT))
+        assertEquals(95_000L, YoutubeDownloadPolicy.timeoutMs(true, YoutubeCookieSource.CUSTOM, 25_000L))
+        assertEquals(1L, YoutubeDownloadPolicy.timeoutMs(true, YoutubeCookieSource.DEFAULT, 120_000L))
         assertTrue(YoutubeDownloadPolicy.retryCookie(true, YoutubeCookieSource.DEFAULT, false, 0L,
             YoutubeErrorCode.BOT_CHECK, "Sign in to confirm you're not a bot"))
         assertTrue(YoutubeDownloadPolicy.retryCookie(true, YoutubeCookieSource.CUSTOM, false, 20_000L,
@@ -66,23 +66,24 @@ class YoutubeDownloadPolicyTest {
             YoutubeErrorCode.OTHER, "Unspecified YouTube error"))
         assertFalse(YoutubeDownloadPolicy.retryCookie(true, YoutubeCookieSource.DEFAULT, true, 0L,
             YoutubeErrorCode.NETWORK, "timed out"))
-        assertFalse(YoutubeDownloadPolicy.retryCookie(true, YoutubeCookieSource.DEFAULT, false, 70_000L,
+        assertFalse(YoutubeDownloadPolicy.retryCookie(true, YoutubeCookieSource.DEFAULT, false, 120_000L,
             YoutubeErrorCode.NETWORK, "timed out"))
         assertFalse(YoutubeDownloadPolicy.retryCookie(true, YoutubeCookieSource.DEFAULT, false, 0L,
             YoutubeErrorCode.AGE_RESTRICTED, "Confirm your age"))
         assertFalse(YoutubeDownloadPolicy.retryCookie(true, YoutubeCookieSource.DEFAULT, false, 0L,
             YoutubeErrorCode.UNAVAILABLE, "Video has been removed by the uploader"))
-        assertFalse(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false, 69_999L))
-        assertTrue(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false, 70_000L))
-        assertFalse(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, true, false, 70_000L))
-        assertTrue(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, true, 70_000L))
-        assertFalse(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, true, 69_999L))
+        assertFalse(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false, 119_999L))
+        assertTrue(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false, 120_000L))
+        assertFalse(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, true, false, 120_000L))
+        assertTrue(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, true, 120_000L))
+        assertFalse(YoutubeDownloadPolicy.anonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, true, 119_999L))
     }
 
     @Test fun cookieRetriesAreSpacedAndDisconnectMustBeStable() {
-        assertEquals(10_000L, YoutubeDownloadPolicy.retryDelayMs(0L))
-        assertEquals(5_000L, YoutubeDownloadPolicy.retryDelayMs(65_000L))
-        assertEquals(0L, YoutubeDownloadPolicy.retryDelayMs(70_000L))
+        assertEquals(2_000L, YoutubeDownloadPolicy.retryDelayMs(0L))
+        assertEquals(10_000L, YoutubeDownloadPolicy.retryDelayMs(0L, YoutubeErrorCode.RATE_LIMITED))
+        assertEquals(2_000L, YoutubeDownloadPolicy.retryDelayMs(115_000L))
+        assertEquals(0L, YoutubeDownloadPolicy.retryDelayMs(120_000L))
         assertFalse(YoutubeDownloadPolicy.disconnectedFor(null, 10_000L))
         assertFalse(YoutubeDownloadPolicy.disconnectedFor(10_000L, 14_999L))
         assertTrue(YoutubeDownloadPolicy.disconnectedFor(10_000L, 15_000L))

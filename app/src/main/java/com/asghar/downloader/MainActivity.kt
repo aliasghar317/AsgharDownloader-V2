@@ -1378,9 +1378,10 @@ class MainActivity : AppCompatActivity() {
             // The dot of the chosen quality follows the choice.
             syncQualitySelection()
         }
-        // The button that was on stays on. When there is none, the first
-        // one is used.
-        val toCheck = if (checkedId >= 0) checkedId else firstId
+        // Preserve the user's selection; otherwise default to 720p when available.
+        val toCheck = if (checkedId >= 0) checkedId
+            else if (names.any { it.trim().equals("720p", ignoreCase = true) }) binding.rb720p.id
+            else firstId
         if (toCheck >= 0) group.check(toCheck)
         // The group only tells the app when the choice really changes.
         // When the same choice is put back, it says nothing at all, and

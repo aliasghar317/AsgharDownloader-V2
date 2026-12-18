@@ -91,12 +91,12 @@ def main():
           'DIRECT_JS_TIMEOUT_MS = 18_000L' in text(SOURCE / 'utils/YoutubeDownloadPolicy.kt') and
           'YoutubeDownloadPolicy.DIRECT_JS_TIMEOUT_MS, TimeUnit.MILLISECONDS' in run_pass and
           'request.addOption("--extractor-retries", "0")' in request and
-          'request.addOption("--socket-timeout", YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())' in request)
+          'else YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())' in request)
     check('VPN-off bot checks recover inside v0.04 direct mode; cookie retries are bounded',
           'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in execute and
           'anonymousRoute = if (attemptRoute' in execute and 'anonymousRecoveryAttempted = true' in execute and
           'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in execute and
-          'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute and 'waitForRetry(delay)' in execute)
+          'elapsed < YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in execute and 'waitForRetry(delay)' in execute)
     check('YouTube stages no longer update the visible mode every few seconds',
           'lastStage.set(stage)' in run_pass and 'if (previous != stage && !transferStarted.get()) updateTask' not in run_pass and
           'Downloading directly…' in execute and 'Trying YouTube cookies…' in execute and
@@ -105,12 +105,9 @@ def main():
     print('2) resume uses the working route and stable partial filenames')
     check('a working route is saved on real bytes and successful completion',
           'rememberWorkingRoute()' in run_pass and 'YoutubeResumeCache.rememberRoute(workDir, attemptRoute, source == YoutubeCookieSource.NONE)' in execute)
-    check('resume only uses a manifest matching the selected cookie source',
+    check('resume only uses a manifest matching the selected cookie source and current route',
           'val saved = YoutubeResumeCache.readRoute(workDir)' in execute and 'val info = YoutubeResumeCache.infoRoute(workDir)' in execute and
-          'value != null && isNoCookiesAttempt(value) else value != null' in execute and
-          'selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX' in execute and
-          'selection.route + COOKIE_SAMSUNG_SUFFIX' in execute and 'selection.route + COOKIE_STANDARD_TV_SUFFIX' in execute and
-          'selection.route + COOKIE_WEB_SUFFIX' in execute)
+          'value != null && isNoCookiesAttempt(value) else value == selection.route + V3_FULL_COOKIE_SUFFIX' in execute)
     check('failed info markers cannot pin retries to the last failed cookie client',
           'val usableInfo = info?.takeIf' in execute and 'YoutubeResumeCache.usable(workDir, videoId, route)' in execute and
           'val candidate = usableInfo?.first ?: saved?.takeIf' in execute and 'return usableInfo?.second' in execute)
@@ -122,7 +119,7 @@ def main():
     check('a paused task cannot unbind another task: physical binding is per-task and cookie/VPN-only',
           'YoutubeNetworkRoute.prepare(workDir, null)' in run_pass and
           'cookieFile != null && (vpnAtStart ?: isVpnActive(this))' in run_pass and
-          'val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null' in run_pass and
+          'val physicalRoute: YoutubeNetworkRoute.Route? = null' in run_pass and
           'usePhysicalRoute = physicalRoute != null && YoutubeNetworkRoute.prepare(workDir, physicalRoute)' in run_pass and
           'bindProcessToNetwork' not in service)
     check('YouTube work filenames use the ID, not a changing title',

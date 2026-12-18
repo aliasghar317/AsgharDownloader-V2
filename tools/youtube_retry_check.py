@@ -51,8 +51,8 @@ def main():
           'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in execute and
           'anonymousRecoveryAttempted = true' in execute and 'value != null && isNoCookiesAttempt(value)' in execute and
           'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in execute)
-    check("VPN cookies get 70 seconds before anonymous fallback", 'COOKIE_WINDOW_MS = 70_000L' in download_policy and
-          'COOKIE_RETRY_DELAY_MS = 10_000L' in download_policy and
+    check("VPN cookie routes each get 120 seconds before anonymous fallback", 'COOKIE_WINDOW_MS = 120_000L' in download_policy and
+          'COOKIE_RETRY_DELAY_MS = 2_000L' in download_policy and
           'shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)' in execute and
           'elapsedMs >= COOKIE_WINDOW_MS' in download_policy)
     check("VPN anonymous startup has a bounded 70-second window without changing VPN-off", 'VPN_ANONYMOUS_WINDOW_MS = 70_000L' in download_policy and
@@ -61,17 +61,17 @@ def main():
     check("age checks are excluded from bot retries", '!age && (explicitBot' in policy and
           'age -> YoutubeErrorCode.AGE_RESTRICTED' in policy)
     check("cookie retries are spaced and pause-aware", 'retry = true' in execute and 'waitForRetry(delay)' in execute and
-          'Thread.sleep(minOf(250L, remaining))' in execute and 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute)
+          'Thread.sleep(minOf(250L, remaining))' in execute and 'elapsed < YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in execute)
     check("a cookie bot retry retains cookies and never switches the visible mode",
           'if (code == YoutubeErrorCode.COOKIES_ROTATED) run?.restore()' in execute and
-          'cookieRecovery = cookieRetry' in execute and 'YoutubeCookieRoutes.retrySuffix' in execute and
+          'cookieRecovery = YoutubeCookieRoutes.RECOVERY_SUFFIX' not in execute and 'YoutubeV3CookiePolicy.args(cookieSet)' in extractor and
           'Trying YouTube cookies…' in execute and 'Trying another YouTube cookie route' not in execute)
     check("a retry cannot continue after pause or cancellation", 'if (!current() || paused()) return null' in execute)
     check("a transient VPN disconnect is tolerated and only a sustained loss switches to direct",
           'VPN_DISCONNECT_GRACE_MS = 5_000L' in download_policy and 'if (vpnLost()) return true' in execute and
           'if (!vpnStillConnected())' in execute and 'if (vpnAtStart == true && cookieFile != null && !transferStarted.get())' in run_pass)
     check("network cookie retries are bounded and never follow transferred bytes", 'YoutubeErrorCode.NETWORK' in download_policy and
-          '!transferred' in download_policy and 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute)
+          '!transferred' in download_policy and 'elapsed < YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in execute)
     check("custom cookies are primary only for an independently detected real VPN", 'CookieProvider.forVpn(this, true)' in execute and
           'val initialSelection = if (youtube && vpnAtClick) CookieProvider.forVpn(this, true) else CookieProvider.none()' in execute and
           'vpn || CookieStore.activeCustomNamePublic' not in execute and

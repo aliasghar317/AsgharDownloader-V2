@@ -3,6 +3,7 @@ package com.asghar.downloader.services
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.media.MediaMetadataRetriever
 import android.os.IBinder
 import android.util.Log
 
@@ -17,6 +18,8 @@ import com.asghar.downloader.utils.YoutubeCookieRoutes
 import com.asghar.downloader.utils.YoutubeCookieSource
 import com.asghar.downloader.utils.YoutubeCookieVerification
 import com.asghar.downloader.utils.YoutubeDLManager
+import com.asghar.downloader.utils.YoutubeV3CookiePolicy
+import com.asghar.downloader.utils.VideoQualityPolicy
 import com.asghar.downloader.utils.YoutubeDownloadPolicy
 import com.asghar.downloader.utils.YoutubeErrorCode
 import com.asghar.downloader.utils.YoutubeNetworkRoute
@@ -72,6 +75,7 @@ class DownloadService : Service() {
         private const val LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS =
             "youtube:player_client=web_embedded;player_skip=configs,initial_data"
         private const val COOKIE_YOUTUBE_CLIENTS = "tv_downgraded"
+        private const val V3_FULL_COOKIE_SUFFIX = ":v3-full-fallback74"
         private const val COOKIE_RECOVERY_SUFFIX = YoutubeCookieRoutes.RECOVERY_SUFFIX
         private const val COOKIE_JSLESS_SUFFIX = YoutubeCookieRoutes.JSLESS_SUFFIX
         private const val COOKIE_TV_SUFFIX = YoutubeCookieRoutes.TV_SUFFIX
@@ -80,7 +84,6 @@ class DownloadService : Service() {
         private const val COOKIE_WEB_SUFFIX = YoutubeCookieRoutes.WEB_SUFFIX
         private const val LEGACY_YOUTUBE_CLIENTS = "web"
         // The primary cookie route gets at most two distinct recoveries within the 45-second window.
-        private const val MAX_DOWNLOAD_COOKIE_RETRIES = 2
 
         private fun isNoCookiesAttempt(name: String) =
             name == NO_COOKIES || name == NO_COOKIES_WEBPAGE || name == NO_COOKIES_RECOVERY ||
@@ -317,6 +320,26 @@ class DownloadService : Service() {
             }.orEmpty()
             val output = files.maxByOrNull { it.length() }
                 ?: throw IllegalStateException("No downloaded file was produced")
+            // Verify and display the real resolution for YouTube, including direct downloads.
+            // Unknown extractor metadata is allowed only if the finished file can be checked.
+            var actualQuality: String? = null
+            if (youtube && quality != "mp3") {
+                val retriever = MediaMetadataRetriever()
+                val actualHeight = try {
+                    retriever.setDataSource(output.absolutePath)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    runCatching { retriever.release() }
+                }
+                if (!VideoQualityPolicy.acceptsFallback(quality, actualHeight)) {
+                    output.delete()
+                    throw IllegalStateException("Requested format is not available: selected $quality; " +
+                        if (actualHeight == null) "the downloaded resolution could not be verified." else "downloaded height was ${actualHeight}p.")
+                }
+                actualQuality = "${actualHeight}p"
+            }
             val finalSize = output.length()
             val stored = DownloadStore.get(this, id)?.title.orEmpty()
             val finalTitle = if (!DownloadStore.isPlaceholderTitle(stored)) DownloadStore.cleanTitle(stored) else ""
@@ -343,7 +366,7 @@ class DownloadService : Service() {
                 }
             }
             updateTask(
-                id, title = title, progress = 100, status = "completed",
+                id, title = title, progress = 100, status = "completed", quality = actualQuality,
                 outputPath = published?.toString() ?: "",
                 downloadedBytes = finalSize, totalBytes = finalSize,
                 sizeLabel = DownloadStore.formatBytes(finalSize), speed = "", eta = "", error = note
@@ -432,8 +455,7 @@ class DownloadService : Service() {
         var intendedSource = selection.intendedSource
         var intendedName = selection.intendedName
         var retry = false
-        var cookieRetries = 0
-        var cookieRecovery = ""
+        var cookieRecovery = V3_FULL_COOKIE_SUFFIX
         var anonymousRoute = NO_COOKIES
         var anonymousAttempted = false
         var anonymousRecoveryAttempted = false
@@ -517,8 +539,7 @@ class DownloadService : Service() {
             intended = selection.intendedProblem
             intendedSource = selection.intendedSource
             intendedName = selection.intendedName
-            cookieRecovery = ""
-            cookieRetries = 0
+            cookieRecovery = V3_FULL_COOKIE_SUFFIX
             retry = false
             anonymousRoute = NO_COOKIES
             anonymousAttempted = false
@@ -547,10 +568,7 @@ class DownloadService : Service() {
             val saved = YoutubeResumeCache.readRoute(workDir)
             val info = YoutubeResumeCache.infoRoute(workDir)
             fun matches(value: String?): Boolean = if (selection.source == YoutubeCookieSource.NONE)
-                value != null && isNoCookiesAttempt(value) else value != null && value in setOf(
-                    selection.route, selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX,
-                    selection.route + COOKIE_TV_SUFFIX, selection.route + COOKIE_SAMSUNG_SUFFIX,
-                    selection.route + COOKIE_STANDARD_TV_SUFFIX, selection.route + COOKIE_WEB_SUFFIX)
+                value != null && isNoCookiesAttempt(value) else value == selection.route + V3_FULL_COOKIE_SUFFIX
             val usableInfo = info?.takeIf { matches(it) }?.let { route ->
                 YoutubeResumeCache.usable(workDir, videoId, route)?.let { route to it }
             }
@@ -558,7 +576,7 @@ class DownloadService : Service() {
             // Only a real manifest or a route remembered after bytes may be reused.
             val candidate = usableInfo?.first ?: saved?.takeIf { matches(it) }
             if (selection.source != YoutubeCookieSource.NONE && candidate != null) {
-                cookieRecovery = YoutubeCookieRoutes.legacySuffix(candidate.removePrefix(selection.route))
+                cookieRecovery = V3_FULL_COOKIE_SUFFIX
             }
             return usableInfo?.second
         }
@@ -643,7 +661,6 @@ class DownloadService : Service() {
                 onSource(source)
                 if (source != YoutubeCookieSource.NONE && activeVpn && cookieStartedAt == 0L) {
                     cookieStartedAt = System.nanoTime()
-                    updateTask(id, error = "Trying YouTube cookies…")
                 } else if (source == YoutubeCookieSource.NONE && DownloadStore.get(this, id)?.error.isNullOrBlank()) {
                     updateTask(id, error = "Downloading directly…")
                 }
@@ -655,15 +672,20 @@ class DownloadService : Service() {
                     YoutubeResumeCache.infoRoute(workDir)?.takeIf { isNoCookiesAttempt(it) } ?: route(selection)
                 } else route(selection)
                 val attemptId = "$processId-${++attemptIndex}"
-                val client = if (source == YoutubeCookieSource.NONE) attemptRoute else YoutubeCookieRoutes.client(cookieRecovery)
+                val client = if (source == YoutubeCookieSource.NONE) attemptRoute else YoutubeV3CookiePolicy.client(cookieRecovery)
                 onRoute(client)
+                if (source != YoutubeCookieSource.NONE && activeVpn) {
+                    updateTask(id, error = "Trying YouTube cookies…")
+                }
                 Log.i(TAG, "YT route: vpn=$activeVpn cookies=${source.label} attempt=$attemptIndex client=$client")
                 activeProcesses[id] = attemptId
                 try {
                     runPass(id, url, quality, workDir, attemptId, attemptMode,
                         seed?.downloadedBytes ?: 0L, seed?.totalBytes ?: 0L, current, attemptRoute, resumeInfo, run?.file,
                         source != YoutubeCookieSource.NONE && activeVpn,
-                        YoutubeDownloadPolicy.timeoutMs(activeVpn, source, cookieElapsed(), anonymousElapsed()),
+                        if (source != YoutubeCookieSource.NONE && activeVpn)
+                            YoutubeV3CookiePolicy.timeoutMs(cookieRecovery, YoutubeDownloadPolicy.timeoutMs(activeVpn, source, cookieElapsed(), anonymousElapsed()))
+                        else YoutubeDownloadPolicy.timeoutMs(activeVpn, source, cookieElapsed(), anonymousElapsed()),
                         if (source == YoutubeCookieSource.NONE && !probeCompleted) ::probeVpn else null)
                     if (!current() || paused()) return null
                     YoutubeResumeCache.rememberRoute(workDir, attemptRoute, source == YoutubeCookieSource.NONE)
@@ -747,9 +769,9 @@ class DownloadService : Service() {
                             starting()
                             continue
                         }
-                        // Even an explicit cookie failure gets the remaining window before direct fallback.
-                        val delay = if (canRetryCookie) YoutubeDownloadPolicy.retryDelayMs(elapsed)
-                            else (YoutubeDownloadPolicy.COOKIE_WINDOW_MS - elapsed).coerceAtLeast(0L)
+                        // Only transient failures deserve a retry delay; a definitive failure
+                        // should not idle for the rest of the two-minute maximum window.
+                        val delay = if (canRetryCookie) YoutubeDownloadPolicy.retryDelayMs(elapsed, code) else 0L
                         if (delay > 0L && !waitForRetry(delay)) return null
                         if (!vpnStillConnected()) {
                             selectForVpn(false)
@@ -761,21 +783,15 @@ class DownloadService : Service() {
                         }
                         elapsed = cookieElapsed()
                         if (canRetryCookie && elapsed < YoutubeDownloadPolicy.COOKIE_WINDOW_MS) {
-                            // Keep the same visible cookie mode. Distinct routes are spaced at least
-                            // ten seconds apart; after the bounded routes, repeat the last cookie route.
-                            val cookieRetry = if (cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES)
-                                YoutubeCookieRoutes.retrySuffix(cookieRecovery, code, raw) else null
-                            if (cookieRetry != null && cookieRetry != cookieRecovery) {
-                                cookieRecovery = cookieRetry
-                                cookieRetries++
-                            }
+                            // Retry this route only; the next route gets a fresh window below.
                             if (code == YoutubeErrorCode.COOKIES_ROTATED) run?.restore()
                             retry = true
                             YoutubeResumeCache.clear(workDir)
                             continue
                         }
                     }
-                    if (YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)) {
+                    if (YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed) ||
+                        (activeVpn && source != YoutubeCookieSource.NONE && !anonymousAttempted && !f.transferStarted && !canRetryCookie)) {
                         anonymousAttempted = true
                         selection = CookieProvider.none()
                         cookieSelection = null
@@ -891,11 +907,13 @@ class DownloadService : Service() {
         // Anonymous requests always use Android default, just like v0.04; only a cookie pass
         // with a real VPN may select the physical route.
         val vpnConnected = platform == "YouTube" && cookieFile != null && (vpnAtStart ?: isVpnActive(this))
-        val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null
+        // V3 used Android's default route, including the connected VPN. Do not bypass it.
+        val physicalRoute: YoutubeNetworkRoute.Route? = null
         var usePhysicalRoute = false
         if (platform == "YouTube") {
             usePhysicalRoute = physicalRoute != null && YoutubeNetworkRoute.prepare(workDir, physicalRoute)
-            if (!usePhysicalRoute) YoutubeNetworkRoute.prepare(workDir, null)
+            if (!usePhysicalRoute && !YoutubeNetworkRoute.prepare(workDir, null))
+                throw IllegalStateException("Cannot clear previous network route")
             if (vpnConnected) Log.i(TAG, "YT network: physical=${physicalRoute?.transport ?: "unavailable"} prepared=$usePhysicalRoute")
             if (resumeInfo == null) YoutubeResumeCache.beginInfo(workDir, cookieSet, isNoCookiesAttempt(cookieSet))
         }
@@ -1253,7 +1271,7 @@ class DownloadService : Service() {
             // The final anonymous fallback keeps the webpage/configs for the web client.
             return "youtube:player_client=$LEGACY_YOUTUBE_CLIENTS;player_skip=initial_data;formats=missing_pot"
         }
-        if (cookieFile != null) return YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)
+        if (cookieFile != null) return YoutubeV3CookiePolicy.args(cookieSet)
         if (versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))) return PRIMARY_YOUTUBE_EXTRACTOR_ARGS
         return MOBILE_YOUTUBE_EXTRACTOR_ARGS
     }
@@ -1343,39 +1361,23 @@ class DownloadService : Service() {
             else -> {
                 when (platform) {
                     "YouTube" -> {
-                        // HD is normally separate video/audio. Pick those first and let FFmpeg mux them.
-                        // The explicit height fallback and final best are kept for restricted/unknown formats.
-                        val selector = when (h) {
-                            2160 -> "bestvideo[height<=2160]+bestaudio/best[height<=2160]/best"
-                            1080 -> "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
-                            720 -> "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
-                            480 -> "bestvideo[height<=480]+bestaudio/best[height<=480]/best"
-                            360 -> "bestvideo[height<=360]+bestaudio/best[height<=360]/best"
-                            240 -> "bestvideo[height<=240]+bestaudio/best[height<=240]/best"
-                            else -> "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
-                        }
-                        request.addOption("-f", selector)
+                        // One extraction: sort all known video heights below the requested
+                        // ceiling by resolution first, including nonstandard heights. bv*
+                        // includes both progressive and video-only streams.
+                        val known = "bv*[height<=$h]+ba/b[height<=$h]"
+                        val unknown = "bv*[height=?$h]+ba/b[height=?$h]"
+                        val selectedFormat = known + if (cookieFile != null) "/$unknown" else ""
+                        request.addOption("-f", selectedFormat)
                         request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                     }
                     "Facebook" -> {
-                        // Prefer HTTP progressive formats (the extractor may expose DASH as well).
-                        // The bundled extractor does not implement no_dash; protocol sorting also
-                        // prioritizes direct https/http over a DASH manifest when both are available.
-                        request.addOption("-f", "best[protocol^=http]/best")
+                        // Prefer HTTP progressive, but only at the selected resolution.
+                        request.addOption("-f", "best[height=$h][protocol^=http]/bestvideo[height=$h]+bestaudio/best[height=$h]")
                         request.addOption("-S", "proto,quality,res:$h,ext:mp4:m4a,vcodec:h264,acodec:aac")
                     }
                     else -> {
-                        // Instagram / TikTok / others: standard MP4 (H.264 + AAC) capped at height $h.
-                        request.addOption(
-                            "-f",
-                            "b[height<=$h][ext=mp4][vcodec^=avc1][acodec!=none]/" +
-                                "b[height<=$h][ext=mp4][acodec!=none]/" +
-                                "bv*[height<=$h][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/" +
-                                "bv*[height<=$h][ext=mp4]+ba[ext=m4a]/" +
-                                "b[height<=$h][vcodec!=none][acodec!=none]/" +
-                                "bv[height<=$h][vcodec!=none]+ba[acodec!=none]/" +
-                                "b[height<=$h]/b"
-                        )
+                        // Other platforms must also match the selected resolution.
+                        request.addOption("-f", "best[height=$h][vcodec!=none][acodec!=none]/bestvideo[height=$h]+bestaudio")
                         request.addOption("-S", "res:$h,ext:mp4:m4a,vcodec:h264,acodec:aac")
                     }
                 }
@@ -1403,13 +1405,13 @@ class DownloadService : Service() {
         } else {
             // YouTube retries are controlled by the service, only for cookies on a connected VPN.
             // Retry transient transfer failures without changing clients or cookie routes.
-            request.addOption("--retries", "3")
-            request.addOption("--fragment-retries", "3")
+            // V3 full-route retry options for cookies; anonymous/direct stays unchanged.
+            request.addOption("--retries", if (cookieFile != null) "20" else "3")
+            request.addOption("--fragment-retries", if (cookieFile != null) "20" else "3")
             request.addOption("--file-access-retries", "0")
             request.addOption("--extractor-retries", "0")
             request.addOption("--retry-sleep", "0")
-            // Keep the working v0.04 normal socket timeout for the direct path, including mobile data.
-            request.addOption("--socket-timeout", YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())
+            request.addOption("--socket-timeout", if (cookieFile != null) "30" else YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())
         }
         request.addOption("--concurrent-fragments", "4")
         if (quality != "mp3") {
@@ -1431,18 +1433,21 @@ class DownloadService : Service() {
                 // Keep the working Android default, including carrier/VPN proxies when no physical route is used.
                 YoutubeNetworkRoute.defaultProxy(this)?.let { request.addOption("--proxy", it) }
             }
-            request.addOption("--no-check-formats")
-            if (cookieFile != null) request.addOption("--cookies", cookieFile.absolutePath)
+            if (cookieFile == null) request.addOption("--no-check-formats")
+            if (cookieFile != null) {
+                request.addOption("--cookies", cookieFile.absolutePath)
+                request.addOption("--geo-bypass")
+            }
             else request.addOption("--no-cookies")
             if (resumeInfo != null) request.addOption("--load-info-json", resumeInfo.absolutePath)
             val pluginDir = YoutubeDLManager.pluginDirectory(this)
-            if (pluginDir != null) {
+            if (pluginDir != null && cookieFile == null) {
                 request.addOption("--plugin-dirs", pluginDir.absolutePath)
                 val cacheArg = if (resumeInfo == null) ";cache=${YoutubeResumeCache.infoFile(workDir).absolutePath}" else ""
                 request.addOption("--use-postprocessor", "AsgharNoAdWait:when=pre_process$cacheArg")
             }
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
-            request.addOption("--no-check-certificates")
+            if (cookieFile == null) request.addOption("--no-check-certificates")
             // youtubedl-android already appends --js-runtimes quickjs:<path-to-libqjs.so>.
             // Do not add it again here: duplicate options slow down the runtime.
         } else if (platform == "Facebook") {
@@ -1520,7 +1525,7 @@ class DownloadService : Service() {
                 "This video is unavailable (removed or blocked in your region)."
             l.contains("requested format is not available") || l.contains("no playable formats") ||
                 l.contains("no formats found") || l.contains("no video formats") || l.contains("no formats available") ->
-                "No playable stream was returned. Try another quality and retry."
+                "The selected quality is unavailable or its resolution was not reported. Try another quality."
             l.contains("unable to obtain file audio codec") ->
                 "No audio track could be read from this video. Try a different quality, or download the video instead of the audio."
             l.contains("audio conversion failed") || l.contains("audio conversion") ->
@@ -1577,7 +1582,7 @@ class DownloadService : Service() {
         id: String, title: String? = null, progress: Int? = null, status: String? = null,
         outputPath: String? = null, downloadedBytes: Long? = null, totalBytes: Long? = null,
         speed: String? = null, eta: String? = null, sizeLabel: String? = null,
-        thumbnailUrl: String? = null, error: String? = null
+        thumbnailUrl: String? = null, error: String? = null, quality: String? = null
     ) = synchronized(DownloadStore) {
         val old = DownloadStore.get(this, id) ?: return@synchronized
         // Never let a blank, WARNING or status-word title (e.g. "Merging") overwrite a real title.
@@ -1589,6 +1594,7 @@ class DownloadService : Service() {
         }
         DownloadStore.upsert(this, old.copy(
             title = safeTitle,
+            quality = quality ?: old.quality,
             progress = progress ?: old.progress,
             status = status ?: old.status,
             outputPath = outputPath ?: old.outputPath,

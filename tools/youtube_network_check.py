@@ -83,15 +83,15 @@ def main():
           'connectedVpnNetwork(true, caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)' in network and
           'caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)' in network and
           'TRANSPORT_VPN' in network and 'catch (e: Exception)' in network and 'false' in network)
-    check('only a YouTube cookie pass with an active VPN selects physical; direct stays default',
+    check('VPN cookies and direct downloads use Android default route',
           'val vpnConnected = platform == "YouTube" && cookieFile != null && (vpnAtStart ?: isVpnActive(this))' in run_pass and
           'source != YoutubeCookieSource.NONE && activeVpn' in execute and
-          'val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null' in run_pass and
+          'val physicalRoute: YoutubeNetworkRoute.Route? = null' in run_pass and
           'usePhysicalRoute = physicalRoute != null && YoutubeNetworkRoute.prepare(workDir, physicalRoute)' in run_pass and
-          run_pass.index('YoutubeNetworkRoute.select(this)') < run_pass.index('val request = buildRequest') and
+          run_pass.index('val physicalRoute:') < run_pass.index('val request = buildRequest') and
           'bindProcessToNetwork' not in service)
-    check('VPN-off keeps the Android default, and failed physical preparation clears stale routes',
-          'if (!usePhysicalRoute) YoutubeNetworkRoute.prepare(workDir, null)' in run_pass and
+    check('stale physical routes are cleared before download',
+          'if (!usePhysicalRoute && !YoutubeNetworkRoute.prepare(workDir, null))' in run_pass and
           'if (!file.exists() || file.delete())' in network and 'put("mode", "default")' in network)
     check('Android proxy settings are honored when no physical route is used',
           'getLinkProperties(it)?.httpProxy' in network and 'proxy.host' in network and
@@ -102,10 +102,9 @@ def main():
           'if (usePhysicalRoute) {' in request and 'request.addOption("--proxy=")' in request and
           request.index('request.addOption("--proxy=")') < request.index('YoutubeNetworkRoute.defaultProxy(this)') and
           'cookieFile, usePhysicalRoute)' in run_pass and 'usePhysicalRoute: Boolean = false' in service)
-    check('preparation failure is nonfatal', 'YoutubeNetworkRoute.prepare(workDir, null)' in run_pass and
-          'throw' not in between(run_pass, 'var usePhysicalRoute', 'val request ='))
-    check('a missing plugin is never a download failure', 'if (pluginDir != null)' in request and
-          'throw' not in between(request, 'if (pluginDir != null)', 'request.addOption("--add-header"'))
+    check('stale routes cannot silently bypass the VPN', 'throw IllegalStateException("Cannot clear previous network route")' in run_pass)
+    check('a missing plugin is never a download failure', 'if (pluginDir != null && cookieFile == null)' in request and
+          'throw' not in between(request, 'if (pluginDir != null && cookieFile == null)', 'request.addOption("--add-header"'))
     check('anonymous requests disable cookies and use Android proxy only on the default route',
           'else request.addOption("--no-cookies")' in request and
           'YoutubeNetworkRoute.defaultProxy(this)?.let { request.addOption("--proxy", it) }' in request and

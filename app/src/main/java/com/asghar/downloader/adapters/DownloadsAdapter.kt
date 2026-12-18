@@ -78,6 +78,7 @@ class DownloadsAdapter(
     }
 
     private val liveTextStyler = LiveTextStyler()
+    private val titleStyles = java.util.WeakHashMap<TextView, LiveTextStylePolicy.Style>()
     private var items = emptyList<ListItem>()
     private val thumbExecutor = Executors.newFixedThreadPool(3)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -328,13 +329,21 @@ class DownloadsAdapter(
             "360p" -> "360P"; "240p" -> "240P"; "mp3" -> "MP3"; else -> task.quality.uppercase()
         }
         val title = DownloadStore.cleanTitle(task.title).ifBlank { word("starting", "Starting") }
-        b.tvFileName.text = if (task.status == "failed" && DownloadStore.isPlaceholderTitle(task.title))
+        val displayedTitle = if (task.status == "failed" && DownloadStore.isPlaceholderTitle(task.title))
             word("failed", "Download failed") else title
-        liveTextStyler.apply(b.tvFileName, RemoteConfig.dynamicStyle(context, "download_title"))
+        // Progress refreshes must not restart the title's marquee every 600 ms.
+        // Update text/style only when they actually change; remote edits still apply.
+        if (b.tvFileName.text.toString() != displayedTitle) b.tvFileName.text = displayedTitle
+        val titleStyle = RemoteConfig.dynamicStyle(context, "download_title")
+        if (titleStyles[b.tvFileName] != titleStyle) {
+            liveTextStyler.apply(b.tvFileName, titleStyle)
+            titleStyles[b.tvFileName] = titleStyle
+        }
         liveTextStyler.apply(b.tvQualityBadge, RemoteConfig.dynamicStyle(context, "quality_badge"))
         liveTextStyler.apply(b.tvMeta, RemoteConfig.dynamicStyle(context, "download_size"))
-        b.tvFileName.isSelected = true
-        b.tvFileName.typeface = android.graphics.Typeface.DEFAULT
+        if (!b.tvFileName.isSelected) b.tvFileName.isSelected = true
+        if (b.tvFileName.typeface != android.graphics.Typeface.DEFAULT)
+            b.tvFileName.typeface = android.graphics.Typeface.DEFAULT
         holder.itemView.setOnLongClickListener { showDeleteDialog(task); true }
 
         val totalFormatted = when {

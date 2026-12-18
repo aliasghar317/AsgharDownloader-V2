@@ -105,7 +105,6 @@ object YoutubeCookieVerification {
                     return@thread
                 }
                 var suffix = ""
-                var retries = 0
                 var rotationCount = 0
                 var previousPlayerRefusal = ""
                 while (true) {
@@ -139,14 +138,6 @@ object YoutubeCookieVerification {
                         CookieStore.recordResult(app, selection.source, selection.name, "OK", selection.health?.validation(), false)
                         callback(true, "Playable video formats found with the selected cookies")
                         return@thread
-                    }
-                    val next = if (retries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES)
-                        YoutubeCookieRoutes.retrySuffix(suffix, code, detail) else null
-                    if (next != null && isVpnActive(app)) {
-                        if (code == YoutubeErrorCode.COOKIES_ROTATED) run.restore()
-                        retries++
-                        suffix = next
-                        continue
                     }
                     val finalDetail = if (previousPlayerRefusal.isNotBlank() && !youtubePlayerRefusal(detail) &&
                         (code in setOf(YoutubeErrorCode.FORMATS_UNAVAILABLE, YoutubeErrorCode.OTHER, YoutubeErrorCode.NETWORK) ||
@@ -213,7 +204,7 @@ object YoutubeCookieVerification {
             request.addOption("--retry-sleep", "0")
             request.addOption("--socket-timeout", "12")
             request.addOption("--cookies", run.file.absolutePath)
-            request.addOption("--extractor-args", YoutubeCookieRoutes.args(suffix))
+            request.addOption("--extractor-args", YoutubeV3CookiePolicy.args(suffix))
             request.addOption("--cache-dir", java.io.File(app.filesDir, "ytdlp-cache").apply { mkdirs() }.absolutePath)
             YoutubeDLManager.pluginDirectory(app)?.let { request.addOption("--plugin-dirs", it.absolutePath) }
             YoutubeNetworkRoute.defaultProxy(app)?.let { request.addOption("--proxy", it) }

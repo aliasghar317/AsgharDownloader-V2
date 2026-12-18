@@ -48,6 +48,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.asghar.downloader.utils.DownloadStore
+import com.asghar.downloader.utils.LiveTextStyler
 import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.views.AudioVisualizerView
 import com.asghar.downloader.views.GradientTextView
@@ -66,6 +67,8 @@ import kotlin.math.roundToInt
  */
 @OptIn(UnstableApi::class)
 class VideoPlayerActivity : AppCompatActivity() {
+    private val liveTextStyler = LiveTextStyler()
+
 
     private companion object {
         const val TAG = "VideoPlayer"
@@ -704,6 +707,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         RemoteConfig.playerLabel(this, "speed")?.let { btnSpeed.text = it }
         RemoteConfig.playerLabel(this, "audio")?.let { audioTitle.text = it }
         RemoteConfig.playerLabel(this, "brand")?.let { audioBrandTitle.setTitle(it) }
+        liveTextStyler.apply(btnEqualizer, RemoteConfig.textStyle(this, "player", "eq"))
+        liveTextStyler.apply(btnSpeed, RemoteConfig.textStyle(this, "player", "speed"))
+        liveTextStyler.apply(audioTitle, RemoteConfig.textStyle(this, "player", "audio"))
     }
 
     /**

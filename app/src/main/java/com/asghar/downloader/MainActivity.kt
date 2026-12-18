@@ -24,6 +24,7 @@ import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.services.DownloadService
 import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.EdgeToEdge
+import com.asghar.downloader.utils.LiveTextStyler
 import com.asghar.downloader.utils.LinkParser
 import com.asghar.downloader.utils.SharedLinkParser
 import com.asghar.downloader.utils.YoutubeDLManager
@@ -37,6 +38,7 @@ class MainActivity : AppCompatActivity() {
     private var settingsListener: (() -> Unit)? = null
     private lateinit var binding: ActivityMainBinding
     private var engineReady = false
+    private val liveTextStyler = LiveTextStyler()
     private var suppressSharePopups = false
 
     /**
@@ -566,6 +568,14 @@ class MainActivity : AppCompatActivity() {
         binding.tvEngineStatus.visibility = View.GONE
 
         syncQualitySelection()
+        val styled = listOf(
+            "download" to binding.btnDownload, "quality" to binding.tvQualityLabel,
+            "whatsapp" to binding.tvWhatsappLabel, "downloads" to binding.tvDownloadsLabel,
+            "telegram" to binding.tvTelegramLabel, "update" to binding.btnUpdateYtDlpMain,
+            "tagline" to binding.tvTagline, "footer" to binding.tvFooterTagline,
+            "engine_subtitle" to binding.tvYtDlpSub, "cookies_subtitle" to binding.tvCookiesHint
+        )
+        for ((key, view) in styled) liveTextStyler.apply(view, RemoteConfig.textStyle(this, "home", key))
     }
 
     /**

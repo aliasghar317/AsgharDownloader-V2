@@ -24,6 +24,7 @@ import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.YoutubeCookieFormat
 import com.asghar.downloader.utils.YoutubeCookieVerification
 import com.asghar.downloader.utils.isVpnActive
+import com.asghar.downloader.utils.LiveTextStyler
 import com.asghar.downloader.utils.RemoteConfig
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
@@ -39,6 +40,7 @@ import java.util.TimeZone
  * always be brought back after a custom set has been removed or has expired.
  */
 class YouTubeCookiesActivity : AppCompatActivity() {
+    private val liveTextStyler = LiveTextStyler()
 
     private lateinit var etCookies: EditText
     private lateinit var etSetName: EditText
@@ -367,6 +369,15 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         }?.let { etCookies.hint = it }
         RemoteConfig.cookiesLabel(this, "badge")?.let { tvCookieBadge.text = it }
         RemoteConfig.cookiesLabel(this, "added")?.let { tvCookieStatus.text = it }
+        val styled = listOf(
+            "title" to findViewById<TextView>(R.id.tvTitle),
+            "your_sets" to findViewById<TextView>(R.id.tvYourSets),
+            "how_to" to findViewById<TextView>(R.id.tvHowTo),
+            "no_custom_sets" to tvNoCustomSets, "restore_default" to btnRestoreDefault,
+            "remove_default" to btnClearDefault, "verify" to btnVerify,
+            "save" to btnSave, "import" to btnImport, "paste" to btnPaste, "clear" to btnClear
+        )
+        for ((key, view) in styled) liveTextStyler.apply(view, RemoteConfig.textStyle(this, "cookies", key))
 
         hideCookiePart("help", findViewById(R.id.tvHelp))
         hideCookiePart("badge", tvCookieBadge)

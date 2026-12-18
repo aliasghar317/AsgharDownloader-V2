@@ -1,24 +1,36 @@
-"""Check that new remotely editable text is actually connected to UI code."""
+"""Static checks for the fresh live-text schema and connected controls."""
 import json
+import re
 from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 base = root / 'app/src/main/java/com/asghar/downloader'
 config = json.loads((root/'live-settings-v1.json').read_text())
 remote = (base/'utils/RemoteConfig.kt').read_text()
+codec = (base/'utils/LiveSettingsCodec.kt').read_text()
 app = (base/'utils/App.kt').read_text()
 home = (base/'MainActivity.kt').read_text()
-welcome = (base/'dialogs/WelcomeDialog.kt').read_text()
 downloads = (base/'MyDownloadsActivity.kt').read_text()
-assert 'schema_version' in config and config['schema_version'] == 1
+cookies = (base/'YouTubeCookiesActivity.kt').read_text()
+player = (base/'VideoPlayerActivity.kt').read_text()
+adapter = (base/'adapters/DownloadsAdapter.kt').read_text()
+ids = (base/'utils/LiveMessageIds.kt').read_text()
+assert config['schema_version'] == 2 and 'source.opt("schema_version") != 2' in codec
 assert '/main/live-settings-v1.json' in remote
 assert 'handler.postDelayed(this, 60_000L)' in app and 'if (started == 0) handler.removeCallbacks(check)' in app
+assert 'ui_text' not in config and 'labels' not in config
 for key in ('tagline', 'footer', 'engine_subtitle', 'cookies_subtitle'):
-    assert key in config['labels'] and f'"{key}"' in home
-assert 'download_starting' in config['downloads']['labels'] and '"download_starting"' in downloads
-assert 'Welcome' in config['ui_text'] and 'RemoteConfig.uiText(context, "Welcome")' in welcome
-for k,v in config['ui_text'].items():
-    assert isinstance(v,str) and v.strip() and len(v) <= 240
-    # Each entry must have an explicit call site; arbitrary JSON keys aren't executable.
-    sources = list(base.rglob('*.kt'))
-    assert any(('RemoteConfig.uiText(' in p.read_text() and ('"'+k+'"') in p.read_text()) for p in sources), k
-print('Main source, foreground refresh and explicit remote text bindings verified.')
+    assert key in config['screens']['home'] and f'"{key}"' in home
+assert 'download_starting' in config['screens']['downloads'] and '"download_starting"' in downloads
+for key, val in config['messages'].items():
+    assert re.fullmatch(r'[a-z0-9_]+', key) and isinstance(val,str) and 0 < len(val) <= 240
+    assert f' to "{key}"' in ids, key
+assert len(config['messages']) == ids.count(' to "')
+for group,source in [('home',home),('downloads',downloads+'\n'+adapter),('download_status',adapter),('folders',adapter),('cookies',cookies),('player',player)]:
+    for key,item in config['screens'][group].items():
+        if isinstance(item, dict) and 'size_sp' in item:
+            assert all(field in item for field in ('text','size_sp','move_x_dp','move_y_dp'))
+            # Some action keys are selected dynamically in a when expression.
+            assert f'"{key}"' in source, (group,key)
+            assert 'liveTextStyler.apply(' in source
+            assert item['size_sp'] is None and item['move_x_dp'] == item['move_y_dp'] == 0
+print('Fresh schema, stable message keys, foreground refresh, and declared style bindings checked.')

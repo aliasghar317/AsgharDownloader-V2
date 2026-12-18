@@ -1,0 +1,33 @@
+package com.asghar.downloader.utils
+
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class LiveSettingsCodecTest {
+    private val valid = """{"schema_version":2,"screens":{"home":{"download":{"text":"Save video","size_sp":18,"move_x_dp":2,"move_y_dp":-3}},"downloads":{"title":{"text":"My downloads"}}},"messages":{"greeting":"Hello"},"app_options":{"quality_choices":["720p"]}}"""
+
+    @Test fun translatesNewSchemaWithoutDuplicatingText() {
+        val value = LiveSettingsCodec.parse(valid)!!
+        assertEquals("Save video", value.getJSONObject("labels").getString("download"))
+        assertEquals("My downloads", value.getJSONObject("downloads").getJSONObject("labels").getString("title"))
+        assertEquals(18, value.getJSONObject("screen_styles").getJSONObject("home").getJSONObject("download").getInt("size_sp"))
+        assertEquals("720p", value.getJSONArray("qualities").getString(0))
+    }
+
+    @Test fun rejectsWrongSchemaAndMalformedHome() {
+        assertNull(LiveSettingsCodec.parse("{}"))
+        assertNull(LiveSettingsCodec.parse("not json"))
+        assertNull(LiveSettingsCodec.parse("""{"schema_version":1,"screens":{"home":{}}}"""))
+        assertNull(LiveSettingsCodec.parse("""{"schema_version":2,"screens":{"home":{"download":"bad"}}}"""))
+        assertNull(LiveSettingsCodec.parse("""{"schema_version":2,"screens":{"home":{},"downloads":"wrong type"}}"""))
+        assertNull(LiveSettingsCodec.parse("""{"schema_version":2,"screens":{"home":{"download":{"text":"go","size_sp":"huge"}}}}"""))
+    }
+
+    @Test fun stableMessageIdsUseReadableNames() {
+        val id = LiveMessageIds.id("No valid video link was found in the share.")
+        assertNotNull(id)
+        assertFalse(id!!.contains(' '))
+        assertNull(LiveMessageIds.id("user provided arbitrary link"))
+    }
+}

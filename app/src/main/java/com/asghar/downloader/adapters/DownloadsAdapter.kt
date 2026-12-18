@@ -20,6 +20,8 @@ import com.asghar.downloader.R
 import com.asghar.downloader.VideoPlayerActivity
 import com.asghar.downloader.views.AnimatedProgressBar
 import com.asghar.downloader.databinding.ItemDownloadBinding
+import com.asghar.downloader.utils.LiveTextStylePolicy
+import com.asghar.downloader.utils.LiveTextStyler
 import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.DownloadStatusText
@@ -75,6 +77,7 @@ class DownloadsAdapter(
         ) : ListItem()
     }
 
+    private val liveTextStyler = LiveTextStyler()
     private var items = emptyList<ListItem>()
     private val thumbExecutor = Executors.newFixedThreadPool(3)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -199,6 +202,7 @@ class DownloadsAdapter(
             holder.downloadedContainer?.visibility = View.GONE
             holder.titleDownloading?.typeface = boldFace
             holder.titleDownloading?.text = item.title
+            holder.titleDownloading?.let { liveTextStyler.apply(it, RemoteConfig.textStyle(context, "folders", "downloading")) }
             holder.countDownloading?.typeface = boldFace
             holder.countDownloading?.text = item.actionText
         } else {
@@ -206,6 +210,7 @@ class DownloadsAdapter(
             holder.downloadedContainer?.visibility = View.VISIBLE
             holder.titleDownloaded?.typeface = boldFace
             holder.titleDownloaded?.text = item.title
+            holder.titleDownloaded?.let { liveTextStyler.apply(it, RemoteConfig.textStyle(context, "folders", "downloaded")) }
             val parts = item.actionText.trim().split(Regex("\\s+"))
             val mem = parts.firstOrNull().orEmpty()
             val avail = if (parts.size > 1) parts.drop(1).joinToString(" ").uppercase() else word("available", "AVAILABLE").uppercase()
@@ -213,6 +218,7 @@ class DownloadsAdapter(
             holder.memoryDownloaded?.text = mem
             holder.availableDownloaded?.typeface = boldFace
             holder.availableDownloaded?.text = avail
+            holder.availableDownloaded?.let { liveTextStyler.apply(it, RemoteConfig.textStyle(context, "folders", "available")) }
         }
     }
 
@@ -230,7 +236,7 @@ class DownloadsAdapter(
             }
         }
         val showMeta = RemoteConfig.downloadsShowMeta(context, "meta", true)
-        val folderWord = if (item.kind == "audios") "Audios" else "Videos"
+        val folderWord = if (item.kind == "audios") word("audios", "Audios") else word("videos", "Videos")
         val sizePart = if (total > 0L) " · ${DownloadStore.formatBytes(total)}" else ""
         holder.meta.typeface = boldFace
         holder.meta.text = if (showMeta) "${item.tasks.size} $folderWord$sizePart" else ""
@@ -261,6 +267,7 @@ class DownloadsAdapter(
         holder.open.text = word("open", "Open")
         holder.open.typeface = boldFace
         holder.open.textSize = 9.5f
+        liveTextStyler.apply(holder.open, RemoteConfig.textStyle(context, "folders", "open"))
 
         val thumbTask = item.tasks.firstOrNull { it.thumbnailUrl.isNotBlank() } ?: item.tasks.firstOrNull()
         loadThumbnail(holder.thumb, thumbTask?.thumbnailUrl, thumbTask?.outputPath)
@@ -409,6 +416,22 @@ class DownloadsAdapter(
                 b.btnPause.setOnClickListener { action(task, "PAUSE") }
             }
         }
+        val actionKey = when (task.status) {
+            "paused" -> "resume"
+            "cancelled", "failed" -> "retry"
+            "completed" -> "play"
+            else -> "pause"
+        }
+        liveTextStyler.apply(b.btnPause, RemoteConfig.textStyle(context, "downloads", actionKey))
+        val statusKey = when (task.status) {
+            "paused" -> "paused"
+            "cancelled" -> "cancelled"
+            "failed" -> "failed"
+            "completed" -> if (task.watchedPercent > 0) "watched" else "finished"
+            else -> null
+        }
+        if (statusKey != null) liveTextStyler.apply(b.tvStatus, RemoteConfig.textStyle(context, "download_status", statusKey))
+        else liveTextStyler.apply(b.tvStatus, LiveTextStylePolicy.resolve(null, null, null))
     }
 
     private fun setProgress(progress: AnimatedProgressBar, value: Int) {

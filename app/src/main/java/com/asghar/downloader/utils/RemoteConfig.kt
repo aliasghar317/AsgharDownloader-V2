@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object RemoteConfig {
     private const val TAG = "RemoteConfig"
     private const val CONFIG_URL = "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/live-settings-v1.json"
-    private const val CACHE_FILE = "live-settings-v1.json"
+    private const val CACHE_FILE = "live-settings-v2-cache.json"
     private const val MAX_BYTES = 131_072
     private const val KEY_LAST_CHECK = "last_check_v1"
     private const val KEY_LAST_MESSAGE_ID = "message_id_v1"
@@ -21,17 +21,10 @@ object RemoteConfig {
     private val running = AtomicBoolean(false)
     @Volatile private var cached: JSONObject? = null
     @Volatile private var fromInternet = false
-    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("live_settings_v1", Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("live_settings_v2", Context.MODE_PRIVATE)
     private fun cacheFile(context: Context) = File(context.applicationContext.filesDir, CACHE_FILE)
 
-    private fun parse(text: String): JSONObject? = runCatching {
-        val json = JSONObject(text)
-        if (json.opt("schema_version") != 1 || json.optJSONObject("labels") == null) return@runCatching null
-        // Reject wrong top-level types rather than overwriting a good cache with broken settings.
-        val objects = listOf("labels", "ui_text", "downloads", "folders", "cookies", "dialogs", "player", "links", "message", "popup", "features", "settings", "ytdlp")
-        if (objects.any { json.has(it) && json.optJSONObject(it) == null }) return@runCatching null
-        json
-    }.getOrNull()
+    private fun parse(text: String): JSONObject? = LiveSettingsCodec.parse(text)
 
     /** A new cache and schema ensure no stale settings from the old system are reused. */
     fun load(context: Context): JSONObject {
@@ -90,6 +83,12 @@ object RemoteConfig {
                 running.set(false)
             }
         }.apply { isDaemon = true; name = "live-settings" }.start()
+    }
+
+    internal fun textStyle(context: Context, screen: String, key: String): LiveTextStylePolicy.Style {
+        val item = load(context).optJSONObject("screen_styles")?.optJSONObject(screen)?.optJSONObject(key)
+        fun number(name: String): Float? = (item?.opt(name) as? Number)?.toFloat()
+        return LiveTextStylePolicy.resolve(number("size_sp"), number("move_x_dp"), number("move_y_dp"))
     }
 
     // ------------------------------------------------------------------ the parts
@@ -252,8 +251,9 @@ object RemoteConfig {
 
     /** Optional fixed UI copy by its original English text. No URLs or user data are passed here. */
     fun uiText(context: Context, original: String): String {
-        val copy = load(context).optJSONObject("ui_text") ?: return original
-        val value = copy.opt(original) as? String ?: return original
+        val copy = load(context).optJSONObject("messages") ?: return original
+        val id = LiveMessageIds.id(original) ?: return original
+        val value = copy.opt(id) as? String ?: return original
         return value.trim().takeIf { it.isNotEmpty() && it.length <= 240 } ?: original
     }
 

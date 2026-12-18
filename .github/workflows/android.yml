@@ -132,7 +132,21 @@ jobs:
     - name: Check the size of the FFmpeg in the APK
       run: |
         set -o pipefail
+        # Preserve the command status and publish useful diagnostics even when
+        # Gradle fails before the APK build step creates build-log.txt.
+        set +e
         ./gradlew :app:dependencies --configuration releaseRuntimeClasspath 2>&1 | tee deps-log.txt
+        status=${PIPESTATUS[0]}
+        set -e
+        if [ "$status" -ne 0 ]; then
+          echo "::error title=Dependency check::Gradle dependency check failed with exit code $status; see deps-log.txt."
+          tail -40 deps-log.txt | while IFS= read -r line; do
+            line=${line//$'\r'/}
+            line=${line//%/%25}
+            echo "::error title=Dependency check::${line:0:400}"
+          done
+          exit "$status"
+        fi
         if grep -q "youtubedl-android:ffmpeg" deps-log.txt; then
           echo "::error::the big FFmpeg of the library is still in the APK"
           exit 1
@@ -190,7 +204,9 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: build-log
-        path: build-log.txt
+        path: |
+          build-log.txt
+          deps-log.txt
 
     # The Actions log storage can be unreachable from some networks, so mirror
     # the tail of the build log into a pull-request comment as well.
@@ -201,11 +217,11 @@ jobs:
         script: |
           const fs = require('fs');
           let log = '';
-          try {
-            log = fs.readFileSync('build-log.txt', 'utf8');
-          } catch (e) {
-            log = 'Could not read build-log.txt: ' + e.message;
+          for (const path of ['build-log.txt', 'deps-log.txt']) {
+            try { log += `\n--- ${path} ---\n` + fs.readFileSync(path, 'utf8'); }
+            catch (e) { /* This step may not have run yet. */ }
           }
+          if (!log) log = 'No Gradle build or dependency log is available for this failure.';
           const lines = log.split('\n');
           const interesting = lines.filter((l) =>
             /^e: |error:|FAILURE:|What went wrong|^\* /i.test(l.trim()),

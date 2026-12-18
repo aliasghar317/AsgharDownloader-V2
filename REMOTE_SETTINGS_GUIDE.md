@@ -109,3 +109,12 @@ also built into build 54 before its first successful settings fetch.
 optional size/offset on the two-second opening screen. Older APKs cannot show
 this new screen or use its setting. The opening artwork and launcher icon are
 APK resources, not remotely replaceable through this JSON.
+
+### Opening credit ornament (build 59+)
+
+`screens.splash.credit_ornament` controls the gold line and star below the
+credit. Change `text` to adjust the line/star characters, `size_sp` (5–32)
+to scale them, or `move_x_dp` and `move_y_dp` (-16 to 16) to shift the
+ornament. `null` size keeps the responsive built-in size. This is a separate
+entry from `developer_credit`; the setting requires build 59 or later. The
+live JSON must be published to main before remote changes reach installed apps.

@@ -552,6 +552,13 @@
         "move_x_dp": 0,
         "move_y_dp": 0,
         "built_in_size_sp": 18
+      },
+      "credit_ornament": {
+        "text": "━━━━━ ✦ ━━━━━",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 16
       }
     }
   },

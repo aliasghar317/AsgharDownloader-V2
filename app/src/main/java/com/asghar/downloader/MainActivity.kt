@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private var suppressSharePopups = false
     private var startupSplash: View? = null
     private var startupCredit: android.widget.TextView? = null
+    private var startupOrnament: android.widget.TextView? = null
     private var startupAnnouncementsPending = false
     private var activityResumed = false
 
@@ -277,6 +278,7 @@ class MainActivity : AppCompatActivity() {
         // Keep the splash above elevated home-screen controls without changing them.
         overlay.elevation = 100f * resources.displayMetrics.density
         startupCredit = overlay.findViewById(R.id.startupCredit)
+        startupOrnament = overlay.findViewById(R.id.startupOrnament)
         startupAnnouncementsPending = true
         binding.homeRoot.addView(overlay, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -288,6 +290,7 @@ class MainActivity : AppCompatActivity() {
                     binding.homeRoot.removeView(overlay)
                     startupSplash = null
                     startupCredit = null
+                    startupOrnament = null
                     showPendingStartupAnnouncements()
                 }
             }, 2_000L)
@@ -298,6 +301,10 @@ class MainActivity : AppCompatActivity() {
         val view = startupCredit ?: return
         view.text = RemoteConfig.screenText(this, "splash", "developer_credit", "Developed By Ali Asghar Jatoi").replace(Regex("\\s+"), " ").trim()
         liveTextStyler.apply(view, RemoteConfig.textStyle(this, "splash", "developer_credit"))
+        startupOrnament?.let { ornament ->
+            ornament.text = RemoteConfig.screenText(this, "splash", "credit_ornament", "━━━━━ ✦ ━━━━━").replace(Regex("\\s+"), " ").trim()
+            liveTextStyler.apply(ornament, RemoteConfig.textStyle(this, "splash", "credit_ornament"))
+        }
     }
 
     private fun showPendingStartupAnnouncements() {

@@ -39,5 +39,21 @@
             android:textColor="#FFD65A"
             android:textSize="18sp"
             android:textStyle="bold" />
+        <com.asghar.downloader.views.SplashCreditTextView
+            android:id="@+id/startupOrnament"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="8sp"
+            android:autoSizeMaxTextSize="16sp"
+            android:autoSizeStepGranularity="1sp"
+            android:text="━━━━━ ✦ ━━━━━"
+            android:textColor="#FFD65A"
+            android:textSize="16sp" />
     </LinearLayout>
 </FrameLayout>

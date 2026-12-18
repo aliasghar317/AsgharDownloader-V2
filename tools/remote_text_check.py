@@ -65,3 +65,8 @@ splash_theme = (root / 'app/src/main/res/values-v31/themes.xml').read_text()
 assert 'android:maxLines="1"' in splash_layout and 'android:autoSizeTextType="uniform"' in splash_layout
 assert 'setShadowLayer' not in splash_view and 'Paint.Style.STROKE' in splash_view
 assert 'android:windowSplashScreenAnimatedIcon' in splash_theme and '@android:color/transparent' in splash_theme
+
+assert config['screens']['splash']['credit_ornament']['text'] == '━━━━━ ✦ ━━━━━'
+assert 'RemoteConfig.screenText(this, "splash", "credit_ornament"' in home
+assert 'RemoteConfig.textStyle(this, "splash", "credit_ornament")' in home
+assert 'startupOrnament' in splash_layout

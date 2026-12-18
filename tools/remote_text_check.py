@@ -73,3 +73,11 @@ assert 'startupOrnament' in splash_layout
 
 assert 'android:layout_marginBottom="3dp"' in splash_layout
 assert 'if (id != R.id.startupOrnament)' in splash_view
+
+# Rebinding progress must not reset the marquee, while real title and remote style changes remain live.
+assert 'if (b.tvFileName.text.toString() != displayedTitle) b.tvFileName.text = displayedTitle' in adapter
+assert 'if (titleStyles[b.tvFileName] != titleStyle)' in adapter
+assert 'titleStyles[b.tvFileName] = titleStyle' in adapter
+assert 'RemoteConfig.dynamicStyle(context, "download_title")' in adapter
+assert 'binding.rvMain.itemAnimator = null' in downloads
+print('Download title marquee refresh and remote style updates checked.')

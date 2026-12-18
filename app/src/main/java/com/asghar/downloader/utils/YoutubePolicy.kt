@@ -269,9 +269,8 @@ fun youtubeFailureMessage(
         code == YoutubeErrorCode.UNAVAILABLE -> "Video unavailable" to
             (if (vpn && retryableCookieUnavailable(raw)) "YouTube refused this player route. Try another VPN/connection or retry later."
             else "Check the link or try again later.")
-        code == YoutubeErrorCode.FORMATS_UNAVAILABLE -> "No playable YouTube format" to
-            (if (vpn) "YouTube returned no playable stream on the available routes. Try another VPN/connection or quality."
-            else "Retry, or try another quality.")
+        code == YoutubeErrorCode.FORMATS_UNAVAILABLE -> "Selected quality unavailable" to
+            "The selected quality may not be available or its resolution was not reported. Try another quality."
         code == YoutubeErrorCode.HTTP_403 -> "YouTube refused the request (HTTP 403)" to
             (if (vpn) "This can be a route or VPN IP refusal. Try another VPN/connection or retry later."
             else "Retry or try another connection.")

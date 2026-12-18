@@ -360,8 +360,6 @@ class DownloadsAdapter(
             val progressKey = when (text.trim()) {
                 "Trying YouTube without cookies…" -> "trying_without_cookies"
                 "Trying YouTube cookies…" -> "trying_with_cookies"
-                "Trying cookies: TV Samsung…" -> "trying_cookies_tv_samsung"
-                "Trying cookies: Web + TV Samsung…" -> "trying_cookies_web_tv_samsung"
                 "Downloading directly…" -> "downloading_directly"
                 "Connecting to server, please wait…" -> "connecting_to_server"
                 "Connecting to the YouTube player API…" -> "youtube_player_api"

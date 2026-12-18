@@ -545,10 +545,7 @@ class DownloadService : Service() {
             val saved = YoutubeResumeCache.readRoute(workDir)
             val info = YoutubeResumeCache.infoRoute(workDir)
             fun matches(value: String?): Boolean = if (selection.source == YoutubeCookieSource.NONE)
-                value != null && isNoCookiesAttempt(value) else value != null && value in setOf(
-                    selection.route, selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX,
-                    selection.route + COOKIE_TV_SUFFIX, selection.route + COOKIE_SAMSUNG_SUFFIX,
-                    selection.route + COOKIE_STANDARD_TV_SUFFIX, selection.route + COOKIE_WEB_SUFFIX)
+                value != null && isNoCookiesAttempt(value) else value == selection.route
             val usableInfo = info?.takeIf { matches(it) }?.let { route ->
                 YoutubeResumeCache.usable(workDir, videoId, route)?.let { route to it }
             }
@@ -556,7 +553,7 @@ class DownloadService : Service() {
             // Only a real manifest or a route remembered after bytes may be reused.
             val candidate = usableInfo?.first ?: saved?.takeIf { matches(it) }
             if (selection.source != YoutubeCookieSource.NONE && candidate != null) {
-                cookieRecovery = YoutubeCookieRoutes.legacySuffix(candidate.removePrefix(selection.route))
+                cookieRecovery = ""
             }
             return usableInfo?.second
         }
@@ -655,8 +652,7 @@ class DownloadService : Service() {
                 val client = if (source == YoutubeCookieSource.NONE) attemptRoute else YoutubeV3CookiePolicy.client(cookieRecovery)
                 onRoute(client)
                 if (source != YoutubeCookieSource.NONE && activeVpn) {
-                    updateTask(id, error = if (YoutubeV3CookiePolicy.full(cookieRecovery))
-                        "Trying cookies: Web + TV Samsung…" else "Trying cookies: TV Samsung…")
+                    updateTask(id, error = "Trying YouTube cookies…")
                 }
                 Log.i(TAG, "YT route: vpn=$activeVpn cookies=${source.label} attempt=$attemptIndex client=$client")
                 activeProcesses[id] = attemptId
@@ -770,16 +766,6 @@ class DownloadService : Service() {
                             YoutubeResumeCache.clear(workDir)
                             continue
                         }
-                    }
-                    if (source != YoutubeCookieSource.NONE && activeVpn && !anonymousAttempted &&
-                        YoutubeV3CookiePolicy.shouldStartFull(cookieRecovery, elapsed, f.transferStarted)) {
-                        cookieRecovery = YoutubeCookieRoutes.RECOVERY_SUFFIX
-                        cookieStartedAt = System.nanoTime()
-                        run?.restore()
-                        retry = true
-                        YoutubeResumeCache.clear(workDir)
-                        starting("Trying cookies: Web + TV Samsung…")
-                        continue
                     }
                     if (YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)) {
                         anonymousAttempted = true
@@ -1351,46 +1337,28 @@ class DownloadService : Service() {
             else -> {
                 when (platform) {
                     "YouTube" -> {
-                        // HD is normally separate video/audio. Pick those first and let FFmpeg mux them.
-                        // The explicit height fallback and final best are kept for restricted/unknown formats.
-                        val selector = if (cookieFile != null) {
-                            // V3 cookie routes deliberately sort by height instead of filtering it:
-                            // Samsung formats can have unknown height and must not be discarded.
-                            if (YoutubeV3CookiePolicy.full(cookieSet))
-                                "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b"
-                            else "b[vcodec!=none][acodec!=none]/bv[vcodec!=none]+ba[acodec!=none]/" +
-                                "bv*[vcodec^=avc1]+ba[ext=m4a]/bv*[vcodec^=avc1]+ba/b[vcodec!=none]/b"
-                        } else when (h) {
-                            2160 -> "bestvideo[height<=2160]+bestaudio/best[height<=2160]/best"
-                            1080 -> "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
-                            720 -> "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
-                            480 -> "bestvideo[height<=480]+bestaudio/best[height<=480]/best"
-                            360 -> "bestvideo[height<=360]+bestaudio/best[height<=360]/best"
-                            240 -> "bestvideo[height<=240]+bestaudio/best[height<=240]/best"
-                            else -> "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
+                        // HD may be separate video/audio; FFmpeg combines the matching streams.
+                        // Never silently substitute a different height for the selected quality.
+                        val selector = when (h) {
+                            2160 -> "bestvideo[height=2160]+bestaudio/best[height=2160]"
+                            1080 -> "bestvideo[height=1080]+bestaudio/best[height=1080]"
+                            720 -> "bestvideo[height=720]+bestaudio/best[height=720]"
+                            480 -> "bestvideo[height=480]+bestaudio/best[height=480]"
+                            360 -> "bestvideo[height=360]+bestaudio/best[height=360]"
+                            240 -> "bestvideo[height=240]+bestaudio/best[height=240]"
+                            else -> "bestvideo[height=720]+bestaudio/best[height=720]"
                         }
                         request.addOption("-f", selector)
                         request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                     }
                     "Facebook" -> {
-                        // Prefer HTTP progressive formats (the extractor may expose DASH as well).
-                        // The bundled extractor does not implement no_dash; protocol sorting also
-                        // prioritizes direct https/http over a DASH manifest when both are available.
-                        request.addOption("-f", "best[protocol^=http]/best")
+                        // Prefer HTTP progressive, but only at the selected resolution.
+                        request.addOption("-f", "best[height=$h][protocol^=http]/bestvideo[height=$h]+bestaudio/best[height=$h]")
                         request.addOption("-S", "proto,quality,res:$h,ext:mp4:m4a,vcodec:h264,acodec:aac")
                     }
                     else -> {
-                        // Instagram / TikTok / others: standard MP4 (H.264 + AAC) capped at height $h.
-                        request.addOption(
-                            "-f",
-                            "b[height<=$h][ext=mp4][vcodec^=avc1][acodec!=none]/" +
-                                "b[height<=$h][ext=mp4][acodec!=none]/" +
-                                "bv*[height<=$h][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/" +
-                                "bv*[height<=$h][ext=mp4]+ba[ext=m4a]/" +
-                                "b[height<=$h][vcodec!=none][acodec!=none]/" +
-                                "bv[height<=$h][vcodec!=none]+ba[acodec!=none]/" +
-                                "b[height<=$h]/b"
-                        )
+                        // Other platforms must also match the selected resolution.
+                        request.addOption("-f", "best[height=$h][vcodec!=none][acodec!=none]/bestvideo[height=$h]+bestaudio")
                         request.addOption("-S", "res:$h,ext:mp4:m4a,vcodec:h264,acodec:aac")
                     }
                 }
@@ -1418,14 +1386,13 @@ class DownloadService : Service() {
         } else {
             // YouTube retries are controlled by the service, only for cookies on a connected VPN.
             // Retry transient transfer failures without changing clients or cookie routes.
-            val v3Full = cookieFile != null && YoutubeV3CookiePolicy.full(cookieSet)
-            request.addOption("--retries", if (v3Full) "20" else if (cookieFile != null) "2" else "3")
-            request.addOption("--fragment-retries", if (v3Full) "20" else "3")
+            request.addOption("--retries", if (cookieFile != null) "2" else "3")
+            request.addOption("--fragment-retries", "3")
             request.addOption("--file-access-retries", "0")
-            request.addOption("--extractor-retries", if (cookieFile != null && !v3Full) "1" else "0")
+            request.addOption("--extractor-retries", if (cookieFile != null) "1" else "0")
             request.addOption("--retry-sleep", "0")
             // Match V3 socket timeouts without changing the anonymous/direct request.
-            request.addOption("--socket-timeout", if (v3Full) "30" else if (cookieFile != null) "15" else YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())
+            request.addOption("--socket-timeout", if (cookieFile != null) "15" else YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())
         }
         request.addOption("--concurrent-fragments", "4")
         if (quality != "mp3") {
@@ -1539,7 +1506,7 @@ class DownloadService : Service() {
                 "This video is unavailable (removed or blocked in your region)."
             l.contains("requested format is not available") || l.contains("no playable formats") ||
                 l.contains("no formats found") || l.contains("no video formats") || l.contains("no formats available") ->
-                "No playable stream was returned. Try another quality and retry."
+                "The selected quality is unavailable or its resolution was not reported. Try another quality."
             l.contains("unable to obtain file audio codec") ->
                 "No audio track could be read from this video. Try a different quality, or download the video instead of the audio."
             l.contains("audio conversion failed") || l.contains("audio conversion") ->

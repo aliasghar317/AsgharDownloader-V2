@@ -157,7 +157,7 @@ def main():
           'if (youtube) YoutubeCookieVerification.beginDownload()' in service and
           'if (youtube) YoutubeCookieVerification.endDownload()' in service and 'cancelled()' in verification)
     check("verification shares cookie routes and retries without dropping cookies", 'YoutubeV3CookiePolicy.args(suffix)' in verification and
-          'YoutubeCookieRoutes.retrySuffix(suffix, code, detail)' in verification and 'retries < 1' in verification and
+          'YoutubeCookieRoutes.retrySuffix(suffix, code, detail)' not in verification and
           'selection.source != YoutubeCookieSource.NONE' in verification)
     check("signed-in status matches yt-dlp's LOGIN_INFO plus API SID requirement", 'AUTH_NAMES' in format_src and
           'auth.any { it.name == "LOGIN_INFO" }' in format_src and 'auth.any { it.name in AUTH_NAMES }' in format_src)

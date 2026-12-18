@@ -105,7 +105,6 @@ object YoutubeCookieVerification {
                     return@thread
                 }
                 var suffix = ""
-                var retries = 0
                 var rotationCount = 0
                 var previousPlayerRefusal = ""
                 while (true) {
@@ -139,14 +138,6 @@ object YoutubeCookieVerification {
                         CookieStore.recordResult(app, selection.source, selection.name, "OK", selection.health?.validation(), false)
                         callback(true, "Playable video formats found with the selected cookies")
                         return@thread
-                    }
-                    val next = if (retries < 1 && YoutubeCookieRoutes.retrySuffix(suffix, code, detail) != null)
-                        YoutubeCookieRoutes.RECOVERY_SUFFIX else null
-                    if (next != null && isVpnActive(app)) {
-                        if (code == YoutubeErrorCode.COOKIES_ROTATED) run.restore()
-                        retries++
-                        suffix = next
-                        continue
                     }
                     val finalDetail = if (previousPlayerRefusal.isNotBlank() && !youtubePlayerRefusal(detail) &&
                         (code in setOf(YoutubeErrorCode.FORMATS_UNAVAILABLE, YoutubeErrorCode.OTHER, YoutubeErrorCode.NETWORK) ||

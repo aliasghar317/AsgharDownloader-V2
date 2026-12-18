@@ -81,7 +81,7 @@ def main():
     check('cookie retries are bounded and never follow transferred bytes', 'elapsed < YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in service and
           '!f.transferStarted' in service and
           'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in service and
-          'cookieRecovery = YoutubeCookieRoutes.RECOVERY_SUFFIX' in service and 'retries < 1' in verification)
+          'cookieRecovery = YoutubeCookieRoutes.RECOVERY_SUFFIX' not in service and 'YoutubeV3CookiePolicy.args(suffix)' in verification)
     check('VPN is checked synchronously by provider, download and verification', 'vpn && isVpnActive(ctx)' in provider and
           'isVpnActive(this)' in service and 'isVpnActive(app)' in verification and 'selection.source != YoutubeCookieSource.NONE' in verification)
     activity = read('YouTubeCookiesActivity.kt')
@@ -90,41 +90,31 @@ def main():
           'vpn-off downloads use fast direct mode without cookies' in layout.lower() and 'import or paste your own netscape' in layout.lower())
 
     v3 = read('utils/YoutubeV3CookiePolicy.kt')
-    check('V3 fast and full requests are used for custom and default cookies',
+    check('only Samsung is used for custom and default cookies',
           'youtube:player_client=tv_samsung;player_skip=configs,initial_data' in v3 and
-          'youtube:player_client=web,tv_samsung;player_skip=initial_data' in v3 and
-          'YoutubeV3CookiePolicy.args(cookieSet)' in service and 'YoutubeV3CookiePolicy.args(suffix)' in verification and
-          'if (custom.usable)' in provider and 'if (default.usable)' in provider)
-    check('V3 fast retry changes to full while preserving cookie jar and deadline',
-          'FAST_TIMEOUT_MS = 120_000L' in v3 and 'FULL_TIMEOUT_MS = 120_000L' in v3 and
-          'YoutubeV3CookiePolicy.timeoutMs(cookieRecovery' in service and
-          'YoutubeV3CookiePolicy.shouldStartFull(cookieRecovery, elapsed, f.transferStarted)' in service and 'cookieStartedAt = System.nanoTime()' in service and
-          'YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in service)
+          'web,tv_samsung' not in v3 and 'YoutubeV3CookiePolicy.args(cookieSet)' in service and
+          'YoutubeV3CookiePolicy.args(suffix)' in verification and 'if (custom.usable)' in provider and 'if (default.usable)' in provider)
+    check('Samsung is bounded to two minutes before anonymous fallback',
+          'FAST_TIMEOUT_MS = 120_000L' in v3 and 'YoutubeV3CookiePolicy.timeoutMs(cookieRecovery' in service and
+          'shouldStartFull' not in service and 'YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in service)
 
     print('2) the actual bundled yt-dlp accepts the options and cookie format')
     if str(ARCHIVE) not in sys.path:
         sys.path.insert(0, str(ARCHIVE))
     from yt_dlp import YoutubeDL, parse_options
     from yt_dlp.cookies import YoutubeDLCookieJar
-    # V3's Samsung paths accept playable formats with no reported height. The
-    # old height filters reject these before ever starting a transfer.
-    fast_selector = ('b[vcodec!=none][acodec!=none]/bv[vcodec!=none]+ba[acodec!=none]/'
-                     'bv*[vcodec^=avc1]+ba[ext=m4a]/bv*[vcodec^=avc1]+ba/b[vcodec!=none]/b')
-    full_selector = ('bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/'
-                     'b[ext=mp4]/bv*+ba/b')
-    fixture = {'formats': [{'format_id': 'fixture', 'ext': 'mp4', 'vcodec': 'avc1',
-                            'acodec': 'mp4a', 'height': None, 'url': 'https://example.invalid/video'}],
-               'incomplete_formats': False, 'has_merged_format': False}
+    # The selected height must be present; unknown and other heights are not substitutes.
     engine = YoutubeDL({'quiet': True})
-    for name, selector in (('fast', fast_selector), ('full', full_selector)):
-        selected = list(engine.build_format_selector(selector)(fixture))
-        check(f'V3 {name} selector accepts a playable unknown-height format',
-              bool(selected) and selected[0].get('format_id') == 'fixture')
-    check('only authenticated YouTube uses V3 selectors; direct retains its selector',
-          'if (cookieFile != null) {' in service and 'YoutubeV3CookiePolicy.full(cookieSet)' in service and
-          'b[vcodec!=none][acodec!=none]/bv[vcodec!=none]+ba[acodec!=none]/' in service and
-          'bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b' in service and
-          'else when (h)' in service and 'bestvideo[height<=720]+bestaudio/best[height<=720]/best' in service)
+    selector = engine.build_format_selector('bestvideo[height=720]+bestaudio/best[height=720]')
+    def choose(height):
+        fixture = {'formats': [{'format_id': 'fixture', 'ext': 'mp4', 'vcodec': 'avc1',
+                                'acodec': 'mp4a', 'height': height, 'url': 'https://example.invalid/video'}],
+                   'incomplete_formats': False, 'has_merged_format': False}
+        return list(selector(fixture))
+    check('exact selected height is accepted', bool(choose(720)))
+    check('other or unknown heights are not substituted', not choose(360) and not choose(None))
+    check('all platforms enforce an explicit height', 'bestvideo[height=720]+bestaudio/best[height=720]' in service and
+          'best[height=$h][protocol^=http]' in service and 'best[height=$h][vcodec!=none]' in service)
     check('custom and default VPN cookie files both reach yt-dlp',
           'if (source != YoutubeCookieSource.NONE)' in service and
           'if (run == null) run = CookieProvider.open(this, selection)' in service and
@@ -176,7 +166,7 @@ def main():
     check('a single explicit rotation is retried from the original cookie snapshot',
           'YoutubeErrorCode.COOKIES_ROTATED -> when (current)' in routes and 'fun restore(): Boolean' in provider and
           'file.writeBytes(initial)' in provider and 'if (code == YoutubeErrorCode.COOKIES_ROTATED) run?.restore()' in service and
-          'rotationCount >= 2' in service and 'run.restore()' in verification)
+          'rotationCount >= 2' in service)
     check('route logs never expose the named set', 'YoutubeV3CookiePolicy.client(cookieRecovery)' in service and
           'client=$client' in service and 'selection.name' not in service.split('val client =', 1)[1].split('activeProcesses[id]', 1)[0])
     check('the service imports the concrete player-refusal helper', 'import com.asghar.downloader.utils.youtubePlayerRefusal' in service)

@@ -90,7 +90,7 @@ def main():
           'DIRECT_TIMEOUT_MS = 30_000L' in text(SOURCE / 'utils/YoutubeDownloadPolicy.kt') and
           'DIRECT_JS_TIMEOUT_MS = 18_000L' in text(SOURCE / 'utils/YoutubeDownloadPolicy.kt') and
           'YoutubeDownloadPolicy.DIRECT_JS_TIMEOUT_MS, TimeUnit.MILLISECONDS' in run_pass and
-          'request.addOption("--extractor-retries", if (cookieFile != null && !v3Full) "1" else "0")' in request and
+          'request.addOption("--extractor-retries", if (cookieFile != null) "1" else "0")' in request and
           'else YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())' in request)
     check('VPN-off bot checks recover inside v0.04 direct mode; cookie retries are bounded',
           'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in execute and
@@ -105,12 +105,9 @@ def main():
     print('2) resume uses the working route and stable partial filenames')
     check('a working route is saved on real bytes and successful completion',
           'rememberWorkingRoute()' in run_pass and 'YoutubeResumeCache.rememberRoute(workDir, attemptRoute, source == YoutubeCookieSource.NONE)' in execute)
-    check('resume only uses a manifest matching the selected cookie source',
+    check('resume only uses a manifest matching the selected cookie source and current route',
           'val saved = YoutubeResumeCache.readRoute(workDir)' in execute and 'val info = YoutubeResumeCache.infoRoute(workDir)' in execute and
-          'value != null && isNoCookiesAttempt(value) else value != null' in execute and
-          'selection.route + COOKIE_RECOVERY_SUFFIX, selection.route + COOKIE_JSLESS_SUFFIX' in execute and
-          'selection.route + COOKIE_SAMSUNG_SUFFIX' in execute and 'selection.route + COOKIE_STANDARD_TV_SUFFIX' in execute and
-          'selection.route + COOKIE_WEB_SUFFIX' in execute)
+          'value != null && isNoCookiesAttempt(value) else value == selection.route' in execute)
     check('failed info markers cannot pin retries to the last failed cookie client',
           'val usableInfo = info?.takeIf' in execute and 'YoutubeResumeCache.usable(workDir, videoId, route)' in execute and
           'val candidate = usableInfo?.first ?: saved?.takeIf' in execute and 'return usableInfo?.second' in execute)

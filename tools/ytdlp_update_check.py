@@ -139,10 +139,10 @@ def main():
           "automaticConnections.toList().also { automaticConnections.clear() }" in src and "connection.disconnect()" in src and
           "registerAutomaticConnection" in src and "releaseAutomaticConnection" in src and
           "fetchLatestNightly(app, automatic = true)" in src)
-    check("automatic runtime downloads stop during active operations and are skipped on VPN",
+    check("automatic runtime downloads stop during active operations and respect VPN preference",
           "if (automatic && activeOperations.get() > 0) return false" in src and
           "if (automatic && activeOperations.get() > 0) return UpdateResult.DEFERRED" in src and
-          "if (isVpnActive(app))" in src and "Automatic engine update deferred on VPN" in src and
+          "isVpnActive(app) && !RemoteConfig.ytdlpAutoOnVpn(app)" in src and "Automatic engine update deferred on VPN" in src and
           "Thread.sleep(5_000L)" in src)
     # The background update must not say anything to the person.
     background = src[src.find("fun updateInBackground"):]
@@ -312,6 +312,11 @@ def main():
     check("the button is shown as not ready", "alpha = 0.5f" in main_kt_src)
     check("the engine is read on its own thread",
           "engineExecutor" in main_kt_src)
+
+    check("the whole update pill is tappable", "box.touchDelegate = android.view.TouchDelegate(hit, view)" in main_kt_src and "HomeBgSpec.UPDATE_L * width" in main_kt_src)
+    check("manual and automatic updates do not share a temporary file concurrently", "if (!updateLock.tryLock()) return UpdateResult.DEFERRED" in src and "updateLock.unlock()" in src)
+    check("manual update is not queued behind cookie refresh", "updateExecutor.execute" in main_kt_src)
+    check("metered updates are configurable", "RemoteConfig.ytdlpAutoOnMetered(app)" in src)
 
     print("5f2) the engine is brought up to date again and again")
     # The time of the last check used to be written before the update, so

@@ -92,6 +92,7 @@ object YoutubeDLManager {
     // True while the background update is running, so that it does not start
     // a second time.
     private val autoUpdateRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val updateLock = java.util.concurrent.locks.ReentrantLock()
     private val activeOperations = java.util.concurrent.atomic.AtomicInteger(0)
     private val automaticConnections = mutableSetOf<java.net.HttpURLConnection>()
 
@@ -708,6 +709,15 @@ object YoutubeDLManager {
      * button always does the right thing, even after the app was updated.
      */
     fun updateToLatest(context: Context, automatic: Boolean = false): UpdateResult {
+        if (!updateLock.tryLock()) return UpdateResult.DEFERRED
+        try {
+            return updateToLatestLocked(context, automatic)
+        } finally {
+            updateLock.unlock()
+        }
+    }
+
+    private fun updateToLatestLocked(context: Context, automatic: Boolean): UpdateResult {
         val app = context.applicationContext
         if (activeOperations.get() > 0) return UpdateResult.DEFERRED
         if (!ready && !init(app)) return UpdateResult.ENGINE_UNAVAILABLE
@@ -1105,13 +1115,13 @@ object YoutubeDLManager {
                     Log.i(TAG, "No internet: the engine is left as it is")
                     return@Thread
                 }
-                // Automatic nightly downloads can be several MB and retry six times. They must
-                // not compete with VPN traffic or mobile data; the manual Update button still works.
-                if (isVpnActive(app)) {
+                // Respect remotely configurable network preferences. A runtime is several MB.
+                // Downloads and cookie checks still take priority on every network.
+                if (isVpnActive(app) && !RemoteConfig.ytdlpAutoOnVpn(app)) {
                     Log.i(TAG, "Automatic engine update deferred on VPN")
                     return@Thread
                 }
-                if (!isUnmetered(app)) {
+                if (!isUnmetered(app) && !RemoteConfig.ytdlpAutoOnMetered(app)) {
                     Log.i(TAG, "Automatic engine update deferred on metered data")
                     return@Thread
                 }

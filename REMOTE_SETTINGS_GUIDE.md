@@ -122,3 +122,11 @@ live JSON must be published to main before remote changes reach installed apps.
 Build 60 places the credit group near the lower part of the screen; the same
 per-item size and offset controls still work. Change `credit_ornament.text`
 to adjust its length or star; the thin line is built into build 60.
+
+### Automatic engine update networks (build 61+)
+
+`app_options.ytdlp.auto_on_metered` and `auto_on_vpn` default to `true`; set
+either to `false` to defer automatic engine updates on that network. The
+manual button is unaffected. Updates may download several MB of mobile data.
+Automatic checks still defer to active downloads/cookie checks and are not
+continuous background jobs. Older APKs do not support these switches.

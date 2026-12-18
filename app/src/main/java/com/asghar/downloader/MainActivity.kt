@@ -55,6 +55,7 @@ class MainActivity : AppCompatActivity() {
     // The engine is checked and updated on its own thread, so that the home
     // screen never waits for a download of 3 MB.
     private val engineExecutor = Executors.newSingleThreadExecutor()
+    private val updateExecutor = Executors.newSingleThreadExecutor()
 
     // The date is read on its own thread. The update thread can be busy
     // for minutes with a download of 3 MB, and the date must not wait for
@@ -883,6 +884,16 @@ class MainActivity : AppCompatActivity() {
         params.leftMargin = textLeft
         params.width = (textRight - textLeft).coerceAtLeast(1)
         view.layoutParams = params
+        // Text stays at the right of the pill, but the whole visible pill is tappable.
+        box.post {
+            if (view.parent === box) {
+                val hit = android.graphics.Rect()
+                view.getHitRect(hit)
+                hit.left = (rect[0] + HomeBgSpec.UPDATE_L * width).toInt()
+                hit.right = (rect[0] + HomeBgSpec.UPDATE_R * width).toInt()
+                box.touchDelegate = android.view.TouchDelegate(hit, view)
+            }
+        }
 
         view.typeface = BrandTypefaces.bold(this)
         view.gravity = android.view.Gravity.CENTER
@@ -1386,6 +1397,7 @@ class MainActivity : AppCompatActivity() {
         // The thread that reads the engine is not needed any more when the
         // screen is gone, and it would keep the screen alive otherwise.
         engineExecutor.shutdownNow()
+        updateExecutor.shutdownNow()
         dateExecutor.shutdownNow()
         mainHandler.removeCallbacks(dateRunnable)
         mainHandler.removeCallbacksAndMessages(null)
@@ -1551,9 +1563,10 @@ class MainActivity : AppCompatActivity() {
         binding.btnUpdateYtDlpMain.isEnabled = false
         binding.btnUpdateYtDlpMain.alpha = 0.5f
         Toast.makeText(this, RemoteConfig.uiText(this, "Update in progress…"), Toast.LENGTH_SHORT).show()
-        engineExecutor.execute {
-            val result = YoutubeDLManager.updateToLatest(this)
-            val date = YoutubeDLManager.installedEngineDate(this)
+        updateExecutor.execute {
+            val result = runCatching { YoutubeDLManager.updateToLatest(this) }
+                .getOrDefault(YoutubeDLManager.UpdateResult.FAILED)
+            val date = runCatching { YoutubeDLManager.installedEngineDate(this) }.getOrNull()
             mainHandler.post {
                 updateRunning = false
                 if (!isFinishing && !isDestroyed) {
@@ -1571,7 +1584,7 @@ class MainActivity : AppCompatActivity() {
                         YoutubeDLManager.UpdateResult.ALREADY_LATEST ->
                             "yt-dlp is already up to date ($date)."
                         YoutubeDLManager.UpdateResult.DEFERRED ->
-                            "A download or cookie check is running. Try updating after it finishes."
+                            "A download, cookie check or engine update is running. Try again after it finishes."
                         YoutubeDLManager.UpdateResult.NO_INTERNET ->
                             "No internet connection. Connect and try again."
                         YoutubeDLManager.UpdateResult.GITHUB_UNREACHABLE ->

@@ -700,7 +700,9 @@
     },
     "ytdlp": {
       "interval_minutes": 30,
-      "show_build": true
+      "show_build": true,
+      "auto_on_metered": true,
+      "auto_on_vpn": true
     },
     "features": {
       "eq": true

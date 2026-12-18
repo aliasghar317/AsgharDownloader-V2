@@ -48,6 +48,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.asghar.downloader.utils.DownloadStore
+import com.asghar.downloader.utils.LiveTextStyler
 import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.views.AudioVisualizerView
 import com.asghar.downloader.views.GradientTextView
@@ -66,6 +67,8 @@ import kotlin.math.roundToInt
  */
 @OptIn(UnstableApi::class)
 class VideoPlayerActivity : AppCompatActivity() {
+    private val liveTextStyler = LiveTextStyler()
+
 
     private companion object {
         const val TAG = "VideoPlayer"
@@ -291,7 +294,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (locked) {
-                    Toast.makeText(this@VideoPlayerActivity, "Screen is locked. Tap the lock icon to unlock.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@VideoPlayerActivity, RemoteConfig.uiText(this@VideoPlayerActivity, "Screen is locked. Tap the lock icon to unlock."), Toast.LENGTH_SHORT).show()
                     // The buttons come back, so that the lock icon can be
                     // tapped to unlock the screen.
                     showControls()
@@ -361,7 +364,7 @@ class VideoPlayerActivity : AppCompatActivity() {
 
         override fun onPlayerError(error: PlaybackException) {
             spinner.visibility = View.GONE
-            Toast.makeText(this@VideoPlayerActivity, "This file cannot be played.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@VideoPlayerActivity, RemoteConfig.uiText(this@VideoPlayerActivity, "This file cannot be played."), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -459,7 +462,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         val frame = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
                 as? AspectRatioFrameLayout
         if (frame == null) {
-            Toast.makeText(this, "This video cannot be resized", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, RemoteConfig.uiText(this, "This video cannot be resized"), Toast.LENGTH_SHORT).show()
             return
         }
         // Fill and Stretch need a TextureView, and the type of the surface
@@ -702,8 +705,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         // have no word on them, so they are left alone.
         RemoteConfig.playerLabel(this, "eq")?.let { btnEqualizer.text = it }
         RemoteConfig.playerLabel(this, "speed")?.let { btnSpeed.text = it }
-        RemoteConfig.playerLabel(this, "audio")?.let { audioTitle.text = it }
         RemoteConfig.playerLabel(this, "brand")?.let { audioBrandTitle.setTitle(it) }
+        liveTextStyler.apply(btnEqualizer, RemoteConfig.textStyle(this, "player", "eq"))
+        liveTextStyler.apply(btnSpeed, RemoteConfig.textStyle(this, "player", "speed"))
     }
 
     /**
@@ -821,12 +825,12 @@ class VideoPlayerActivity : AppCompatActivity() {
     private fun cycleEqualizer() {
         val eq = ensureEqualizer()
         if (eq == null) {
-            Toast.makeText(this, "This phone has no sound effects", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, RemoteConfig.uiText(this, "This phone has no sound effects"), Toast.LENGTH_SHORT).show()
             return
         }
         val presets = eq.numberOfPresets.toInt()
         if (presets <= 1) {
-            Toast.makeText(this, "This phone has only one sound effect", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, RemoteConfig.uiText(this, "This phone has only one sound effect"), Toast.LENGTH_SHORT).show()
             return
         }
         // The button shows the sound that is on, so the person knows which
@@ -957,7 +961,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         btnNext.setOnClickListener {
             val p = player ?: return@setOnClickListener
             if (p.hasNextMediaItem()) { p.seekToNextMediaItem(); p.play() }
-            else Toast.makeText(this, "This is the last video", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(this, RemoteConfig.uiText(this, "This is the last video"), Toast.LENGTH_SHORT).show()
         }
         btnPrev.setOnClickListener {
             val p = player ?: return@setOnClickListener
@@ -976,7 +980,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         findViewById<ImageButton>(R.id.btnPip).setOnClickListener {
             if (canEnterPip()) enterPip()
-            else Toast.makeText(this, "Floating window works while a video is playing.", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(this, RemoteConfig.uiText(this, "Floating window works while a video is playing."), Toast.LENGTH_SHORT).show()
         }
         btnSpeed.setOnClickListener {
             speedIndex = (speedIndex + 1) % speeds.size
@@ -1151,7 +1155,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             btnLock.visibility = View.GONE
             btnUnlock.visibility = View.VISIBLE
             hideSystemBars()
-            Toast.makeText(this, "Screen locked. Tap the padlock to unlock.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, RemoteConfig.uiText(this, "Screen locked. Tap the padlock to unlock."), Toast.LENGTH_SHORT).show()
         } else {
             // The unlock button disappears and the lock button takes its place
             // again - both live in the same place on the screen, so the
@@ -1399,7 +1403,19 @@ class VideoPlayerActivity : AppCompatActivity() {
         outState.putInt(KEY_RESIZE_MODE, resizeMode)
     }
 
+    private val remoteSettingsListener: () -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) applyRemotePlayerSettings()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        RemoteConfig.addSettingsListener(remoteSettingsListener)
+    }
+
     override fun onStop() {
+        RemoteConfig.removeSettingsListener(remoteSettingsListener)
         // Also reached when the floating window is closed: stop playback then.
         player?.pause()
         savePlayback()

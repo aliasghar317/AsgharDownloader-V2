@@ -1,0 +1,52 @@
+"""Static checks for the fresh live-text schema and connected controls."""
+import json
+import re
+from pathlib import Path
+root = Path(__file__).resolve().parents[1]
+base = root / 'app/src/main/java/com/asghar/downloader'
+config = json.loads((root/'live-settings-v1.json').read_text())
+remote = (base/'utils/RemoteConfig.kt').read_text()
+codec = (base/'utils/LiveSettingsCodec.kt').read_text()
+app = (base/'utils/App.kt').read_text()
+home = (base/'MainActivity.kt').read_text()
+downloads = (base/'MyDownloadsActivity.kt').read_text()
+cookies = (base/'YouTubeCookiesActivity.kt').read_text()
+player = (base/'VideoPlayerActivity.kt').read_text()
+adapter = (base/'adapters/DownloadsAdapter.kt').read_text()
+folder_items = (base/'PlatformVideosActivity.kt').read_text()
+ids = (base/'utils/LiveMessageIds.kt').read_text()
+assert config['schema_version'] == 2 and 'source.opt("schema_version") != 2' in codec
+assert '/main/live-settings-v1.json' in remote
+assert 'handler.postDelayed(this, 60_000L)' in app and 'if (started == 0) handler.removeCallbacks(check)' in app
+assert 'ui_text' not in config and 'labels' not in config
+for key in ('tagline', 'footer', 'engine_subtitle', 'cookies_subtitle'):
+    assert key in config['screens']['home'] and f'"{key}"' in home
+assert 'download_starting' in config['screens']['downloads'] and '"download_starting"' in downloads
+for key, val in config['messages'].items():
+    assert re.fullmatch(r'[a-z0-9_]+', key) and isinstance(val,str) and 0 < len(val) <= 240
+    assert f' to "{key}"' in ids, key
+assert len(config['messages']) == ids.count(' to "')
+for group,source in [('home',home),('downloads',downloads+'\n'+adapter),('download_status',adapter),('folders',adapter),('cookies',cookies),('player',player),('folder_items',folder_items),('download_progress',adapter)]:
+    for key,item in config['screens'][group].items():
+        if isinstance(item, dict) and 'size_sp' in item:
+            assert all(field in item for field in ('text','size_sp','move_x_dp','move_y_dp'))
+            # Some action keys are selected dynamically in a when expression.
+            assert f'"{key}"' in source, (group,key)
+            assert 'liveTextStyler.apply(' in source
+            assert item['size_sp'] is None and item['move_x_dp'] == item['move_y_dp'] == 0
+            assert isinstance(item['built_in_size_sp'], (int, float)) and item['built_in_size_sp'] > 0
+print('Fresh schema, stable message keys, foreground refresh, and declared style bindings checked.')
+
+welcome = (base/'dialogs/WelcomeDialog.kt').read_text()
+for key in ('brand_first', 'brand_second', 'banner', 'greeting_prefix', 'greeting_first', 'greeting_second', 'message_line_1', 'message_line_2', 'button'):
+    assert key in config['screens']['welcome_dialog'] and f'"{key}"' in welcome
+assert 'RemoteConfig.addSettingsListener(settingsListener)' in welcome
+assert 'RemoteConfig.removeSettingsListener(settingsListener)' in welcome
+
+# Dynamic counts and sizes are values, not duplicated static text.
+for key, item in config['dynamic_layouts'].items():
+    assert f'"{key}"' in adapter and 'dynamicStyle(' in adapter
+    assert item['size_sp'] is None and item['move_x_dp'] == item['move_y_dp'] == 0
+assert config['screens']['download_progress']['connecting_to_server']['text'] == 'Connecting to server, please wait…'
+assert '"connecting_to_server"' in adapter
+assert 'RemoteConfig.downloadsStatus(this@PlatformVideosActivity, "not_open")' in folder_items

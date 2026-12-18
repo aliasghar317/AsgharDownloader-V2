@@ -134,111 +134,6 @@ class DownloadService : Service() {
      * counted once, so pausing and resuming can never add the same stream twice
      * (which used to turn 40.5MB into 81.0MB).
      */
-    private class StreamTracker(seedDownloaded: Long, seedTotal: Long, existingFiles: List<File>) {
-        private val streams = LinkedHashMap<String, LongArray>() // name -> [downloaded, total]
-        private var currentKey = "stream"
-        private var bestDownloaded = seedDownloaded
-        private var bestTotal = seedTotal
-        private val initialSizes = existingFiles.filter { it.isFile }.groupBy { normalizeKey(it.name) }
-            .mapValues { (_, files) -> files.maxOf { it.length() } }
-
-        private fun normalizeKey(name: String): String {
-            var k = File(name.trim()).name
-            while (k.endsWith(".part", true) || k.endsWith(".ytdl", true) || k.endsWith(".temp", true)) {
-                k = k.substringBeforeLast(".")
-            }
-            return k.ifBlank { "stream" }
-        }
-
-        private fun slot(name: String) = streams.getOrPut(normalizeKey(name)) { LongArray(2) }
-
-        fun startStream(name: String) {
-            val k = normalizeKey(name)
-            currentKey = k
-            slot(k)
-        }
-
-        fun markComplete(name: String, size: Long) {
-            if (size <= 0L) return
-            val k = normalizeKey(name)
-            currentKey = k
-            val s = slot(k)
-            if (size > s[0]) s[0] = size
-            if (size > s[1]) s[1] = size
-        }
-
-        fun update(name: String?, downloaded: Long, total: Long) {
-            val key = name?.let { normalizeKey(it) }?.takeIf { it.isNotBlank() } ?: currentKey
-            currentKey = key
-            val s = slot(key)
-            if (downloaded > s[0]) s[0] = downloaded
-            if (exactTotal <= 0L) {
-                if (s[1] == 0L && total > 0L) {
-                    s[1] = total
-                } else if (total > 65536L && s[1] in 1L until total && (total - s[1]) > s[1] / 3) {
-                    s[1] = total
-                }
-            } else {
-                s[1] = exactTotal
-            }
-            if (s[1] in 1L until s[0]) {
-                s[1] = s[0]
-            }
-        }
-
-        fun setStreamTotal(total: Long) {
-            if (total <= 65536L) return
-            val s = slot(currentKey)
-            if (total > s[1]) s[1] = total
-        }
-
-        /** A resumed file's old bytes are not a new transfer in this pass. */
-        fun hasNewBytes(name: String?, downloaded: Long): Boolean {
-            if (downloaded <= 0L) return false
-            val initial = name?.let { initialSizes[normalizeKey(it)] } ?: 0L
-            return downloaded > initial
-        }
-
-        // Exact combined size known from manifest (only when exact Content-Length is provided).
-        var exactTotal: Long = 0L
-        // Whether yt-dlp selected two streams (e.g. video + audio).
-        var isMultiStream: Boolean = false
-        // Estimated size of the second stream (audio), to provide smooth combined size while stream 1 downloads.
-        var secondStreamEstimate: Long = 0L
-
-        val hasData: Boolean get() = streams.values.any { it[0] > 0L || it[1] > 0L }
-
-        // Display values never go backward.
-        val downloaded: Long
-            get() {
-                bestDownloaded = maxOf(bestDownloaded, streams.values.sumOf { it[0] })
-                return bestDownloaded
-            }
-        val total: Long
-            get() {
-                val d = downloaded
-                val streamsTotal = streams.values.sumOf { it[1] }
-                val currentRealTotal = when {
-                    // Exact total known from manifest (both streams exact, or single stream exact)
-                    exactTotal > 0L -> maxOf(exactTotal, streamsTotal)
-                    // Multi-stream download where only the first stream (video) has started:
-                    // include the second stream's (audio) estimate so total doesn't jump when audio starts
-                    isMultiStream && streams.size < 2 && streamsTotal > 0L -> {
-                        streamsTotal + secondStreamEstimate
-                    }
-                    // Multiple streams or single stream with real HTTP total
-                    streamsTotal > 65536L -> streamsTotal
-                    else -> 0L
-                }
-
-                bestTotal = when {
-                    currentRealTotal > 65536L -> maxOf(currentRealTotal, d)
-                    bestTotal > 65536L -> maxOf(bestTotal, d)
-                    else -> 0L
-                }
-                return bestTotal
-            }
-    }
 
     private fun destroyTaskProcess(id: String, fallback: String) {
         val active = activeProcesses[id] ?: fallback
@@ -979,7 +874,11 @@ class DownloadService : Service() {
             if (resumeInfo == null) YoutubeResumeCache.beginInfo(workDir, cookieSet, isNoCookiesAttempt(cookieSet))
         }
         val request = buildRequest(url, quality, workDir, mode, cookieSet, resumeInfo, cookieFile, usePhysicalRoute)
-        val tracker = StreamTracker(seedDownloaded, seedTotal, workDir.listFiles()?.toList().orEmpty())
+        val existingFiles = workDir.listFiles()?.toList().orEmpty()
+        val tracker = com.asghar.downloader.utils.DownloadStreamTracker(seedDownloaded, existingFiles.filter { it.isFile }).apply {
+            // Do not assume a single stream before YouTube reports selected formats.
+            isMultiStream = platform == "YouTube"
+        }
         var lastUiUpdate = 0L
         val transferStarted = java.util.concurrent.atomic.AtomicBoolean(false)
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1134,8 +1033,6 @@ class DownloadService : Service() {
                         val first = size(info.groupValues[2])
                         val second = size(info.groupValues[3])
                         val duration = info.groupValues[4].trim().toDoubleOrNull() ?: 0.0
-                        val totalTbr = info.groupValues[5].trim().toDoubleOrNull() ?: 0.0
-                        val tbr0 = info.groupValues[6].trim().toDoubleOrNull() ?: 0.0
                         val tbr1 = info.groupValues[7].trim().toDoubleOrNull() ?: 0.0
                         val approxSecond = size(info.groupValues[8])
                         val thumb = info.groupValues[9].trim()
@@ -1145,23 +1042,13 @@ class DownloadService : Service() {
                         // Exact combined total is used ONLY when exact sizes are reported by the manifest.
                         // For YouTube DASH streams, exact Content-Length is fetched per-stream over HTTP,
                         // avoiding 2x-3x inflated sizes from nominal manifest bitrates.
-                        val exactTotal = when {
-                            first > 0L && second > 0L -> first + second
-                            single > 0L -> single
-                            else -> 0L
-                        }
                         val isMulti = tbr1 > 0.0 || approxSecond > 0L || (first > 0L && second > 0L)
-                        val secondEst = when {
-                            second > 0L -> second
-                            approxSecond > 0L -> approxSecond
-                            duration > 0.0 && tbr1 > 0.0 -> ((tbr1 * 1000.0 / 8.0) * duration).toLong()
-                            isMulti && duration > 0.0 -> (16_000.0 * duration).toLong() // 128 kbps audio fallback
+                        tracker.isMultiStream = isMulti
+                        tracker.exactTotal = when {
+                            first > 0L && second > 0L -> first + second
+                            !isMulti && single > 0L -> single
                             else -> 0L
                         }
-
-                        if (exactTotal > 0L) tracker.exactTotal = exactTotal
-                        tracker.isMultiStream = isMulti
-                        tracker.secondStreamEstimate = secondEst
                         // Metadata is useful to display, but it is not proof of a transfer.
                         // Keep the watchdog and 403 recovery active until actual bytes arrive.
                         updateTask(
@@ -1194,8 +1081,7 @@ class DownloadService : Service() {
                         if (parts.isNotEmpty()) {
                             val downloaded = parts[0].trim().toDoubleOrNull()?.toLong() ?: 0L
                             val streamTotal = parts.getOrNull(1)?.trim()?.toDoubleOrNull()?.toLong() ?: 0L
-                            val streamEst = parts.getOrNull(2)?.trim()?.toDoubleOrNull()?.toLong() ?: 0L
-                            val total = if (streamTotal > 0L) streamTotal else streamEst
+                            val total = streamTotal // An estimate is not an exact full-file size.
                             val rate = parts.getOrNull(3)?.trim()?.toDoubleOrNull() ?: 0.0
                             val fileName = if (parts.size >= 6) {
                                 parts.subList(5, parts.size).joinToString("|").trim().takeIf { it.isNotBlank() && it != "NA" }?.let { File(it).name }
@@ -1217,7 +1103,7 @@ class DownloadService : Service() {
                         PROGRESS_RE.matcher(text).takeIf { it.find() }?.let { m ->
                             val value = m.group(2)?.toDoubleOrNull()
                             val unit = m.group(3)
-                            if (value != null && unit != null) tracker.setStreamTotal(unitToBytes(value, unit))
+                            if (value != null && unit != null && !text.contains("of ~", ignoreCase = true)) tracker.setStreamTotal(unitToBytes(value, unit))
                             val speedVal = m.group(4)?.toDoubleOrNull()
                             val speedUnit = m.group(5)
                             if (speedVal != null && speedUnit != null) speedStr = String.format("%.1f%s/s", speedVal, speedUnit)
@@ -1244,7 +1130,7 @@ class DownloadService : Service() {
                 val speed = speedStr ?: cur.speed
                 // Progress is derived from real bytes (the library's own percentage is not
                 // reliable with a custom progress template and restarts for every stream).
-                val pct = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 99) else cur.progress
+                val pct = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 99) else 0
                 val eta = if (total > downloaded && speed.isNotBlank()) {
                     val bytesPerSec = speedToBytes(speed)
                     if (bytesPerSec > 0) DownloadStore.formatEta(((total - downloaded) / bytesPerSec).toInt()) else ""
@@ -1252,13 +1138,13 @@ class DownloadService : Service() {
                 updateTask(
                     id,
                     title = titleFromLine?.takeIf { DownloadStore.isPlaceholderTitle(cur.title) },
-                    progress = if (total > 0L) pct else cur.progress,
+                    progress = pct,
                     status = "downloading",
                     downloadedBytes = downloaded,
                     totalBytes = total,
                     speed = speed,
                     eta = eta,
-                    sizeLabel = if (total > 0) DownloadStore.formatBytes(total) else cur.sizeLabel,
+                    sizeLabel = if (total > 0) DownloadStore.formatBytes(total) else "",
                     error = if (transferStarted.get()) "" else null
                 )
             }
@@ -1490,8 +1376,9 @@ class DownloadService : Service() {
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
         } else {
             // YouTube retries are controlled by the service, only for cookies on a connected VPN.
-            request.addOption("--retries", "0")
-            request.addOption("--fragment-retries", "0")
+            // Retry transient transfer failures without changing clients or cookie routes.
+            request.addOption("--retries", "3")
+            request.addOption("--fragment-retries", "3")
             request.addOption("--file-access-retries", "0")
             request.addOption("--extractor-retries", "0")
             request.addOption("--retry-sleep", "0")

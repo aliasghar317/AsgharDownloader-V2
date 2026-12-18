@@ -27,7 +27,7 @@ android {
         applicationId "com.asghar.downloader"
         minSdk 24
         targetSdk 34
-        versionCode 45
+        versionCode 52
         versionName "0.05"
 
         // The commit of the build is shown in the app, so that it is easy to
@@ -106,4 +106,10 @@ dependencies {
     // the SHA-256 of the release and the ELF header.
 
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}
+
+// Test the same live configuration file that will be published on GitHub.
+tasks.withType(Test).configureEach {
+    systemProperty 'liveSettingsFile', rootProject.file('live-settings-v1.json').absolutePath
 }

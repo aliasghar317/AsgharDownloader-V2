@@ -67,7 +67,8 @@
                 android:paddingBottom="2dp"
                 android:text="Cookies: Checking…"
                 android:textColor="#D4AF37"
-                android:textSize="11sp" />
+                android:textSize="11sp"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/tvAppBuild"
@@ -77,7 +78,8 @@
                 android:paddingBottom="4dp"
                 android:text="App: …"
                 android:textColor="#8A7A58"
-                android:textSize="10sp" />
+                android:textSize="10sp"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/tvCrashReport"

@@ -1,0 +1,94 @@
+# Live text: build 49 and later
+
+The only live file for this build is `live-settings-v1.json` on `main`. It is a
+fresh schema: the app requires `schema_version` **2**, and does not read the
+old `labels` or `ui_text` trees. The old cache is not reused. Do not change
+keys, rename groups or change the schema version.
+
+## Changing a supported item
+
+The `screens` section groups items by screen. For example:
+
+```json
+"download": {
+  "text": "DOWNLOAD",
+  "size_sp": null,
+  "move_x_dp": 0,
+  "move_y_dp": 0
+}
+```
+
+Change only the values: `text` is the displayed wording. On items with the
+other three fields, `built_in_size_sp` shows the design size in sp. It is informational; some views shrink automatically to fit. `size_sp` is the optional override (5–32 sp, or `null` to
+keep the built-in responsive sizing); `move_x_dp` is left/right and `move_y_dp` is up/down
+(negative = left/up, positive = right/down; each between -16 and +16 dp).
+Out-of-range values are ignored. Offsets move the associated view and its tap
+target, not the background frame. Small fixed frames may clip large text or
+make it overlap; test on several devices. A field without these three options
+has wording only — it does not claim to support positioning or size.
+
+`messages` contains one readable ID per supported fixed message. Edit the
+value, not the ID. System toasts/dialogs and bitmap- or canvas-drawn text do
+not all expose independent size or position. In particular the quality names
+are part of an image. Dynamic filenames, media titles, yt-dlp diagnostics,
+some status messages and future features are not all covered; they cannot be
+made configurable merely by adding a new key to this file.
+
+`cookie_instructions` is read when the cookie screen opens. `announcements`
+can show a message or popup: set `show` to true and use a new `id` for each
+new announcement. Popup display is intentionally suppressed when launched
+from a share. `links` are public WhatsApp/Telegram URLs. `app_options`
+preserves existing behavior; avoid changing it without testing. Never put
+private cookies, passwords or tokens in this public file.
+
+## Publishing and testing
+
+A push to a feature branch is not live: merge the file to `main`. The app
+checks asynchronously on opening and about once a minute while foregrounded.
+GitHub/CDN caching, offline devices and Android scheduling can delay changes;
+instant delivery cannot be guaranteed. Some screens apply updates only when
+reopened. A malformed or wrong-version file is rejected; the last valid cache
+is retained. This has not yet been verified on a physical device.
+
+Older APKs have different built-in URLs and schemas; the new schema cannot
+retrofit those apps. The previous `main/remote-config.json` is removed on this
+branch as requested; older APKs that fall back to that path can be affected.
+Install and test this new build before sharing it. APK signing keys must match
+for in-place updates; back up app data before any uninstall.
+
+The one-line confirmation after starting a download is
+`screens.downloads.download_starting` (15 sp before overrides). The separate
+messages in `screens.download_progress` are the small status line inside the
+active download card, not the confirmation. Dynamic diagnostics and numbers
+are not replaced. `platforms` changes displayed names only; URL matching,
+grouping, and background selection still use the original platform names.
+Offsets start at zero relative to each view's existing responsive layout, not
+absolute screen coordinates. `built_in_size_sp` describes the built-in design,
+not a measurement from your phone; Android font scaling and fitting can change
+the actual rendered size. `null` for `size_sp` is deliberate: it leaves that
+responsive behavior intact until you enter a number.
+
+## Welcome dialog
+
+`screens.welcome_dialog` controls the top brand, Welcome banner, greeting
+words, both message lines and Get Started button. The top brand uses one shared
+size/position control for its two words. The greeting uses the prefix's shared
+size/position for all three colored parts; each message line has its own
+position but they share the first line's font size. Button offsets move its
+text, not the button's artwork or tap target. `built_in_size_sp` shows a
+responsive formula where text is scaled from the dialog width rather than a
+fixed sp size; actual rendered size varies by device and fitting. Changes to
+these settings refresh an open dialog when the app receives new settings.
+Long text may not fit: check it on a physical device.
+
+## Downloads and platform folders
+
+`screens.download_progress` includes the connection messages from the
+Downloads card, including the generic server message and YouTube stages.
+`screens.download_status` includes Starting, Downloading, Not open and watched
+words. Platform folder names use `screens.platforms`, shared by all video and
+audio folders for that platform. `dynamic_layouts` controls only the style of
+numbers, sizes, file titles and quality labels; their values come from real
+downloads and cannot be edited like fixed wording. The video quality itself,
+actual storage space, counts and filenames remain factual. Folder and status
+styles are shared where a single view is reused for multiple platforms.

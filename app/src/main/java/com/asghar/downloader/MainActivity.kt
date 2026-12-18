@@ -24,6 +24,7 @@ import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.services.DownloadService
 import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.EdgeToEdge
+import com.asghar.downloader.utils.LiveTextStyler
 import com.asghar.downloader.utils.LinkParser
 import com.asghar.downloader.utils.SharedLinkParser
 import com.asghar.downloader.utils.YoutubeDLManager
@@ -37,6 +38,7 @@ class MainActivity : AppCompatActivity() {
     private var settingsListener: (() -> Unit)? = null
     private lateinit var binding: ActivityMainBinding
     private var engineReady = false
+    private val liveTextStyler = LiveTextStyler()
     private var suppressSharePopups = false
 
     /**
@@ -275,7 +277,7 @@ class MainActivity : AppCompatActivity() {
             if (!isFinishing && !isDestroyed) {
                 // The settings that were read are put on the screen.
                 applyRemoteSettings()
-                Toast.makeText(this, "Updates are being fetched", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, RemoteConfig.uiText(this, "Updates are being fetched"), Toast.LENGTH_SHORT).show()
             }
         }, 3000L)
     }
@@ -387,6 +389,7 @@ class MainActivity : AppCompatActivity() {
         // the tile of the app and still ends before the crown.
         binding.tvTitle.alignToEnd = false
         // The line under the name.
+        binding.tvTagline.text = RemoteConfig.label(this, "tagline") ?: "Fast • Secure • Premium"
         binding.tvTagline.tag = SECOND_FACE
         placeText(
             binding.tvTagline,
@@ -441,7 +444,7 @@ class MainActivity : AppCompatActivity() {
             HomeBgSpec.QUALITY_TAB_TEXT_R, HomeBgSpec.QUALITY_TAB_TEXT_CENTER_Y + 0.012f,
             alignEnd = false
         )
-        binding.tvQualityLabel.text = "SELECT QUALITY"
+        binding.tvQualityLabel.text = RemoteConfig.label(this, "quality")?.uppercase() ?: "SELECT QUALITY"
         binding.tvQualityLabel.letterSpacing = 0.06f
         binding.tvQualityLabel.maxLines = 1
         binding.tvQualityLabel.ellipsize = null
@@ -478,7 +481,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvCookiesHint.maxLines = 1
         binding.tvCookiesHint.ellipsize = null
         binding.tvCookiesHint.typeface = android.graphics.Typeface.DEFAULT
-        binding.tvCookiesHint.text = "Enjoy Fast Downloads"
+        binding.tvCookiesHint.text = RemoteConfig.label(this, "cookies_subtitle") ?: "Enjoy Fast Downloads"
         binding.tvCookiesHint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 7f)
 
         placeText(
@@ -498,6 +501,7 @@ class MainActivity : AppCompatActivity() {
             HomeBgSpec.DATE_TEXT_R, HomeBgSpec.COOKIES_LINE2_CENTER_Y + 0.009f,
             alignEnd = false
         )
+        binding.tvYtDlpSub.text = RemoteConfig.label(this, "engine_subtitle") ?: "Last Updated"
         binding.tvYtDlpSub.maxLines = 1
         binding.tvYtDlpSub.ellipsize = null
         binding.tvYtDlpSub.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.ITALIC)
@@ -540,6 +544,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // The words at the bottom of the screen.
+        binding.tvFooterTagline.text = RemoteConfig.label(this, "footer") ?: "Download Anything, Anytime..."
         placeText(
             binding.tvFooterTagline,
             HomeBgSpec.FOOTER_TEXT_L, HomeBgSpec.FOOTER_TEXT_CENTER_Y - 0.010f,
@@ -563,6 +568,15 @@ class MainActivity : AppCompatActivity() {
         binding.tvEngineStatus.visibility = View.GONE
 
         syncQualitySelection()
+        val styled = listOf(
+            "download" to binding.btnDownload, "quality" to binding.tvQualityLabel,
+            "url_hint" to binding.etUrl,
+            "whatsapp" to binding.tvWhatsappLabel, "downloads" to binding.tvDownloadsLabel,
+            "telegram" to binding.tvTelegramLabel, "update" to binding.btnUpdateYtDlpMain,
+            "tagline" to binding.tvTagline, "footer" to binding.tvFooterTagline,
+            "engine_subtitle" to binding.tvYtDlpSub, "cookies_subtitle" to binding.tvCookiesHint
+        )
+        for ((key, view) in styled) liveTextStyler.apply(view, RemoteConfig.textStyle(this, "home", key))
     }
 
     /**
@@ -1145,6 +1159,13 @@ class MainActivity : AppCompatActivity() {
             binding.btnOpenCookies.text = label
         }
 
+        val brandStyle = RemoteConfig.textStyle(this, "home", "brand_first")
+        binding.tvTitle.setLiveTitle(
+            RemoteConfig.label(this, "brand_first") ?: "Asghar",
+            RemoteConfig.label(this, "brand_second") ?: "Downloader",
+            brandStyle.sizeSp, brandStyle.offsetXDp, brandStyle.offsetYDp
+        )
+
         // 3) The list of the qualities.
         applyRemoteQualities()
 
@@ -1452,13 +1473,13 @@ class MainActivity : AppCompatActivity() {
      */
     private fun updateEngineManually() {
         if (updateRunning) {
-            Toast.makeText(this, "An update is already running…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, RemoteConfig.uiText(this, "An update is already running…"), Toast.LENGTH_SHORT).show()
             return
         }
         updateRunning = true
         binding.btnUpdateYtDlpMain.isEnabled = false
         binding.btnUpdateYtDlpMain.alpha = 0.5f
-        Toast.makeText(this, "Update in progress…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, RemoteConfig.uiText(this, "Update in progress…"), Toast.LENGTH_SHORT).show()
         engineExecutor.execute {
             val result = YoutubeDLManager.updateToLatest(this)
             val date = YoutubeDLManager.installedEngineDate(this)
@@ -1502,7 +1523,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun refreshCookieHint() {
         if (!DownloadService.isVpnConnected(this)) {
-            binding.btnOpenCookies.text = "Cookies: VPN only"
+            binding.btnOpenCookies.text = RemoteConfig.uiText(this, "Cookies: VPN only")
             return
         }
         val active = CookieStore.activeCustomNamePublic(this)
@@ -1713,7 +1734,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (url == null || LinkParser.detectPlatform(url) == "Unknown") {
-            Toast.makeText(this, "No valid video link was found in the share.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, RemoteConfig.uiText(this, "No valid video link was found in the share."), Toast.LENGTH_LONG).show()
             return
         }
         binding.etUrl.setText(url)
@@ -1721,21 +1742,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun startSelectedDownload() {
         if (!engineReady) {
-            Toast.makeText(this, "Downloader is still preparing", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, RemoteConfig.uiText(this, "Downloader is still preparing"), Toast.LENGTH_SHORT).show()
             return
         }
         val url = binding.etUrl.text.toString().trim()
         if (url.isEmpty()) {
-            binding.etUrl.error = "Paste a video link"
+            binding.etUrl.error = RemoteConfig.uiText(this, "Paste a video link")
             return
         }
         if (LinkParser.detectPlatform(url) == "Unknown") {
-            Toast.makeText(this, "Invalid or unsupported URL", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, RemoteConfig.uiText(this, "Invalid or unsupported URL"), Toast.LENGTH_SHORT).show()
             return
         }
         val selectedId = binding.rgQuality.checkedRadioButtonId
         if (selectedId == -1) {
-            Toast.makeText(this, "Select a quality first", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, RemoteConfig.uiText(this, "Select a quality first"), Toast.LENGTH_SHORT).show()
             return
         }
         val quality = when (selectedId) {
@@ -1758,7 +1779,7 @@ class MainActivity : AppCompatActivity() {
         try {
             checkNotNull(startService(intent))
         } catch (_: Exception) {
-            Toast.makeText(this, "Could not start the download. Please try again.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, RemoteConfig.uiText(this, "Could not start the download. Please try again."), Toast.LENGTH_LONG).show()
             return
         }
         binding.etUrl.setText("")
@@ -1777,7 +1798,7 @@ class MainActivity : AppCompatActivity() {
             }
             startActivity(intent)
         } catch (_: Exception) {
-            Toast.makeText(this, "Could not open link", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, RemoteConfig.uiText(this, "Could not open link"), Toast.LENGTH_SHORT).show()
         }
     }
 

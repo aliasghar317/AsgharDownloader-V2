@@ -9,312 +9,99 @@ import java.net.URL
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * The settings that come from the internet.
- *
- * This is the way the app is kept up to date without a new APK: the app
- * reads a small file from GitHub, and everything that is in that file can
- * be changed on the phones of everybody who has the app - the messages, the
- * list of the qualities, which parts of the home screen are shown and in
- * which order, the fresh cookies and so on.
- *
- * The file looks like this:
- *
- *   {
- *     "message": { "show": true, "text": "Hello", "id": "welcome" },
- *     "popup":   { "show": true, "title": "New", "body": "Text" },
- *     "sections": [
- *       { "id": "url",     "order": 1, "visible": true },
- *       { "id": "quality", "order": 2, "visible": true }
- *     ],
- *     "labels": { "download": "Go", "quality": "Quality" },
- *     "qualities": ["4K", "1080p", "720p", "MP3 Audio"],
- *     "features": { "eq": true },
- *     "cookies_url": "https://raw.githubusercontent.com/.../default_youtube_cookies.txt",
- *     "theme": "dark"
- *   }
- *
- * Everything in it is optional. A missing part simply means that the app
- * keeps what it has.
- *
- * The file is only read once in a while, so that the app does not talk to
- * the internet every time it is opened. When something goes wrong, the
- * settings that are already on the phone are kept - the app must never stop
- * working because a server did not answer.
- */
+/** Versioned, independent live settings. Invalid downloads never replace the last good copy. */
 object RemoteConfig {
-
     private const val TAG = "RemoteConfig"
-
-    /**
-     * The file that holds the settings.
-     *
-     * It is read from the branch that holds only the settings, so that the
-     * code of the app and the settings can be changed apart from each
-     * other. The main branch is tried after it, so that the settings keep
-     * coming even if that branch is closed:
-     *
-     *   https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/remote-config.json
-     */
-    private const val CONFIG_URL =
-        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/remote-config.json"
-
-    /**
-     * The same file on the main branch. It is tried after the branch that
-     * holds only the settings, so that the settings keep coming even if
-     * that branch is closed.
-     */
-    private const val CONFIG_URL_BRANCH =
-        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/remote-config.json"
-
-    /** The places the file is looked for, in order. */
-    private val CONFIG_URLS = listOf(CONFIG_URL, CONFIG_URL_BRANCH)
-
-    /** How long the settings on the phone are used before the file is read again. */
-    private const val REFRESH_AFTER_MS = 6L * 60L * 60L * 1000L
-
-    private const val KEY_LAST_CHECK = "remote_config_last_check"
-    private const val KEY_LAST_HASH = "remote_config_last_hash"
-    private const val KEY_LAST_MESSAGE_ID = "remote_config_last_message_id"
-    private const val KEY_LAST_POPUP_ID = "remote_config_last_popup_id"
-
-    private const val CACHE_FILE = "remote_config.json"
-
-    /** True while the file is being read, so that it is not read twice at once. */
+    private const val CONFIG_URL = "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/live-settings-v1.json"
+    private const val CACHE_FILE = "live-settings-v2-cache.json"
+    private const val MAX_BYTES = 131_072
+    private const val KEY_LAST_CHECK = "last_check_v1"
+    private const val KEY_LAST_MESSAGE_ID = "message_id_v1"
+    private const val KEY_LAST_POPUP_ID = "popup_id_v1"
     private val running = AtomicBoolean(false)
-
-    // ------------------------------------------------------------------ the file
-
-    /**
-     * The settings that are on the phone right now.
-     *
-     * They are read out of the small file that was saved the last time. If
-     * there is no file yet, the built-in ones are used, so the app always
-     * has something to work with.
-     */
-    @Volatile
-    private var cached: JSONObject = JSONObject()
-
-    /** The settings that came from the internet the last time. */
-    @Volatile
-    private var fromInternet: JSONObject = JSONObject()
-
-    private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences("remote_config", Context.MODE_PRIVATE)
-
+    @Volatile private var cached: JSONObject? = null
+    @Volatile private var fromInternet = false
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("live_settings_v2", Context.MODE_PRIVATE)
     private fun cacheFile(context: Context) = File(context.applicationContext.filesDir, CACHE_FILE)
 
-    /**
-     * A short mark of the settings file, so that it is known whether the
-     * file on github is the same one that is on the phone.
-     *
-     * The mark is not a secret and it is not a password: it only says
-     * whether the two files are the same or not.
-     */
-    private fun markOf(text: String): String {
-        return try {
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-            digest.update(text.toByteArray(Charsets.UTF_8))
-            digest.digest().take(8).joinToString("") { "%02x".format(it) }
-        } catch (e: Throwable) {
-            ""
-        }
-    }
+    private fun parse(text: String): JSONObject? = LiveSettingsCodec.parse(text)
 
-    /**
-     * Reads the settings from the phone and returns them.
-     *
-     * This is called when the app is opened. It never waits for the
-     * internet: the file that is on the phone is used straight away.
-     */
+    /** A new cache and schema ensure no stale settings from the old system are reused. */
     fun load(context: Context): JSONObject {
-        val app = context.applicationContext
-        synchronized(this) {
-            // The file on the phone is read every time. The file is very
-            // small, so this costs nothing, and it means that a change
-            // that has come from the internet is seen at once - even when
-            // the file that is in the memory of the app is an old one.
-            //
-            // Before, the file was only read once, and the old one was
-            // used for the whole time the app was open. That is why a
-            // line that the settings file says is to be hidden could
-            // stay on the screen.
-            val file = cacheFile(app)
-            if (file.exists() && file.length() > 0) {
-                val fresh = runCatching { JSONObject(file.readText()) }.getOrNull()
-                if (fresh != null) {
-                    cached = fresh
-                    return fresh
-                }
+        cached?.let { return it }
+        return synchronized(this) {
+            cached ?: run {
+                val file = cacheFile(context)
+                val saved = if (file.isFile && file.length() in 1..MAX_BYTES.toLong())
+                    runCatching { parse(file.readText(Charsets.UTF_8)) }.getOrNull() else null
+                (saved ?: JSONObject()).also { cached = it }
             }
-            if (cached.length() > 0) return cached
-            cached = JSONObject()
-            return cached
         }
     }
 
-    /**
-     * Reads the settings from GitHub, in the background.
-     *
-     * The result is saved on the phone and is used from the next time the
-     * app is opened. Nothing is shown to the person: a failure here is not
-     * an error for them, the settings that are already there keep working.
-     */
+    /** Non-blocking: fetch once, validate, atomically persist, then notify observers. */
     fun refresh(context: Context, force: Boolean = false) {
-        // The whole remote system can be switched off from the settings
-        // file. Nothing is then read from the internet.
-        if (!feature(context, "remote_settings", true)) {
-            Log.i(TAG, "The settings from the internet are switched off")
-            return
-        }
         val app = context.applicationContext
         if (!running.compareAndSet(false, true)) return
         Thread {
+            var connection: HttpURLConnection? = null
             try {
-                val now = System.currentTimeMillis()
-                val last = prefs(app).getLong(KEY_LAST_CHECK, 0L)
-                // How long is waited is taken from the settings file, so
-                // that a change can be seen sooner when it is wanted.
-                val intervalMs = settingsIntervalMinutes(
-                    app, (REFRESH_AFTER_MS / 60000L).toInt()
-                ).toLong() * 60L * 1000L
-                // When there is nothing on the phone yet - a fresh
-                // installation, or the data of the app was cleared - the
-                // file is read at once. There is nothing to lose by it,
-                // and without it the screen would show things that the
-                // file says are to be hidden until the next time.
-                val nothingOnPhone = !cacheFile(app).exists() || cacheFile(app).length() == 0L
-                if (!force && !nothingOnPhone && now - last < intervalMs) {
-                    // The file was read a little while ago. The file on
-                    // github is still asked, but only to see whether it
-                    // has changed: the file is small, and this is what
-                    // makes a change show up on the phone right away.
-                    val seen = markOf(downloadLatest())
-                    if (seen.isNotEmpty() && seen == prefs(app).getString(KEY_LAST_HASH, null)) {
-                        Log.i(TAG, "The settings were read recently, and they have not changed")
-                        prefs(app).edit().putLong(KEY_LAST_CHECK, now).apply()
-                        return@Thread
+                connection = (URL(CONFIG_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15_000
+                    readTimeout = 20_000
+                    setRequestProperty("User-Agent", "AsgharDownloader")
+                    setRequestProperty("Cache-Control", "no-cache")
+                }
+                if (connection.responseCode !in 200..299) return@Thread
+                val bytes = connection.inputStream.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        if (out.size() + n > MAX_BYTES) throw IllegalArgumentException("Settings file is too large")
+                        out.write(buffer, 0, n)
                     }
-                    // The file on github has changed. It is read properly
-                    // below, so that everything that is in it comes at
-                    // once.
-                    // The file on github has changed. It is read properly
-                    // below, so that everything that is in it comes at
-                    // once.
-                    Log.i(TAG, "The settings on github have changed")
+                    out.toByteArray()
                 }
-                // Every place is tried, so that one broken address does not
-                // stop the settings.
-                var text: String? = null
-                for (url in CONFIG_URLS) {
-                    val got = download(url)
-                    if (!got.isNullOrBlank()) {
-                        text = got
-                        break
-                    }
-                }
-                if (text.isNullOrBlank()) {
-                    Log.w(TAG, "The settings file did not answer")
-                    // A failed check is tried again a little later, but not
-                    // on every single start of the app.
-                    prefs(app).edit().putLong(KEY_LAST_CHECK, now - intervalMs / 4).apply()
-                    return@Thread
-                }
-                val goodText = text ?: return@Thread
-                // When the file on github is the same file that is already
-                // on the phone, nothing is changed. When it is a new one,
-                // the screen is put on at once. This is what makes a
-                // change on github show up on the phone right away.
-                val mark = markOf(goodText)
-                if (!force && mark.isNotEmpty() && mark == prefs(app).getString(KEY_LAST_HASH, null)) {
-                    // The time of the last check is moved forward, so that
-                    // the next check is not made too soon.
-                    prefs(app).edit().putLong(KEY_LAST_CHECK, now).apply()
-                    // The file on the phone is written down as well. It
-                    // can be old - for example when the app was updated
-                    // and the file that was written by the old app was
-                    // still on the phone. Writing it down again makes
-                    // sure that the phone and the file on github agree.
-                    runCatching { cacheFile(app).writeText(goodText) }
-                    Log.i(TAG, "The settings on github are the same as the ones on the phone")
-                    return@Thread
-                }
-                val json = runCatching { JSONObject(goodText) }.getOrNull()
-                if (json == null) {
-                    Log.w(TAG, "The settings file could not be read")
-                    prefs(app).edit().putLong(KEY_LAST_CHECK, now - intervalMs / 4).apply()
-                    return@Thread
-                }
-                // Only a file that really is a settings file is kept. A
-                // wrong file must never break the app.
-                if (json.length() == 0) {
-                    Log.w(TAG, "The settings file is empty")
-                    prefs(app).edit().putLong(KEY_LAST_CHECK, now - intervalMs / 4).apply()
-                    return@Thread
-                }
-                runCatching { cacheFile(app).writeText(goodText) }
-                fromInternet = json
-                cached = json
-                prefs(app).edit().putLong(KEY_LAST_CHECK, now).apply()
-                if (mark.isNotEmpty()) {
-                    prefs(app).edit().putString(KEY_LAST_HASH, mark).apply()
-                }
-                Log.i(TAG, "The settings were read from the internet")
-                // The screen is put on at once, so that the new settings
-                // are there without waiting for the next time the app is
-                // opened.
+                val text = bytes.toString(Charsets.UTF_8)
+                val value = parse(text) ?: return@Thread
+                val previous = load(app)
+                prefs(app).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
+                fromInternet = true
+                if (!force && previous.toString() == value.toString()) return@Thread
+                val file = cacheFile(app)
+                val temp = File(file.parentFile, "$CACHE_FILE.tmp")
+                temp.writeText(text, Charsets.UTF_8)
+                if (!temp.renameTo(file)) { temp.delete(); throw java.io.IOException("Could not persist settings") }
+                synchronized(this) { cached = value }
                 tellSettingsChanged()
-            } catch (e: Throwable) {
-                Log.w(TAG, "The settings could not be read", e)
+            } catch (e: Exception) {
+                Log.w(TAG, "Live settings update failed; keeping previous settings", e)
             } finally {
+                connection?.disconnect()
                 running.set(false)
             }
-        }.apply {
-            isDaemon = true
-            name = "remote-config"
-        }.start()
+        }.apply { isDaemon = true; name = "live-settings" }.start()
     }
 
-    /**
-     * Reads the settings file from the internet and gives it back.
-     *
-     * Every place is tried, so that one broken address does not stop the
-     * settings. Nothing is shown to the person when it does not work.
-     */
-    private fun downloadLatest(): String {
-        for (url in CONFIG_URLS) {
-            val got = download(url)
-            if (!got.isNullOrBlank()) return got
-        }
-        return ""
+    internal fun screenText(context: Context, screen: String, key: String, fallback: String): String {
+        val raw = load(context).optJSONObject("screen_styles")?.optJSONObject(screen)?.opt(key)
+        val value = if (raw is JSONObject) raw.opt("text") as? String else raw as? String
+        return value?.takeIf { it.isNotBlank() && it.length <= 240 } ?: fallback
     }
 
-    /** Reads a text file from the internet. Returns null when it does not work. */
-    private fun download(url: String): String? {
-        var connection: HttpURLConnection? = null
-        return try {
-            connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 20_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "AsgharDownloader")
-                setRequestProperty("Accept", "*/*")
-            }
-            val code = connection.responseCode
-            if (code !in 200..299) {
-                Log.w(TAG, "The file was refused with the code $code")
-                return null
-            }
-            connection.inputStream.bufferedReader().use { it.readText() }
-        } catch (e: Throwable) {
-            Log.w(TAG, "The file could not be read", e)
-            null
-        } finally {
-            try {
-                connection?.disconnect()
-            } catch (ignored: Throwable) {
-            }
-        }
+    internal fun textStyle(context: Context, screen: String, key: String): LiveTextStylePolicy.Style {
+        val item = load(context).optJSONObject("screen_styles")?.optJSONObject(screen)?.optJSONObject(key)
+        fun number(name: String): Float? = (item?.opt(name) as? Number)?.toFloat()
+        return LiveTextStylePolicy.resolve(number("size_sp"), number("move_x_dp"), number("move_y_dp"))
+    }
+
+    /** Styling for dynamic values such as file size; their text is not a fixed label. */
+    internal fun dynamicStyle(context: Context, key: String): LiveTextStylePolicy.Style {
+        val item = load(context).optJSONObject("dynamic_layouts")?.optJSONObject(key)
+        fun number(name: String): Float? = (item?.opt(name) as? Number)?.toFloat()
+        return LiveTextStylePolicy.resolve(number("size_sp"), number("move_x_dp"), number("move_y_dp"))
     }
 
     // ------------------------------------------------------------------ the parts
@@ -473,6 +260,14 @@ object RemoteConfig {
         val labels = box.optJSONObject("labels") ?: return null
         val text = labels.optString(key).trim()
         return if (text.isEmpty()) null else text
+    }
+
+    /** Optional fixed UI copy by its original English text. No URLs or user data are passed here. */
+    fun uiText(context: Context, original: String): String {
+        val copy = load(context).optJSONObject("messages") ?: return original
+        val id = LiveMessageIds.id(original) ?: return original
+        val value = copy.opt(id) as? String ?: return original
+        return value.trim().takeIf { it.isNotEmpty() && it.length <= 240 } ?: original
     }
 
     // ---------------------------------------------------------- the links
@@ -801,5 +596,5 @@ object RemoteConfig {
     }
 
     /** True when the settings that came from the internet are newer than the ones on the phone. */
-    fun hasFreshSettings(): Boolean = fromInternet.length() > 0
+    fun hasFreshSettings(): Boolean = fromInternet
 }

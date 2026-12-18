@@ -44,6 +44,7 @@
             android:paddingBottom="10dp">
 
             <TextView
+                android:id="@+id/tvVpnExplanation"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingStart="14dp"
@@ -211,6 +212,7 @@
                 android:textSize="13sp" />
 
             <TextView
+                android:id="@+id/tvImportExplanation"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingStart="14dp"

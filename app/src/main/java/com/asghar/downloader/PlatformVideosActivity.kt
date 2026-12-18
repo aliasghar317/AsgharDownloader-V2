@@ -28,10 +28,14 @@ import com.asghar.downloader.utils.DownloadStorage
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.ThumbnailCache
 import com.asghar.downloader.views.BrandTypefaces
+import com.asghar.downloader.utils.RemoteConfig
+import com.asghar.downloader.utils.LiveTextStyler
 import java.io.File
 import java.util.concurrent.Executors
 
 class PlatformVideosActivity : AppCompatActivity() {
+    private val liveTextStyler = LiveTextStyler()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_platform_videos)
@@ -70,7 +74,7 @@ class PlatformVideosActivity : AppCompatActivity() {
 
         val tvTitle = findViewById<TextView>(R.id.tvTitle)
         tvTitle.typeface = BrandTypefaces.bold(this)
-        tvTitle.text = platform
+        tvTitle.text = displayPlatformName(platform)
         tvTitle.isSelected = true
 
         val ids = intent.getStringArrayListExtra("TASK_IDS") ?: arrayListOf()
@@ -80,6 +84,31 @@ class PlatformVideosActivity : AppCompatActivity() {
         recycler.setHasFixedSize(true)
         recycler.setItemViewCacheSize(6)
         recycler.adapter = VideoListAdapter(ids, platform)
+    }
+
+    private fun displayPlatformName(platform: String): String {
+        val original = listOf("Facebook", "YouTube", "TikTok", "Instagram", "Twitter", "SoundCloud")
+            .firstOrNull { platform.startsWith("$it ") } ?: return platform
+        return RemoteConfig.screenText(this, "platforms", original.lowercase(), original) + platform.removePrefix(original)
+    }
+
+    private val remoteSettingsListener: () -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                intent.getStringExtra("PLATFORM")?.let { findViewById<TextView>(R.id.tvTitle).text = displayPlatformName(it) }
+                findViewById<RecyclerView>(R.id.rvVideos).adapter?.notifyDataSetChanged()
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        RemoteConfig.addSettingsListener(remoteSettingsListener)
+    }
+
+    override fun onStop() {
+        RemoteConfig.removeSettingsListener(remoteSettingsListener)
+        super.onStop()
     }
 
     override fun onResume() {
@@ -92,6 +121,7 @@ class PlatformVideosActivity : AppCompatActivity() {
         private val platformName: String
     ) : RecyclerView.Adapter<VideoListAdapter.Holder>() {
         private var tasks: List<DownloadStore.Task> = loadTasks()
+        private fun durationPrefix() = RemoteConfig.screenText(this@PlatformVideosActivity, "folder_items", "duration", "Duration")
 
         private fun loadTasks(): List<DownloadStore.Task> = ids.mapNotNull { id ->
             DownloadStore.get(this@PlatformVideosActivity, id)?.let {
@@ -138,19 +168,24 @@ class PlatformVideosActivity : AppCompatActivity() {
                 task.sizeLabel.replace(" ", "")
             } else ""
             holder.size.typeface = boldFace
-            holder.size.text = if (formattedSize.isNotBlank()) "File Size/$formattedSize" else "File Size/--"
+            val sizeLabel = RemoteConfig.screenText(this@PlatformVideosActivity, "folder_items", "file_size", "File Size")
+            holder.size.text = if (formattedSize.isNotBlank()) "$sizeLabel/$formattedSize" else "$sizeLabel/--"
+            liveTextStyler.apply(holder.size, RemoteConfig.textStyle(this@PlatformVideosActivity, "folder_items", "file_size"))
 
             // Line 3: Watch % with dynamic color coding (Red <= 10%, Orange <= 40%, Gold <= 70%, Green > 70%)
             val watched = task.watchedPercent.coerceIn(0, 100)
+            val notOpen = RemoteConfig.downloadsStatus(this@PlatformVideosActivity, "not_open") ?: "Not open"
+            val watchedLabel = RemoteConfig.downloadsStatus(this@PlatformVideosActivity, "watched") ?: "watched"
             val (watchColor, watchText) = when {
-                watched == 0 -> Pair(0xFFD4AF37.toInt(), "Not open")
-                watched <= 10 -> Pair(0xFFFF5252.toInt(), "$watched% watched")
-                watched <= 40 -> Pair(0xFFFF9800.toInt(), "$watched% watched")
-                watched <= 70 -> Pair(0xFFFFD700.toInt(), "$watched% watched")
-                else -> Pair(0xFF20E6A1.toInt(), "$watched% watched")
+                watched == 0 -> Pair(0xFFD4AF37.toInt(), notOpen)
+                watched <= 10 -> Pair(0xFFFF5252.toInt(), "$watched% $watchedLabel")
+                watched <= 40 -> Pair(0xFFFF9800.toInt(), "$watched% $watchedLabel")
+                watched <= 70 -> Pair(0xFFFFD700.toInt(), "$watched% $watchedLabel")
+                else -> Pair(0xFF20E6A1.toInt(), "$watched% $watchedLabel")
             }
             holder.status.typeface = boldFace
             holder.status.text = watchText
+            liveTextStyler.apply(holder.status, RemoteConfig.textStyle(this@PlatformVideosActivity, "download_status", if (watched == 0) "not_open" else "watched"))
             holder.status.setTextColor(watchColor)
 
             // Thumbnail watch line with matching color
@@ -160,13 +195,14 @@ class PlatformVideosActivity : AppCompatActivity() {
                 holder.watchProgress.progressTintList = ColorStateList.valueOf(watchColor)
             }
 
+            liveTextStyler.apply(holder.duration, RemoteConfig.textStyle(this@PlatformVideosActivity, "folder_items", "duration"))
             // Line 4: Duration with "Duration " prefix
             holder.duration.typeface = boldFace
             val durMs = task.durationMs
             if (durMs > 0L) {
-                holder.duration.text = "Duration " + formatDuration(durMs)
+                holder.duration.text = durationPrefix() + " " + formatDuration(durMs)
             } else {
-                holder.duration.text = "Duration --:--"
+                holder.duration.text = durationPrefix() + " --:--"
                 val currentTaskId = task.id
                 val currentPath = task.outputPath
                 if (currentPath.isNotBlank()) {
@@ -178,7 +214,7 @@ class PlatformVideosActivity : AppCompatActivity() {
                             }
                             main.post {
                                 if (holder.itemView.tag == currentTaskId) {
-                                    holder.duration.text = "Duration " + formatDuration(resolved)
+                                    holder.duration.text = durationPrefix() + " " + formatDuration(resolved)
                                 }
                             }
                         }

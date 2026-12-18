@@ -18,7 +18,7 @@ import android.view.animation.LinearInterpolator
  * fast white/yellow light streak).
  *
  * The fill follows the real progress smoothly: the shown value glides toward the latest real value
- * every frame (time based), never jumps and never moves backwards while downloading.
+ * every frame (time based); a corrected total can move it backwards.
  */
 class AnimatedProgressBar @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null

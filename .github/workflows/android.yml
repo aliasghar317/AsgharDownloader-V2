@@ -101,6 +101,9 @@ jobs:
     - name: Check the settings that come from the internet
       run: python3 tools/remote_config_check.py
 
+    - name: Check remote text bindings
+      run: python3 tools/remote_text_check.py
+
     - name: Check the Kotlin files
       run: python3 tools/kotlin_imports_check.py
 

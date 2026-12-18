@@ -107,7 +107,7 @@ def main():
           'if (tracker.hasNewBytes(file.name, file.length())) {' in run_pass)
     check("legacy percentage progress must be positive", 'if (percent > 0.0) {' in run_pass and
           'transferStarted.set(true)' in run_pass)
-    check("resumed bytes are distinguished from new bytes", 'downloaded > initial' in service and
+    check("resumed bytes are distinguished from new bytes", 'downloaded > initial' in source('utils/DownloadStreamTracker.kt') and
           'existingFiles.filter { it.isFile }' in service)
     check("the watchdog runs until real bytes and preserves the working direct limit",
           'if (finished.get() || transferStarted.get() || !current()) return' in run_pass and

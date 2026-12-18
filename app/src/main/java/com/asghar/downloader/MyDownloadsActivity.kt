@@ -16,6 +16,7 @@ import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.CrashReporter
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.EdgeToEdge
+import com.asghar.downloader.utils.LiveTextStyler
 import com.asghar.downloader.utils.RemoteConfig
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -33,6 +34,7 @@ class MyDownloadsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMyDownloadsBinding
     private lateinit var mainAdapter: DownloadsAdapter
     private val handler = Handler(Looper.getMainLooper())
+    private val liveTextStyler = LiveTextStyler()
     @Volatile private var cookieVpnState: Boolean? = null
 
     private val refreshRunnable = object : Runnable {
@@ -111,7 +113,11 @@ class MyDownloadsActivity : AppCompatActivity() {
         // the next time.
         settingsListener = {
             runOnUiThread {
-                if (!isFinishing && !isDestroyed) applyRemoteDownloadsSettings()
+                if (!isFinishing && !isDestroyed) {
+                    applyRemoteDownloadsSettings()
+                    refresh()
+                    mainAdapter.notifyDataSetChanged()
+                }
             }
         }
         // The screen is put in the list of those that want to know when
@@ -129,10 +135,15 @@ class MyDownloadsActivity : AppCompatActivity() {
     private fun showDownloadNotice(type: String) {
         if (type != "video" && type != "audio") return
         val notice = binding.downloadNotice
+        notice.text = RemoteConfig.downloadsLabel(this, "download_starting")
+            ?.takeIf { it.isNotBlank() && !it.contains('\n') && it.length <= 40 }
+            ?: "Download starting…"
+        liveTextStyler.apply(notice, RemoteConfig.textStyle(this, "downloads", "download_starting"))
+        val targetY = notice.translationY
         notice.visibility = View.VISIBLE
         notice.alpha = 0f
-        notice.translationY = 16f * resources.displayMetrics.density
-        notice.animate().alpha(1f).translationY(0f).setDuration(240L).start()
+        notice.translationY = targetY + 16f * resources.displayMetrics.density
+        notice.animate().alpha(1f).translationY(targetY).setDuration(240L).start()
         handler.postDelayed({
             if (!isFinishing && !isDestroyed) {
                 notice.animate().alpha(0f).setDuration(250L).withEndAction {
@@ -153,6 +164,8 @@ class MyDownloadsActivity : AppCompatActivity() {
         // The words.
         RemoteConfig.downloadsLabel(this, "title")?.let { binding.tvTitle.text = it }
         RemoteConfig.downloadsLabel(this, "empty")?.let { binding.tvEmpty.text = it }
+        liveTextStyler.apply(binding.tvTitle, RemoteConfig.textStyle(this, "downloads", "title"))
+        liveTextStyler.apply(binding.tvEmpty, RemoteConfig.textStyle(this, "downloads", "empty"))
 
         // The parts that can be hidden.
         hideDownloadPart("cookies", binding.tvCookieStatus)
@@ -175,7 +188,7 @@ class MyDownloadsActivity : AppCompatActivity() {
      */
     private fun hideDownloadPart(key: String, view: View?) {
         if (view == null) return
-        val wanted = RemoteConfig.downloadsPart(this, key)
+        val wanted = RemoteConfig.downloadsPart(this, key) ?: if (key == "cookies" || key == "build") false else null
         if (wanted == null) {
             // The settings file does not name this part. It is left as it
             // is, so that an old file does not change the screen.
@@ -242,7 +255,7 @@ class MyDownloadsActivity : AppCompatActivity() {
             runCatching {
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("crash", crash))
-                Toast.makeText(this, "The crash was copied. Paste it in the chat.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, RemoteConfig.uiText(this, "The crash was copied. Paste it in the chat."), Toast.LENGTH_LONG).show()
             }
             CrashReporter.clear(this)
             binding.tvCrashReport.visibility = View.GONE

@@ -94,7 +94,7 @@ def main():
     cookie = re.search(r'COOKIE_WINDOW_MS = (\d+)_000L', download_policy)
     check("the watchdog limits are written down", direct is not None and cookie is not None and
           'timeoutMs ?: YoutubeDownloadPolicy.DIRECT_TIMEOUT_MS' in service and
-          'YoutubeDownloadPolicy.timeoutMs(activeVpn, source, cookieElapsed())' in service)
+          'YoutubeDownloadPolicy.timeoutMs(activeVpn, source, cookieElapsed(), anonymousElapsed())' in service)
     if direct and cookie:
         fast_s, full_s = int(direct.group(1)), int(cookie.group(1))
         check("the direct route gives up within a minute", 0 < fast_s <= 60, fast_s)

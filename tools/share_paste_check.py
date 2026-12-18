@@ -27,3 +27,17 @@ print('Share only pastes; download remains user initiated; confirmation is one l
 adapter = (root / 'app/src/main/java/com/asghar/downloader/adapters/DownloadsAdapter.kt').read_text()
 status = adapter[adapter.index('val live = mutableListOf<String>()'):adapter.index('b.tvStatus.text = live.joinToString')]
 assert status.index('task.progress') < status.index('task.speed') < status.index('task.eta')
+
+# Launcher resources preserve both adaptive and legacy paths.
+import struct
+app = manifest.find('application')
+assert app.get(ns+'icon') == '@mipmap/ic_launcher'
+adaptive = ET.parse(root / 'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml').getroot()
+assert adaptive.tag == 'adaptive-icon'
+assert adaptive.find('foreground').get(ns+'drawable') == '@drawable/ic_launcher_foreground'
+foreground = (root / 'app/src/main/res/drawable-nodpi/ic_launcher_foreground.png').read_bytes()
+assert foreground[:8] == b'\x89PNG\r\n\x1a\n'
+assert struct.unpack('>II', foreground[16:24]) == (864, 864)
+for folder, size in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
+    data = (root / f'app/src/main/res/mipmap-{folder}/ic_launcher.png').read_bytes()
+    assert data[:8] == b'\x89PNG\r\n\x1a\n' and struct.unpack('>II', data[16:24]) == (size, size)

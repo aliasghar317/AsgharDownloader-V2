@@ -139,10 +139,10 @@ def main():
           "automaticConnections.toList().also { automaticConnections.clear() }" in src and "connection.disconnect()" in src and
           "registerAutomaticConnection" in src and "releaseAutomaticConnection" in src and
           "fetchLatestNightly(app, automatic = true)" in src)
-    check("automatic runtime downloads stop during active operations and are skipped on VPN",
+    check("automatic runtime downloads stop during active operations and respect VPN preference",
           "if (automatic && activeOperations.get() > 0) return false" in src and
           "if (automatic && activeOperations.get() > 0) return UpdateResult.DEFERRED" in src and
-          "if (isVpnActive(app))" in src and "Automatic engine update deferred on VPN" in src and
+          "isVpnActive(app) && !RemoteConfig.ytdlpAutoOnVpn(app)" in src and "Automatic engine update deferred on VPN" in src and
           "Thread.sleep(5_000L)" in src)
     # The background update must not say anything to the person.
     background = src[src.find("fun updateInBackground"):]
@@ -313,6 +313,18 @@ def main():
     check("the engine is read on its own thread",
           "engineExecutor" in main_kt_src)
 
+    check("the whole update pill is tappable", "box.touchDelegate = android.view.TouchDelegate(hit, view)" in main_kt_src and "HomeBgSpec.UPDATE_L * width" in main_kt_src)
+    check("manual and automatic updates do not share a temporary file concurrently", "if (!updateLock.tryLock()) return UpdateResult.DEFERRED" in src and "updateLock.unlock()" in src)
+    check("manual update is not queued behind cookie refresh", "updateExecutor.execute" in main_kt_src)
+    check("metered updates are configurable", "RemoteConfig.ytdlpAutoOnMetered(app)" in src)
+
+    check("the home date after manual updates does not show the full version separator",
+          "val homeDate = runCatching { YoutubeDLManager.installedEngineDateOnly(this) }" in main_kt_src and
+          'engineDate = if (homeDate.isNullOrBlank()) "Date unknown" else homeDate' in main_kt_src)
+    check("update and cookies subtitle have fractional JSON and fallback corrections without horizontal shift on update",
+          'style.copy(offsetYDp = if (style.offsetYDp == 0f) 0.5f else style.offsetYDp)' in main_kt_src and
+          'style.copy(offsetXDp = if (style.offsetXDp == 0f) -1.5f else style.offsetXDp)' in main_kt_src)
+
     print("5f2) the engine is brought up to date again and again")
     # The time of the last check used to be written before the update, so
     # a single download that did not make it kept the engine from being
@@ -340,6 +352,13 @@ def main():
     # phone while the app is being prepared.
     check("the date is looked at again",
           "dateRunnable" in main_kt_src)
+
+    refresh_date = main_kt_src.split("private fun refreshEngineDate()", 1)[1].split("private fun showEngineLine()", 1)[0]
+    check("periodic refresh keeps an existing date visible",
+          'if (engineDate.isBlank())' in refresh_date and
+          refresh_date.index('if (engineDate.isBlank())') < refresh_date.index('engineDate = "Checking…"'))
+    check("unchanged or temporarily unavailable dates do not redraw the label",
+          'else engineDate' in refresh_date and 'if (nextDate != engineDate)' in refresh_date)
 
     print("5g) the right answer when the engine is already the newest one")
     # The engine carries a build number after the date

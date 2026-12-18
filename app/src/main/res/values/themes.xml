@@ -4,4 +4,7 @@
         <item name="colorPrimary">@color/primary</item>
         <item name="android:windowBackground">@color/background</item>
     </style>
+    <style name="Theme.AsgharDownloader.Starting" parent="Theme.AsgharDownloader">
+        <item name="android:windowBackground">#0A1429</item>
+    </style>
 </resources>

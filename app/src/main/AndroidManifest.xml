@@ -16,6 +16,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.AsgharDownloader.Starting"
             android:launchMode="singleTask"
             android:documentLaunchMode="never"
             android:exported="true">

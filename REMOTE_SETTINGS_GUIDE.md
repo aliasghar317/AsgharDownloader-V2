@@ -102,3 +102,43 @@ indicator only, relative to its built-in position. They do not move the ring,
 labels, or the tap target. These controls require build 54 or newer; adding the
 keys cannot make older installed builds respond to them. The new defaults are
 also built into build 54 before its first successful settings fetch.
+
+## Opening credit (build 57+)
+
+`screens.splash.developer_credit` changes the developer credit text and its
+optional size/offset on the two-second opening screen. Older APKs cannot show
+this new screen or use its setting. The opening artwork and launcher icon are
+APK resources, not remotely replaceable through this JSON.
+
+### Opening credit ornament (build 59+)
+
+`screens.splash.credit_ornament` controls the gold line and star below the
+credit. Change `text` to adjust the line/star characters, `size_sp` (5–32)
+to scale them, or `move_x_dp` and `move_y_dp` (-16 to 16) to shift the
+ornament. `null` size keeps the responsive built-in size. This is a separate
+entry from `developer_credit`; the setting requires build 59 or later. The
+live JSON must be published to main before remote changes reach installed apps.
+
+Build 60 places the credit group near the lower part of the screen; the same
+per-item size and offset controls still work. Change `credit_ornament.text`
+to adjust its length or star; the thin line is built into build 60.
+
+### Automatic engine update networks (build 61+)
+
+`app_options.ytdlp.auto_on_metered` and `auto_on_vpn` default to `true`; set
+either to `false` to defer automatic engine updates on that network. The
+manual button is unaffected. Updates may download several MB of mobile data.
+Automatic checks still defer to active downloads/cookie checks and are not
+continuous background jobs. Older APKs do not support these switches.
+
+Build 62 anchors the splash credit group 3dp above the usable bottom edge.
+The ornament text, size and per-item offsets remain adjustable in JSON; the
+70-second VPN startup windows are built-in, not remote settings.
+
+### Home update and cookies subtitle (build 63+)
+
+`screens.home.update` and `screens.home.cookies_subtitle` use their existing
+text/size/offset entries. Their offsets are relative to the adjusted built-in
+positions (update text 0dp horizontal, 0.5dp down; subtitle 1.5dp left). The update
+refresh-arrow graphic is part of the background image and is not independently
+positionable through these text settings.

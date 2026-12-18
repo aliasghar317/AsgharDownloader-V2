@@ -409,6 +409,13 @@ object RemoteConfig {
         return minutes
     }
 
+    /** Whether automatic engine checks may use metered or VPN connections. */
+    fun ytdlpAutoOnMetered(context: Context): Boolean =
+        load(context).optJSONObject("ytdlp")?.optBoolean("auto_on_metered", true) ?: true
+
+    fun ytdlpAutoOnVpn(context: Context): Boolean =
+        load(context).optJSONObject("ytdlp")?.optBoolean("auto_on_vpn", true) ?: true
+
     /**
      * How many minutes are waited before the settings file is read again.
      *

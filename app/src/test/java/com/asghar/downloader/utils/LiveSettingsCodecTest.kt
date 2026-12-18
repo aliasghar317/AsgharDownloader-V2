@@ -44,5 +44,12 @@ class LiveSettingsCodecTest {
         assertEquals(19, style.getInt("size_sp"))
         assertEquals(-4, style.getInt("move_x_dp"))
         assertEquals(3, style.getInt("move_y_dp"))
+        val updateStyle = parsed.getJSONObject("screen_styles").getJSONObject("home").getJSONObject("update")
+        assertEquals(0.0, updateStyle.getDouble("move_x_dp"), 0.001)
+        assertEquals(0.5, updateStyle.getDouble("move_y_dp"), 0.001)
+        val cookiesStyle = parsed.getJSONObject("screen_styles").getJSONObject("home").getJSONObject("cookies_subtitle")
+        assertEquals(-1.5, cookiesStyle.getDouble("move_x_dp"), 0.001)
+        assertEquals(0.0, cookiesStyle.getDouble("move_y_dp"), 0.001)
+        assertFalse(parsed.getJSONObject("ytdlp").getBoolean("show_build"))
     }
 }

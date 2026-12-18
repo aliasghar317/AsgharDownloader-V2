@@ -267,9 +267,9 @@ def main():
           'classifyYoutubeError(it) != YoutubeErrorCode.COOKIES_ROTATED' in policy and
           'This does not mean your cookies expired.' not in policy and
           'YouTube cookie session was not accepted' in policy)
-    check('automatic engine downloads are skipped on VPN and metered data and interrupted by downloads',
-          'if (isVpnActive(app))' in manager and 'Automatic engine update deferred on VPN' in manager and
-          'if (!isUnmetered(app))' in manager and 'TRANSPORT_CELLULAR)) return false' in manager and
+    check('automatic engine downloads respect network preferences and are interrupted by downloads',
+          'isVpnActive(app) && !RemoteConfig.ytdlpAutoOnVpn(app)' in manager and 'Automatic engine update deferred on VPN' in manager and
+          '!isUnmetered(app) && !RemoteConfig.ytdlpAutoOnMetered(app)' in manager and 'TRANSPORT_CELLULAR)) return false' in manager and
           'Automatic engine update deferred on metered data' in manager and
           'automaticConnections.toList().also { automaticConnections.clear() }' in manager and 'connection.disconnect()' in manager and
           'if (automatic && activeOperations.get() > 0) return false' in manager and

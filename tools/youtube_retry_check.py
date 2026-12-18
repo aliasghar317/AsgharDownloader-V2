@@ -51,10 +51,13 @@ def main():
           'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in execute and
           'anonymousRecoveryAttempted = true' in execute and 'value != null && isNoCookiesAttempt(value)' in execute and
           'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in execute)
-    check("VPN cookies get 45 seconds before anonymous fallback", 'COOKIE_WINDOW_MS = 45_000L' in download_policy and
+    check("VPN cookies get 70 seconds before anonymous fallback", 'COOKIE_WINDOW_MS = 70_000L' in download_policy and
           'COOKIE_RETRY_DELAY_MS = 10_000L' in download_policy and
           'shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)' in execute and
           'elapsedMs >= COOKIE_WINDOW_MS' in download_policy)
+    check("VPN anonymous startup has a bounded 70-second window without changing VPN-off", 'VPN_ANONYMOUS_WINDOW_MS = 70_000L' in download_policy and
+          'YoutubeDownloadPolicy.retryVpnAnonymous(activeVpn, source, f.transferStarted, anonymousElapsed(), code)' in execute and
+          'else -> DIRECT_TIMEOUT_MS' in download_policy)
     check("age checks are excluded from bot retries", '!age && (explicitBot' in policy and
           'age -> YoutubeErrorCode.AGE_RESTRICTED' in policy)
     check("cookie retries are spaced and pause-aware", 'retry = true' in execute and 'waitForRetry(delay)' in execute and

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ displays its own splash before the Activity can draw.
+         Suppress its icon-only image; the app then draws one complete splash. -->
+    <style name="Theme.AsgharDownloader.Starting" parent="Theme.AsgharDownloader">
+        <item name="android:windowSplashScreenBackground">#0A1429</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

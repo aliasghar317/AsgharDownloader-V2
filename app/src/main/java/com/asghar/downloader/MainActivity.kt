@@ -40,6 +40,11 @@ class MainActivity : AppCompatActivity() {
     private var engineReady = false
     private val liveTextStyler = LiveTextStyler()
     private var suppressSharePopups = false
+    private var startupSplash: View? = null
+    private var startupCredit: android.widget.TextView? = null
+    private var startupOrnament: android.widget.TextView? = null
+    private var startupAnnouncementsPending = false
+    private var activityResumed = false
 
     /**
      * True while the tap on the button of the download is still being
@@ -50,6 +55,7 @@ class MainActivity : AppCompatActivity() {
     // The engine is checked and updated on its own thread, so that the home
     // screen never waits for a download of 3 MB.
     private val engineExecutor = Executors.newSingleThreadExecutor()
+    private val updateExecutor = Executors.newSingleThreadExecutor()
 
     // The date is read on its own thread. The update thread can be busy
     // for minutes with a download of 3 MB, and the date must not wait for
@@ -102,6 +108,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
         EdgeToEdge.apply(binding.root)
         makeTheBarsTransparent()
+        if (savedInstanceState == null) showStartupSplash()
 
         // The picture of the background is the ground of the screen, and
         // the words are put on the frames of that picture. Everything is
@@ -224,7 +231,7 @@ class MainActivity : AppCompatActivity() {
         val incomingShare = savedInstanceState == null && intent?.action == Intent.ACTION_SEND
         suppressSharePopups = incomingShare || savedInstanceState?.getBoolean("share_popups_suppressed") == true
         if (incomingShare) acceptSharedIntent(intent)
-        if (!suppressSharePopups) showWelcomeDialog()
+        if (!suppressSharePopups && startupSplash == null) showWelcomeDialog()
         prepareEngine()
         refreshCookieHint()
         refreshEngineDate()
@@ -240,12 +247,13 @@ class MainActivity : AppCompatActivity() {
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
                     applyRemoteSettings()
+                    updateStartupCredit()
                     // The message and the small window are shown now, when
                     // the settings that were on the phone have been
                     // replaced by the ones from the internet. They are
                     // shown once each, so that the same one does not come
                     // back every time the app is opened.
-                    if (!suppressSharePopups) {
+                    if (!suppressSharePopups && startupSplash == null && !startupAnnouncementsPending) {
                         showRemoteMessage()
                         showRemotePopup()
                     }
@@ -254,7 +262,7 @@ class MainActivity : AppCompatActivity() {
         }
         settingsListener?.let { RemoteConfig.addSettingsListener(it) }
         RemoteConfig.refresh(this)
-        if (!suppressSharePopups) {
+        if (!suppressSharePopups && startupSplash == null) {
             showRemoteMessage()
             showRemotePopup()
         }
@@ -262,6 +270,52 @@ class MainActivity : AppCompatActivity() {
         // place they come from is in the settings file and that file is
         // still being read.
         mainHandler.postDelayed({ refreshCookiesFromInternet() }, 6000L)
+    }
+
+    /** Opening artwork is time-bounded and never blocks engine initialization. */
+    private fun showStartupSplash() {
+        val overlay = layoutInflater.inflate(R.layout.view_startup_splash, binding.homeRoot, false)
+        startupSplash = overlay
+        // Keep the splash above elevated home-screen controls without changing them.
+        overlay.elevation = 100f * resources.displayMetrics.density
+        startupCredit = overlay.findViewById(R.id.startupCredit)
+        startupOrnament = overlay.findViewById(R.id.startupOrnament)
+        startupAnnouncementsPending = true
+        binding.homeRoot.addView(overlay, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        updateStartupCredit()
+        // Start the timer after the overlay is laid out so it is actually visible.
+        overlay.post {
+            mainHandler.postDelayed({
+                if (!isFinishing && !isDestroyed && startupSplash === overlay) {
+                    binding.homeRoot.removeView(overlay)
+                    startupSplash = null
+                    startupCredit = null
+                    startupOrnament = null
+                    showPendingStartupAnnouncements()
+                }
+            }, 2_000L)
+        }
+    }
+
+    private fun updateStartupCredit() {
+        val view = startupCredit ?: return
+        view.text = RemoteConfig.screenText(this, "splash", "developer_credit", "Developed By Ali Asghar Jatoi").replace(Regex("\\s+"), " ").trim()
+        liveTextStyler.apply(view, RemoteConfig.textStyle(this, "splash", "developer_credit"))
+        startupOrnament?.let { ornament ->
+            ornament.text = RemoteConfig.screenText(this, "splash", "credit_ornament", "────────── ✦ ──────────").replace(Regex("\\s+"), " ").trim()
+            liveTextStyler.apply(ornament, RemoteConfig.textStyle(this, "splash", "credit_ornament"))
+        }
+    }
+
+    private fun showPendingStartupAnnouncements() {
+        if (!activityResumed || !startupAnnouncementsPending || startupSplash != null || isFinishing || isDestroyed) return
+        startupAnnouncementsPending = false
+        if (!suppressSharePopups) {
+            showWelcomeDialog()
+            showRemoteMessage()
+            showRemotePopup()
+        }
     }
 
     /**
@@ -587,7 +641,15 @@ class MainActivity : AppCompatActivity() {
             "tagline" to binding.tvTagline, "footer" to binding.tvFooterTagline,
             "engine_subtitle" to binding.tvYtDlpSub, "cookies_subtitle" to binding.tvCookiesHint
         )
-        for ((key, view) in styled) liveTextStyler.apply(view, RemoteConfig.textStyle(this, "home", key))
+        for ((key, view) in styled) {
+            val style = RemoteConfig.textStyle(this, "home", key)
+            val corrected = when (key) {
+                "update" -> style.copy(offsetYDp = if (style.offsetYDp == 0f) 0.5f else style.offsetYDp)
+                "cookies_subtitle" -> style.copy(offsetXDp = if (style.offsetXDp == 0f) -1.5f else style.offsetXDp)
+                else -> style
+            }
+            liveTextStyler.apply(view, corrected)
+        }
     }
 
     /**
@@ -830,6 +892,16 @@ class MainActivity : AppCompatActivity() {
         params.leftMargin = textLeft
         params.width = (textRight - textLeft).coerceAtLeast(1)
         view.layoutParams = params
+        // Text stays at the right of the pill, but the whole visible pill is tappable.
+        box.post {
+            if (view.parent === box) {
+                val hit = android.graphics.Rect()
+                view.getHitRect(hit)
+                hit.left = (rect[0] + HomeBgSpec.UPDATE_L * width).toInt()
+                hit.right = (rect[0] + HomeBgSpec.UPDATE_R * width).toInt()
+                box.touchDelegate = android.view.TouchDelegate(hit, view)
+            }
+        }
 
         view.typeface = BrandTypefaces.bold(this)
         view.gravity = android.view.Gravity.CENTER
@@ -1333,6 +1405,7 @@ class MainActivity : AppCompatActivity() {
         // The thread that reads the engine is not needed any more when the
         // screen is gone, and it would keep the screen alive otherwise.
         engineExecutor.shutdownNow()
+        updateExecutor.shutdownNow()
         dateExecutor.shutdownNow()
         mainHandler.removeCallbacks(dateRunnable)
         mainHandler.removeCallbacksAndMessages(null)
@@ -1353,10 +1426,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
+        showPendingStartupAnnouncements()
         // The cookie sets can be changed on the cookies screen, so the hint on
         // the home screen is refreshed every time the app comes back to front.
         refreshCookieHint()
         if (DownloadService.isVpnConnected(this)) refreshCookiesFromInternet()
+    }
+
+    override fun onPause() {
+        activityResumed = false
+        super.onPause()
     }
 
     override fun onStart() {
@@ -1387,16 +1467,23 @@ class MainActivity : AppCompatActivity() {
      * shown in the log of the app and on the Downloads screen.
      */
     private fun refreshEngineDate() {
-        engineDate = "Checking…"
-        showEngineLine()
+        if (engineDate.isBlank()) {
+            engineDate = "Checking…"
+            showEngineLine()
+        }
         dateExecutor.execute {
             val date = YoutubeDLManager.installedEngineDateOnly(this)
             val build = YoutubeDLManager.installedEngineBuild(this)
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
-                    engineDate = if (date.isNullOrBlank()) "Date unknown" else date
+                    val nextDate = if (!date.isNullOrBlank()) date
+                        else if (engineDate.isBlank() || engineDate == "Checking…") "Date unknown"
+                        else engineDate
+                    if (nextDate != engineDate) {
+                        engineDate = nextDate
+                        showEngineLine()
+                    }
                     engineBuild = build
-                    showEngineLine()
                 }
             }
         }
@@ -1412,21 +1499,7 @@ class MainActivity : AppCompatActivity() {
      * When it is the newest one, the date and the word are enough.
      */
     private fun showEngineLine() {
-        val date = engineDate
-        val word = engineMarkWord
-        val build = engineBuild
-        val text = when {
-            // The engine on the phone is the newest one: the date and the
-            // word are enough.
-            word.isBlank() -> date
-            word == LATEST_WORD -> "$date · $word"
-            // The engine on the phone is older: the number of the build
-            // is shown as well, so that the person can see which one it
-            // is.
-            build.isBlank() -> "$date · $word"
-            else -> "$date · $build · $word"
-        }
-        binding.tvYtDlpDate.text = text
+        binding.tvYtDlpDate.text = engineDate
     }
 
     /**
@@ -1491,15 +1564,19 @@ class MainActivity : AppCompatActivity() {
         binding.btnUpdateYtDlpMain.isEnabled = false
         binding.btnUpdateYtDlpMain.alpha = 0.5f
         Toast.makeText(this, RemoteConfig.uiText(this, "Update in progress…"), Toast.LENGTH_SHORT).show()
-        engineExecutor.execute {
-            val result = YoutubeDLManager.updateToLatest(this)
-            val date = YoutubeDLManager.installedEngineDate(this)
+        updateExecutor.execute {
+            val result = runCatching { YoutubeDLManager.updateToLatest(this) }
+                .getOrDefault(YoutubeDLManager.UpdateResult.FAILED)
+            val date = runCatching { YoutubeDLManager.installedEngineDate(this) }.getOrNull()
+            // The full date can include a dot and nightly build; only the short date
+            // belongs in the narrow home-screen field. Keep full details in the toast.
+            val homeDate = runCatching { YoutubeDLManager.installedEngineDateOnly(this) }.getOrNull()
             mainHandler.post {
                 updateRunning = false
                 if (!isFinishing && !isDestroyed) {
                     binding.btnUpdateYtDlpMain.isEnabled = true
                     binding.btnUpdateYtDlpMain.alpha = 1f
-                    engineDate = if (date.isNullOrBlank()) "Date unknown" else date
+                    engineDate = if (homeDate.isNullOrBlank()) "Date unknown" else homeDate
                     showEngineLine()
                     // The mark next to the date is put right again, so
                     // that it shows the state of the engine that is on the
@@ -1511,7 +1588,7 @@ class MainActivity : AppCompatActivity() {
                         YoutubeDLManager.UpdateResult.ALREADY_LATEST ->
                             "yt-dlp is already up to date ($date)."
                         YoutubeDLManager.UpdateResult.DEFERRED ->
-                            "A download or cookie check is running. Try updating after it finishes."
+                            "A download, cookie check or engine update is running. Try again after it finishes."
                         YoutubeDLManager.UpdateResult.NO_INTERNET ->
                             "No internet connection. Connect and try again."
                         YoutubeDLManager.UpdateResult.GITHUB_UNREACHABLE ->

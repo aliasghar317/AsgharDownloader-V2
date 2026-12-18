@@ -1516,7 +1516,7 @@ object YoutubeDLManager {
         if (!RemoteConfig.ytdlpShowBuild(app)) return date
         val buildNumber = version.split(".").getOrNull(3)
         if (buildNumber.isNullOrBlank()) return date
-        return "$date · $buildNumber"
+        return "$date $buildNumber"
     }
 
     /**

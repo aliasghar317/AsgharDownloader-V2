@@ -643,11 +643,9 @@ class MainActivity : AppCompatActivity() {
         )
         for ((key, view) in styled) {
             val style = RemoteConfig.textStyle(this, "home", key)
-            // Offsets are relative to the picture. Keep JSON offsets additive so cached
-            // settings from earlier APKs do not cancel the corrected baseline.
             val corrected = when (key) {
-                "update" -> style.copy(offsetXDp = style.offsetXDp - 1f, offsetYDp = style.offsetYDp + 0.5f)
-                "cookies_subtitle" -> style.copy(offsetXDp = style.offsetXDp - 1.5f)
+                "update" -> style.copy(offsetYDp = if (style.offsetYDp == 0f) 0.5f else style.offsetYDp)
+                "cookies_subtitle" -> style.copy(offsetXDp = if (style.offsetXDp == 0f) -1.5f else style.offsetXDp)
                 else -> style
             }
             liveTextStyler.apply(view, corrected)
@@ -1494,21 +1492,7 @@ class MainActivity : AppCompatActivity() {
      * When it is the newest one, the date and the word are enough.
      */
     private fun showEngineLine() {
-        val date = engineDate
-        val word = engineMarkWord
-        val build = engineBuild
-        val text = when {
-            // The engine on the phone is the newest one: the date and the
-            // word are enough.
-            word.isBlank() -> date
-            word == LATEST_WORD -> "$date $word"
-            // The engine on the phone is older: the number of the build
-            // is shown as well, so that the person can see which one it
-            // is.
-            build.isBlank() -> "$date $word"
-            else -> "$date $build $word"
-        }
-        binding.tvYtDlpDate.text = text
+        binding.tvYtDlpDate.text = engineDate
     }
 
     /**

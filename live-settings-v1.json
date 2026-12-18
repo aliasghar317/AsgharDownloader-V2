@@ -48,7 +48,7 @@
         "text": "Update",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0,
+        "move_y_dp": 0.5,
         "built_in_size_sp": 8.5
       },
       "engine_latest": {
@@ -81,7 +81,7 @@
       "cookies_subtitle": {
         "text": "Enjoy Fast Downloads",
         "size_sp": null,
-        "move_x_dp": 0,
+        "move_x_dp": -1.5,
         "move_y_dp": 0,
         "built_in_size_sp": 7
       },
@@ -700,7 +700,7 @@
     },
     "ytdlp": {
       "interval_minutes": 30,
-      "show_build": true,
+      "show_build": false,
       "auto_on_metered": true,
       "auto_on_vpn": true
     },

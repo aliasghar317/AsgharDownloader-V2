@@ -321,9 +321,9 @@ def main():
     check("the home date after manual updates does not show the full version separator",
           "val homeDate = runCatching { YoutubeDLManager.installedEngineDateOnly(this) }" in main_kt_src and
           'engineDate = if (homeDate.isNullOrBlank()) "Date unknown" else homeDate' in main_kt_src)
-    check("update and cookies subtitle have fractional baseline corrections and keep JSON offsets",
-          'style.copy(offsetXDp = style.offsetXDp - 1f, offsetYDp = style.offsetYDp + 0.5f)' in main_kt_src and
-          'style.copy(offsetXDp = style.offsetXDp - 1.5f)' in main_kt_src)
+    check("update and cookies subtitle have fractional JSON and fallback corrections without horizontal shift on update",
+          'style.copy(offsetYDp = if (style.offsetYDp == 0f) 0.5f else style.offsetYDp)' in main_kt_src and
+          'style.copy(offsetXDp = if (style.offsetXDp == 0f) -1.5f else style.offsetXDp)' in main_kt_src)
 
     print("5f2) the engine is brought up to date again and again")
     # The time of the last check used to be written before the update, so

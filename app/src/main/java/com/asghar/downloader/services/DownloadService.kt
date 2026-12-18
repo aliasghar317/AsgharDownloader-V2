@@ -75,7 +75,7 @@ class DownloadService : Service() {
         private const val LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS =
             "youtube:player_client=web_embedded;player_skip=configs,initial_data"
         private const val COOKIE_YOUTUBE_CLIENTS = "tv_downgraded"
-        private const val V3_FULL_COOKIE_SUFFIX = ":v3-full"
+        private const val V3_FULL_COOKIE_SUFFIX = ":v3-full-selector68"
         private const val COOKIE_RECOVERY_SUFFIX = YoutubeCookieRoutes.RECOVERY_SUFFIX
         private const val COOKIE_JSLESS_SUFFIX = YoutubeCookieRoutes.JSLESS_SUFFIX
         private const val COOKIE_TV_SUFFIX = YoutubeCookieRoutes.TV_SUFFIX
@@ -1370,10 +1370,12 @@ class DownloadService : Service() {
                             240 -> "bestvideo[height=240]+bestaudio/best[height=240]"
                             else -> "bestvideo[height=720]+bestaudio/best[height=720]"
                         }
-                        // Only the cookie route can try a format whose height is
-                        // unknown. The final file is checked before it is published.
+                        // Restore Build 68's full cookie selector, including progressive and
+                        // unknown-height streams. The finished file is verified before publish;
+                        // its resolution can differ from the preferred sort height.
                         val selectedFormat = if (cookieFile != null)
-                            "$selector/bestvideo[height=?$h]+bestaudio/best[height=?$h]" else selector
+                            "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b"
+                        else selector
                         request.addOption("-f", selectedFormat)
                         request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                     }
@@ -1415,11 +1417,9 @@ class DownloadService : Service() {
             // V3 full-route retry options for cookies; anonymous/direct stays unchanged.
             request.addOption("--retries", if (cookieFile != null) "20" else "3")
             request.addOption("--fragment-retries", if (cookieFile != null) "20" else "3")
-            if (cookieFile == null) {
-                request.addOption("--file-access-retries", "0")
-                request.addOption("--extractor-retries", "0")
-                request.addOption("--retry-sleep", "0")
-            }
+            request.addOption("--file-access-retries", "0")
+            request.addOption("--extractor-retries", "0")
+            request.addOption("--retry-sleep", "0")
             request.addOption("--socket-timeout", if (cookieFile != null) "30" else YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())
         }
         request.addOption("--concurrent-fragments", "4")

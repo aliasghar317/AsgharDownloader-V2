@@ -108,7 +108,7 @@ def main():
           parsed_full.get('player_client') == ['web', 'tv_samsung'] and
           parsed_full.get('player_skip') == ['initial_data'])
     check('new full cookie route never resumes an old standalone Samsung manifest',
-          'V3_FULL_COOKIE_SUFFIX = ":v3-full-selector68"' in service and
+          'V3_FULL_COOKIE_SUFFIX = ":v3-full-quality73"' in service and
           'value == selection.route + V3_FULL_COOKIE_SUFFIX' in service)
     check('V3 full retry and socket settings apply to cookies only',
           'request.addOption("--retries", if (cookieFile != null) "20" else "3")' in service and
@@ -126,18 +126,22 @@ def main():
     check('other or unknown heights are not substituted', not choose(360) and not choose(None))
     check('all platforms enforce an explicit height', 'bestvideo[height=720]+bestaudio/best[height=720]' in service and
           'best[height=$h][protocol^=http]' in service and 'best[height=$h][vcodec!=none]' in service)
-    # This is the exact Build 68 full selector. Unlike the direct selector it can
-    # choose a different or unknown height, so final media verification is mandatory.
-    build68 = 'bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b'
-    cookie_selector = engine.build_format_selector(build68)
-    def choose_cookie(height):
-        fixture = {'formats': [{'format_id': 'fixture', 'ext': 'mp4', 'vcodec': 'avc1',
-                                'acodec': 'mp4a', 'height': height, 'url': 'https://example.invalid/video'}],
+    def candidates(height):
+        return (f'bv*[height={height}][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/'
+                f'bv*[height={height}][ext=mp4]+ba[ext=m4a]/'
+                f'b[height={height}][ext=mp4]/bv*[height={height}]+ba/b[height={height}]')
+    cookie_selector = engine.build_format_selector(candidates('720') + '/' + candidates('?720'))
+    def choose_cookie(heights):
+        fixture = {'formats': [{'format_id': str(i), 'ext': 'mp4', 'vcodec': 'avc1',
+                                'acodec': 'mp4a', 'height': height, 'url': 'https://example.invalid/video'}
+                               for i, height in enumerate(heights)],
                    'incomplete_formats': False, 'has_merged_format': False}
         return list(cookie_selector(fixture))
-    check('Build 68 selector accepts progressive unknown-height and known streams',
-          build68 in service and bool(choose_cookie(None)) and bool(choose_cookie(720)))
-    check('Build 68 selector can choose a wrong height, so verification must reject it', bool(choose_cookie(360)))
+    check('cookie selector tries exact height before unknown and never known wrong height',
+          'candidates("$h") + "/" + candidates("?$h")' in service and
+          not choose_cookie([480]) and bool(choose_cookie([None])) and
+          choose_cookie([None, 720])[0]['height'] == 720 and
+          choose_cookie([480, 720])[0]['height'] == 720)
     check('The cookie route result is verified before publishing and rejects wrong or unreadable height',
           'METADATA_KEY_VIDEO_HEIGHT' in service and 'VideoQualityPolicy.matches(quality, actualHeight)' in service and
           service.index('VideoQualityPolicy.matches(quality, actualHeight)') < service.index('DownloadStorage.publishDownloadedFile') and

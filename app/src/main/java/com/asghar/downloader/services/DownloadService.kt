@@ -75,7 +75,7 @@ class DownloadService : Service() {
         private const val LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS =
             "youtube:player_client=web_embedded;player_skip=configs,initial_data"
         private const val COOKIE_YOUTUBE_CLIENTS = "tv_downgraded"
-        private const val V3_FULL_COOKIE_SUFFIX = ":v3-full-selector68"
+        private const val V3_FULL_COOKIE_SUFFIX = ":v3-full-quality73"
         private const val COOKIE_RECOVERY_SUFFIX = YoutubeCookieRoutes.RECOVERY_SUFFIX
         private const val COOKIE_JSLESS_SUFFIX = YoutubeCookieRoutes.JSLESS_SUFFIX
         private const val COOKIE_TV_SUFFIX = YoutubeCookieRoutes.TV_SUFFIX
@@ -1370,12 +1370,17 @@ class DownloadService : Service() {
                             240 -> "bestvideo[height=240]+bestaudio/best[height=240]"
                             else -> "bestvideo[height=720]+bestaudio/best[height=720]"
                         }
-                        // Restore Build 68's full cookie selector, including progressive and
-                        // unknown-height streams. The finished file is verified before publish;
-                        // its resolution can differ from the preferred sort height.
-                        val selectedFormat = if (cookieFile != null)
-                            "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b"
-                        else selector
+                        // Prefer every known exact-height option before unknown metadata.
+                        // Build 68's unfiltered codec-first alternatives could choose 480p
+                        // before seeing an available 720p stream. Keep its broad stream
+                        // combinations, but never choose a known different height.
+                        val selectedFormat = if (cookieFile != null) {
+                            fun candidates(filter: String): String =
+                                "bv*[height=$filter][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/" +
+                                "bv*[height=$filter][ext=mp4]+ba[ext=m4a]/" +
+                                "b[height=$filter][ext=mp4]/bv*[height=$filter]+ba/b[height=$filter]"
+                            candidates("$h") + "/" + candidates("?$h")
+                        } else selector
                         request.addOption("-f", selectedFormat)
                         request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                     }

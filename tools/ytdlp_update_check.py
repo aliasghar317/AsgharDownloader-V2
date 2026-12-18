@@ -318,6 +318,13 @@ def main():
     check("manual update is not queued behind cookie refresh", "updateExecutor.execute" in main_kt_src)
     check("metered updates are configurable", "RemoteConfig.ytdlpAutoOnMetered(app)" in src)
 
+    check("the home date after manual updates does not show the full version separator",
+          "val homeDate = runCatching { YoutubeDLManager.installedEngineDateOnly(this) }" in main_kt_src and
+          'engineDate = if (homeDate.isNullOrBlank()) "Date unknown" else homeDate' in main_kt_src)
+    check("update and cookies subtitle have fractional baseline corrections and keep JSON offsets",
+          'style.copy(offsetXDp = style.offsetXDp - 1f, offsetYDp = style.offsetYDp + 0.5f)' in main_kt_src and
+          'style.copy(offsetXDp = style.offsetXDp - 1.5f)' in main_kt_src)
+
     print("5f2) the engine is brought up to date again and again")
     # The time of the last check used to be written before the update, so
     # a single download that did not make it kept the engine from being

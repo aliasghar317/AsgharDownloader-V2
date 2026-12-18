@@ -641,7 +641,17 @@ class MainActivity : AppCompatActivity() {
             "tagline" to binding.tvTagline, "footer" to binding.tvFooterTagline,
             "engine_subtitle" to binding.tvYtDlpSub, "cookies_subtitle" to binding.tvCookiesHint
         )
-        for ((key, view) in styled) liveTextStyler.apply(view, RemoteConfig.textStyle(this, "home", key))
+        for ((key, view) in styled) {
+            val style = RemoteConfig.textStyle(this, "home", key)
+            // Offsets are relative to the picture. Keep JSON offsets additive so cached
+            // settings from earlier APKs do not cancel the corrected baseline.
+            val corrected = when (key) {
+                "update" -> style.copy(offsetXDp = style.offsetXDp - 1f, offsetYDp = style.offsetYDp + 0.5f)
+                "cookies_subtitle" -> style.copy(offsetXDp = style.offsetXDp - 1.5f)
+                else -> style
+            }
+            liveTextStyler.apply(view, corrected)
+        }
     }
 
     /**
@@ -1567,12 +1577,15 @@ class MainActivity : AppCompatActivity() {
             val result = runCatching { YoutubeDLManager.updateToLatest(this) }
                 .getOrDefault(YoutubeDLManager.UpdateResult.FAILED)
             val date = runCatching { YoutubeDLManager.installedEngineDate(this) }.getOrNull()
+            // The full date can include a dot and nightly build; only the short date
+            // belongs in the narrow home-screen field. Keep full details in the toast.
+            val homeDate = runCatching { YoutubeDLManager.installedEngineDateOnly(this) }.getOrNull()
             mainHandler.post {
                 updateRunning = false
                 if (!isFinishing && !isDestroyed) {
                     binding.btnUpdateYtDlpMain.isEnabled = true
                     binding.btnUpdateYtDlpMain.alpha = 1f
-                    engineDate = if (date.isNullOrBlank()) "Date unknown" else date
+                    engineDate = if (homeDate.isNullOrBlank()) "Date unknown" else homeDate
                     showEngineLine()
                     // The mark next to the date is put right again, so
                     // that it shows the state of the engine that is on the

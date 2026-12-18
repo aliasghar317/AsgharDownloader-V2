@@ -134,3 +134,11 @@ continuous background jobs. Older APKs do not support these switches.
 Build 62 anchors the splash credit group 3dp above the usable bottom edge.
 The ornament text, size and per-item offsets remain adjustable in JSON; the
 70-second VPN startup windows are built-in, not remote settings.
+
+### Home update and cookies subtitle (build 63+)
+
+`screens.home.update` and `screens.home.cookies_subtitle` use their existing
+text/size/offset entries. Their offsets are relative to the adjusted built-in
+positions (update text 1dp left, 0.5dp down; subtitle 1.5dp left). The update
+refresh-arrow graphic is part of the background image and is not independently
+positionable through these text settings.

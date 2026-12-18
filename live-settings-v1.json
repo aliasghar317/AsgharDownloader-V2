@@ -209,7 +209,7 @@
         "text": "Downloading…",
         "size_sp": 7.0,
         "move_x_dp": 0,
-        "move_y_dp": 0,
+        "move_y_dp": 1,
         "built_in_size_sp": 8.5
       }
     },
@@ -712,7 +712,7 @@
     "folder_count_and_size": {
       "size_sp": 7.5,
       "move_x_dp": 0,
-      "move_y_dp": 0,
+      "move_y_dp": 1,
       "built_in_size_sp": 8.5
     },
     "download_title": {

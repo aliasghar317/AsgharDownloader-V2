@@ -547,11 +547,11 @@
     },
     "splash": {
       "developer_credit": {
-        "text": "Developed by\nAli Asghar Jatoi",
+        "text": "Developed By Ali Asghar Jatoi",
         "size_sp": null,
         "move_x_dp": 0,
         "move_y_dp": 0,
-        "built_in_size_sp": 22
+        "built_in_size_sp": 18
       }
     }
   },

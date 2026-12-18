@@ -54,7 +54,14 @@ assert config['screens']['download_progress']['connecting_to_server']['text'] ==
 assert '"connecting_to_server"' in adapter
 assert 'RemoteConfig.downloadsStatus(this@PlatformVideosActivity, "not_open")' in folder_items
 
-assert config['screens']['splash']['developer_credit']['text'] == 'Developed by\nAli Asghar Jatoi'
+assert config['screens']['splash']['developer_credit']['text'] == 'Developed By Ali Asghar Jatoi'
 assert 'RemoteConfig.screenText(this, "splash", "developer_credit"' in home
 assert 'RemoteConfig.textStyle(this, "splash", "developer_credit")' in home
 assert '}, 2_000L)' in home and 'startupSplash == null' in home
+
+splash_layout = (root / 'app/src/main/res/layout/view_startup_splash.xml').read_text()
+splash_view = (root / 'app/src/main/java/com/asghar/downloader/views/SplashCreditTextView.kt').read_text()
+splash_theme = (root / 'app/src/main/res/values-v31/themes.xml').read_text()
+assert 'android:maxLines="1"' in splash_layout and 'android:autoSizeTextType="uniform"' in splash_layout
+assert 'setShadowLayer' not in splash_view and 'Paint.Style.STROKE' in splash_view
+assert 'android:windowSplashScreenAnimatedIcon' in splash_theme and '@android:color/transparent' in splash_theme

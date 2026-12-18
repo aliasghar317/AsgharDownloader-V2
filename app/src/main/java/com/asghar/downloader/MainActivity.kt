@@ -296,7 +296,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateStartupCredit() {
         val view = startupCredit ?: return
-        view.text = RemoteConfig.screenText(this, "splash", "developer_credit", "Developed by\nAli Asghar Jatoi")
+        view.text = RemoteConfig.screenText(this, "splash", "developer_credit", "Developed By Ali Asghar Jatoi").replace(Regex("\\s+"), " ").trim()
         liveTextStyler.apply(view, RemoteConfig.textStyle(this, "splash", "developer_credit"))
     }
 

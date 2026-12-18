@@ -6,43 +6,50 @@
         "text": "DOWNLOAD",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 24.0
       },
       "quality": {
         "text": "SELECT QUALITY",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 14
       },
       "url_hint": {
         "text": "Paste video link here...",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 15.0
       },
       "whatsapp": {
         "text": "WhatsApp",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 13.0
       },
       "downloads": {
         "text": "Downloads",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 13.0
       },
       "telegram": {
         "text": "Telegram",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 13.0
       },
       "update": {
         "text": "Update",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
       },
       "engine_latest": {
         "text": "Latest"
@@ -54,25 +61,39 @@
         "text": "Fast • Secure • Premium",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 12.5
       },
       "footer": {
         "text": "Download Anything, Anytime...",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 15.0
       },
       "engine_subtitle": {
         "text": "Last Updated",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
       },
       "cookies_subtitle": {
         "text": "Enjoy Fast Downloads",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 7
+      },
+      "brand_first": {
+        "text": "Asghar",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 21
+      },
+      "brand_second": {
+        "text": "Downloader"
       }
     },
     "downloads": {
@@ -80,7 +101,8 @@
         "text": "Downloads",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 22.5
       },
       "videos_title": "Videos",
       "cookies": "Cookies:",
@@ -89,31 +111,36 @@
         "text": "No downloads yet",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 15.0
       },
       "pause": {
         "text": "Pause",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
       },
       "resume": {
         "text": "Resume",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 8
       },
       "play": {
         "text": "Play",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
       },
       "retry": {
         "text": "Retry",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
       },
       "delete": "Delete",
       "delete_title": "Delete download?",
@@ -124,7 +151,8 @@
         "text": "Download starting…",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 15.0
       }
     },
     "download_status": {
@@ -132,32 +160,37 @@
         "text": "Paused",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
       },
       "failed": {
         "text": "Failed",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
       },
       "watched": {
         "text": "watched",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
       },
       "not_open": "Not open",
       "finished": {
         "text": "Finished",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
       },
       "cancelled": {
         "text": "Cancelled",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
       }
     },
     "folders": {
@@ -165,19 +198,22 @@
         "text": "Downloading",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 18.5
       },
       "downloaded": {
         "text": "Downloaded",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 17
       },
       "available": {
         "text": "available",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 7.0
       },
       "videos": "Videos",
       "audios": "Audios",
@@ -186,7 +222,8 @@
         "text": "Open",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 9.5
       }
     },
     "cookies": {
@@ -194,80 +231,93 @@
         "text": "YouTube Cookies",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 18.0
       },
       "your_sets": {
         "text": "Your cookie sets",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 13.0
       },
       "how_to": {
         "text": "How to get cookies:",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 13.0
       },
       "no_custom_sets": {
         "text": "No custom sets yet. Import a file or paste cookies below to create one.",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 12.0
       },
       "default_set": {
         "text": "Built-in cookies",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 13.0
       },
       "default_active": "Cookies Active",
       "restore_default": {
         "text": "Restore built-in",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 12.0
       },
       "remove_default": {
         "text": "Remove built-in",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 12.0
       },
       "save": {
         "text": "Save",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 13.0
       },
       "clear": {
         "text": "Clear",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 13.0
       },
       "import": {
         "text": "Import file",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 13.0
       },
       "paste": {
         "text": "Paste cookies",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 12.0
       },
       "set_name_hint": {
         "text": "Set name (for example: Home, VPN, Work)",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 13.0
       },
       "cookies_hint": {
         "text": "Paste the full Netscape cookies.txt export here, or tap Import file. Do not paste only one cookie.",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 11.0
       },
       "custom_active": "{name} active",
       "custom_expired": "{name} expired",
@@ -279,19 +329,22 @@
         "text": "Verify cookies",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 12.0
       },
       "vpn_explanation": {
         "text": "VPN-on downloads try cookies for up to 45 seconds when available. VPN-off downloads use fast direct mode without cookies. YouTube can block a VPN IP even with fresh cookies; import or paste your own Netscape set here if needed.",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 12.0
       },
       "import_explanation": {
         "text": "Import file saves immediately. Save is for pasted cookies. The expiry comes from the browser and can stay the same for the same session.",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 11.0
       }
     },
     "dialogs": {
@@ -306,19 +359,15 @@
         "text": "EQ",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 13.0
       },
       "speed": {
         "text": "1x",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
-      },
-      "audio": {
-        "text": "Sound",
-        "size_sp": null,
-        "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 13.0
       },
       "brand": "Asghar Downloader"
     },
@@ -327,7 +376,46 @@
         "text": "Duration",
         "size_sp": null,
         "move_x_dp": 0,
-        "move_y_dp": 0
+        "move_y_dp": 0,
+        "built_in_size_sp": 5.5
+      },
+      "file_size": {
+        "text": "File Size",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
+      }
+    },
+    "platforms": {
+      "facebook": "Facebook",
+      "youtube": "YouTube",
+      "tiktok": "TikTok",
+      "instagram": "Instagram",
+      "twitter": "Twitter",
+      "soundcloud": "SoundCloud"
+    },
+    "download_progress": {
+      "trying_without_cookies": {
+        "text": "Trying YouTube without cookies…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 9.0
+      },
+      "trying_with_cookies": {
+        "text": "Trying YouTube cookies…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 9.0
+      },
+      "downloading_directly": {
+        "text": "Downloading directly…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 9.0
       }
     }
   },

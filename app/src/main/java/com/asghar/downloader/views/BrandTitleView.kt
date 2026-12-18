@@ -35,8 +35,8 @@ class BrandTitleView @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private val scaledDensity = resources.displayMetrics.scaledDensity
 
-    private val FIRST = "Asghar"
-    private val SECOND = "Downloader"
+    private var FIRST = "Asghar"
+    private var SECOND = "Downloader"
 
     /**
      * The size of the name in the reference design.
@@ -47,7 +47,7 @@ class BrandTitleView @JvmOverloads constructor(
      * than it was the last time, and it is still shrunk when it does not
      * fit the place it is given.
      */
-    private val designSizeSp = 21f
+    private var designSizeSp = 21f
 
     /** The smallest the name is allowed to shrink to, so it stays legible. */
     private val minSizeSp = 12f
@@ -133,6 +133,21 @@ class BrandTitleView @JvmOverloads constructor(
         // The accessibility label of the line, so a screen reader reads the name.
         contentDescription = "AsgharDownloader"
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
+    /** Change the painted title without changing the surrounding artwork. */
+    fun setLiveTitle(first: String, second: String, sizeSp: Float?, xDp: Float, yDp: Float) {
+        val newSize = sizeSp ?: 21f
+        if (FIRST != first || SECOND != second || designSizeSp != newSize) {
+            FIRST = first
+            SECOND = second
+            designSizeSp = newSize
+            contentDescription = "$first $second"
+            requestLayout()
+            invalidate()
+        }
+        translationX = xDp * density
+        translationY = yDp * density
     }
 
     override fun onAttachedToWindow() {

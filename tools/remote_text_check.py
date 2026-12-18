@@ -26,7 +26,7 @@ for key, val in config['messages'].items():
     assert re.fullmatch(r'[a-z0-9_]+', key) and isinstance(val,str) and 0 < len(val) <= 240
     assert f' to "{key}"' in ids, key
 assert len(config['messages']) == ids.count(' to "')
-for group,source in [('home',home),('downloads',downloads+'\n'+adapter),('download_status',adapter),('folders',adapter),('cookies',cookies),('player',player),('folder_items',folder_items)]:
+for group,source in [('home',home),('downloads',downloads+'\n'+adapter),('download_status',adapter),('folders',adapter),('cookies',cookies),('player',player),('folder_items',folder_items),('download_progress',adapter)]:
     for key,item in config['screens'][group].items():
         if isinstance(item, dict) and 'size_sp' in item:
             assert all(field in item for field in ('text','size_sp','move_x_dp','move_y_dp'))
@@ -34,4 +34,5 @@ for group,source in [('home',home),('downloads',downloads+'\n'+adapter),('downlo
             assert f'"{key}"' in source, (group,key)
             assert 'liveTextStyler.apply(' in source
             assert item['size_sp'] is None and item['move_x_dp'] == item['move_y_dp'] == 0
+            assert isinstance(item['built_in_size_sp'], (int, float)) and item['built_in_size_sp'] > 0
 print('Fresh schema, stable message keys, foreground refresh, and declared style bindings checked.')

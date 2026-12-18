@@ -225,7 +225,11 @@ class DownloadsAdapter(
     private fun bindFolder(holder: FolderHolder, item: ListItem.FolderItem) {
         val boldFace = com.asghar.downloader.views.BrandTypefaces.bold(context)
         holder.name.typeface = boldFace
-        holder.name.text = item.platform
+        // Translate only the label: task grouping and platform identification stay unchanged.
+        val platformNames = listOf("Facebook", "YouTube", "TikTok", "Instagram", "Twitter", "SoundCloud")
+        val original = platformNames.firstOrNull { item.platform.startsWith("$it ") }
+        val shown = original?.let { RemoteConfig.screenText(context, "platforms", it.lowercase(), it) }
+        holder.name.text = if (original != null && shown != null) shown + item.platform.removePrefix(original) else item.platform
         holder.name.isSelected = true
 
         // Prefer stored totalBytes; if missing (older tasks), fall back to on-disk / published size.
@@ -345,7 +349,17 @@ class DownloadsAdapter(
         b.tvQualityBadge.typeface = boldFace
 
         fun statusStrip(text: String, failed: Boolean = false) {
-            val value = DownloadStatusText.forRow(text)
+            val progressKey = when (text.trim()) {
+                "Trying YouTube without cookies…" -> "trying_without_cookies"
+                "Trying YouTube cookies…" -> "trying_with_cookies"
+                "Downloading directly…" -> "downloading_directly"
+                else -> null
+            }
+            val value = if (progressKey == null) DownloadStatusText.forRow(text) else
+                RemoteConfig.screenText(context, "download_progress", progressKey, text)
+            liveTextStyler.apply(b.tvError, if (progressKey == null)
+                LiveTextStylePolicy.resolve(null, null, null)
+                else RemoteConfig.textStyle(context, "download_progress", progressKey))
             b.tvError.visibility = if (value.isBlank()) View.GONE else View.VISIBLE
             // Do not reset a running marquee on every 600 ms store refresh.
             if (b.tvError.text.toString() != value) b.tvError.text = value

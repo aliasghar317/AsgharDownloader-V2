@@ -705,11 +705,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         // have no word on them, so they are left alone.
         RemoteConfig.playerLabel(this, "eq")?.let { btnEqualizer.text = it }
         RemoteConfig.playerLabel(this, "speed")?.let { btnSpeed.text = it }
-        RemoteConfig.playerLabel(this, "audio")?.let { audioTitle.text = it }
         RemoteConfig.playerLabel(this, "brand")?.let { audioBrandTitle.setTitle(it) }
         liveTextStyler.apply(btnEqualizer, RemoteConfig.textStyle(this, "player", "eq"))
         liveTextStyler.apply(btnSpeed, RemoteConfig.textStyle(this, "player", "speed"))
-        liveTextStyler.apply(audioTitle, RemoteConfig.textStyle(this, "player", "audio"))
     }
 
     /**

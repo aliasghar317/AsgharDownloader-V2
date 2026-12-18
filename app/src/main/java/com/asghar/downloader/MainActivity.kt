@@ -1159,6 +1159,13 @@ class MainActivity : AppCompatActivity() {
             binding.btnOpenCookies.text = label
         }
 
+        val brandStyle = RemoteConfig.textStyle(this, "home", "brand_first")
+        binding.tvTitle.setLiveTitle(
+            RemoteConfig.label(this, "brand_first") ?: "Asghar",
+            RemoteConfig.label(this, "brand_second") ?: "Downloader",
+            brandStyle.sizeSp, brandStyle.offsetXDp, brandStyle.offsetYDp
+        )
+
         // 3) The list of the qualities.
         applyRemoteQualities()
 

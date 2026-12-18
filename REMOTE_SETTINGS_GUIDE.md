@@ -1,4 +1,4 @@
-# Live text: build 48 and later
+# Live text: build 49 and later
 
 The only live file for this build is `live-settings-v1.json` on `main`. It is a
 fresh schema: the app requires `schema_version` **2**, and does not read the
@@ -19,8 +19,8 @@ The `screens` section groups items by screen. For example:
 ```
 
 Change only the values: `text` is the displayed wording. On items with the
-other three fields, `size_sp` is an optional text size (8–32 sp, or `null` to
-keep the built-in size); `move_x_dp` is left/right and `move_y_dp` is up/down
+other three fields, `built_in_size_sp` shows the design size in sp. It is informational; some views shrink automatically to fit. `size_sp` is the optional override (5–32 sp, or `null` to
+keep the built-in responsive sizing); `move_x_dp` is left/right and `move_y_dp` is up/down
 (negative = left/up, positive = right/down; each between -16 and +16 dp).
 Out-of-range values are ignored. Offsets move the associated view and its tap
 target, not the background frame. Small fixed frames may clip large text or
@@ -55,3 +55,15 @@ retrofit those apps. The previous `main/remote-config.json` is removed on this
 branch as requested; older APKs that fall back to that path can be affected.
 Install and test this new build before sharing it. APK signing keys must match
 for in-place updates; back up app data before any uninstall.
+
+The one-line confirmation after starting a download is
+`screens.downloads.download_starting` (15 sp before overrides). The separate
+messages in `screens.download_progress` are the small status line inside the
+active download card, not the confirmation. Dynamic diagnostics and numbers
+are not replaced. `platforms` changes displayed names only; URL matching,
+grouping, and background selection still use the original platform names.
+Offsets start at zero relative to each view's existing responsive layout, not
+absolute screen coordinates. `built_in_size_sp` describes the built-in design,
+not a measurement from your phone; Android font scaling and fitting can change
+the actual rendered size. `null` for `size_sp` is deliberate: it leaves that
+responsive behavior intact until you enter a number.

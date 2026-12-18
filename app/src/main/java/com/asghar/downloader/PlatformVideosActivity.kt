@@ -74,7 +74,7 @@ class PlatformVideosActivity : AppCompatActivity() {
 
         val tvTitle = findViewById<TextView>(R.id.tvTitle)
         tvTitle.typeface = BrandTypefaces.bold(this)
-        tvTitle.text = platform
+        tvTitle.text = displayPlatformName(platform)
         tvTitle.isSelected = true
 
         val ids = intent.getStringArrayListExtra("TASK_IDS") ?: arrayListOf()
@@ -86,9 +86,18 @@ class PlatformVideosActivity : AppCompatActivity() {
         recycler.adapter = VideoListAdapter(ids, platform)
     }
 
+    private fun displayPlatformName(platform: String): String {
+        val original = listOf("Facebook", "YouTube", "TikTok", "Instagram", "Twitter", "SoundCloud")
+            .firstOrNull { platform.startsWith("$it ") } ?: return platform
+        return RemoteConfig.screenText(this, "platforms", original.lowercase(), original) + platform.removePrefix(original)
+    }
+
     private val remoteSettingsListener: () -> Unit = {
         runOnUiThread {
-            if (!isFinishing && !isDestroyed) findViewById<RecyclerView>(R.id.rvVideos).adapter?.notifyDataSetChanged()
+            if (!isFinishing && !isDestroyed) {
+                intent.getStringExtra("PLATFORM")?.let { findViewById<TextView>(R.id.tvTitle).text = displayPlatformName(it) }
+                findViewById<RecyclerView>(R.id.rvVideos).adapter?.notifyDataSetChanged()
+            }
         }
     }
 
@@ -159,7 +168,9 @@ class PlatformVideosActivity : AppCompatActivity() {
                 task.sizeLabel.replace(" ", "")
             } else ""
             holder.size.typeface = boldFace
-            holder.size.text = if (formattedSize.isNotBlank()) "File Size/$formattedSize" else "File Size/--"
+            val sizeLabel = RemoteConfig.screenText(this@PlatformVideosActivity, "folder_items", "file_size", "File Size")
+            holder.size.text = if (formattedSize.isNotBlank()) "$sizeLabel/$formattedSize" else "$sizeLabel/--"
+            liveTextStyler.apply(holder.size, RemoteConfig.textStyle(this@PlatformVideosActivity, "folder_items", "file_size"))
 
             // Line 3: Watch % with dynamic color coding (Red <= 10%, Orange <= 40%, Gold <= 70%, Green > 70%)
             val watched = task.watchedPercent.coerceIn(0, 100)

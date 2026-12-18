@@ -75,6 +75,7 @@ class DownloadService : Service() {
         private const val LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS =
             "youtube:player_client=web_embedded;player_skip=configs,initial_data"
         private const val COOKIE_YOUTUBE_CLIENTS = "tv_downgraded"
+        private const val V3_FULL_COOKIE_SUFFIX = ":v3-full"
         private const val COOKIE_RECOVERY_SUFFIX = YoutubeCookieRoutes.RECOVERY_SUFFIX
         private const val COOKIE_JSLESS_SUFFIX = YoutubeCookieRoutes.JSLESS_SUFFIX
         private const val COOKIE_TV_SUFFIX = YoutubeCookieRoutes.TV_SUFFIX
@@ -319,7 +320,7 @@ class DownloadService : Service() {
             }.orEmpty()
             val output = files.maxByOrNull { it.length() }
                 ?: throw IllegalStateException("No downloaded file was produced")
-            // Samsung sometimes omits height from the format list. For that cookie-only
+            // The cookie client can omit height from the format list. For that cookie-only
             // fallback, inspect the finished video before publishing or claiming success.
             if (youtube && youtubeSource != YoutubeCookieSource.NONE && quality != "mp3") {
                 val retriever = MediaMetadataRetriever()
@@ -453,7 +454,7 @@ class DownloadService : Service() {
         var intendedSource = selection.intendedSource
         var intendedName = selection.intendedName
         var retry = false
-        var cookieRecovery = ""
+        var cookieRecovery = V3_FULL_COOKIE_SUFFIX
         var anonymousRoute = NO_COOKIES
         var anonymousAttempted = false
         var anonymousRecoveryAttempted = false
@@ -537,7 +538,7 @@ class DownloadService : Service() {
             intended = selection.intendedProblem
             intendedSource = selection.intendedSource
             intendedName = selection.intendedName
-            cookieRecovery = ""
+            cookieRecovery = V3_FULL_COOKIE_SUFFIX
             retry = false
             anonymousRoute = NO_COOKIES
             anonymousAttempted = false
@@ -566,7 +567,7 @@ class DownloadService : Service() {
             val saved = YoutubeResumeCache.readRoute(workDir)
             val info = YoutubeResumeCache.infoRoute(workDir)
             fun matches(value: String?): Boolean = if (selection.source == YoutubeCookieSource.NONE)
-                value != null && isNoCookiesAttempt(value) else value == selection.route
+                value != null && isNoCookiesAttempt(value) else value == selection.route + V3_FULL_COOKIE_SUFFIX
             val usableInfo = info?.takeIf { matches(it) }?.let { route ->
                 YoutubeResumeCache.usable(workDir, videoId, route)?.let { route to it }
             }
@@ -574,7 +575,7 @@ class DownloadService : Service() {
             // Only a real manifest or a route remembered after bytes may be reused.
             val candidate = usableInfo?.first ?: saved?.takeIf { matches(it) }
             if (selection.source != YoutubeCookieSource.NONE && candidate != null) {
-                cookieRecovery = ""
+                cookieRecovery = V3_FULL_COOKIE_SUFFIX
             }
             return usableInfo?.second
         }
@@ -1369,7 +1370,7 @@ class DownloadService : Service() {
                             240 -> "bestvideo[height=240]+bestaudio/best[height=240]"
                             else -> "bestvideo[height=720]+bestaudio/best[height=720]"
                         }
-                        // Only the Samsung cookie route can try a format whose height is
+                        // Only the cookie route can try a format whose height is
                         // unknown. The final file is checked before it is published.
                         val selectedFormat = if (cookieFile != null)
                             "$selector/bestvideo[height=?$h]+bestaudio/best[height=?$h]" else selector
@@ -1411,13 +1412,15 @@ class DownloadService : Service() {
         } else {
             // YouTube retries are controlled by the service, only for cookies on a connected VPN.
             // Retry transient transfer failures without changing clients or cookie routes.
-            request.addOption("--retries", if (cookieFile != null) "2" else "3")
-            request.addOption("--fragment-retries", "3")
-            request.addOption("--file-access-retries", "0")
-            request.addOption("--extractor-retries", if (cookieFile != null) "1" else "0")
-            request.addOption("--retry-sleep", "0")
-            // Match V3 socket timeouts without changing the anonymous/direct request.
-            request.addOption("--socket-timeout", if (cookieFile != null) "15" else YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())
+            // V3 full-route retry options for cookies; anonymous/direct stays unchanged.
+            request.addOption("--retries", if (cookieFile != null) "20" else "3")
+            request.addOption("--fragment-retries", if (cookieFile != null) "20" else "3")
+            if (cookieFile == null) {
+                request.addOption("--file-access-retries", "0")
+                request.addOption("--extractor-retries", "0")
+                request.addOption("--retry-sleep", "0")
+            }
+            request.addOption("--socket-timeout", if (cookieFile != null) "30" else YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())
         }
         request.addOption("--concurrent-fragments", "4")
         if (quality != "mp3") {

@@ -90,11 +90,10 @@ def main():
           'vpn-off downloads use fast direct mode without cookies' in layout.lower() and 'import or paste your own netscape' in layout.lower())
 
     v3 = read('utils/YoutubeV3CookiePolicy.kt')
-    check('only Samsung is used for custom and default cookies',
-          'youtube:player_client=tv_samsung;player_skip=configs,initial_data' in v3 and
-          'web,tv_samsung' not in v3 and 'YoutubeV3CookiePolicy.args(cookieSet)' in service and
+    check('only the V3 full route is used for custom and default cookies',
+          'youtube:player_client=web,tv_samsung;player_skip=initial_data' in v3 and 'YoutubeV3CookiePolicy.args(cookieSet)' in service and
           'YoutubeV3CookiePolicy.args(suffix)' in verification and 'if (custom.usable)' in provider and 'if (default.usable)' in provider)
-    check('Samsung is bounded to two minutes before anonymous fallback',
+    check('V3 full route is bounded to two minutes before anonymous fallback',
           'FAST_TIMEOUT_MS = 120_000L' in v3 and 'YoutubeV3CookiePolicy.timeoutMs(cookieRecovery' in service and
           'shouldStartFull' not in service and 'YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in service)
 
@@ -103,6 +102,18 @@ def main():
         sys.path.insert(0, str(ARCHIVE))
     from yt_dlp import YoutubeDL, parse_options
     from yt_dlp.cookies import YoutubeDLCookieJar
+    full_args = constant(v3, 'FAST_ARGS')
+    parsed_full = parse_options(['--extractor-args', full_args]).ydl_opts['extractor_args']['youtube']
+    check('bundled yt-dlp parses exactly web and Samsung for cookie attempts',
+          parsed_full.get('player_client') == ['web', 'tv_samsung'] and
+          parsed_full.get('player_skip') == ['initial_data'])
+    check('new full cookie route never resumes an old standalone Samsung manifest',
+          'V3_FULL_COOKIE_SUFFIX = ":v3-full"' in service and
+          'value == selection.route + V3_FULL_COOKIE_SUFFIX' in service)
+    check('V3 full retry and socket settings apply to cookies only',
+          'request.addOption("--retries", if (cookieFile != null) "20" else "3")' in service and
+          'request.addOption("--fragment-retries", if (cookieFile != null) "20" else "3")' in service and
+          'request.addOption("--socket-timeout", if (cookieFile != null) "30" else YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())' in service)
     # The selected height must be present; unknown and other heights are not substitutes.
     engine = YoutubeDL({'quiet': True})
     selector = engine.build_format_selector('bestvideo[height=720]+bestaudio/best[height=720]')
@@ -122,10 +133,10 @@ def main():
                                 'acodec': 'mp4a', 'height': height, 'url': 'https://example.invalid/video'}],
                    'incomplete_formats': False, 'has_merged_format': False}
         return list(unknown_selector(fixture))
-    check('Samsung may try unknown height without choosing a known incorrect one',
+    check('The cookie route may try unknown height without choosing a known incorrect one',
           bool(choose_unknown(None)) and not choose_unknown(360) and
           'if (cookieFile != null)' in service and 'bestvideo[height=?$h]' in service)
-    check('Samsung result is verified before publishing and rejects wrong or unreadable height',
+    check('The cookie route result is verified before publishing and rejects wrong or unreadable height',
           'METADATA_KEY_VIDEO_HEIGHT' in service and 'VideoQualityPolicy.matches(quality, actualHeight)' in service and
           service.index('VideoQualityPolicy.matches(quality, actualHeight)') < service.index('DownloadStorage.publishDownloadedFile') and
           'output.delete()' in service)

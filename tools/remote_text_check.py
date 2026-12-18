@@ -33,7 +33,7 @@ for group,source in [('home',home),('downloads',downloads+'\n'+adapter),('downlo
             # Some action keys are selected dynamically in a when expression.
             assert f'"{key}"' in source, (group,key)
             assert 'liveTextStyler.apply(' in source
-            assert item['size_sp'] is None and item['move_x_dp'] == item['move_y_dp'] == 0
+            assert (item['size_sp'] is None or 5 <= item['size_sp'] <= 32) and -16 <= item['move_x_dp'] <= 16 and -16 <= item['move_y_dp'] <= 16
             assert isinstance(item['built_in_size_sp'], (int, float)) and item['built_in_size_sp'] > 0
 print('Fresh schema, stable message keys, foreground refresh, and declared style bindings checked.')
 
@@ -46,7 +46,7 @@ assert 'RemoteConfig.removeSettingsListener(settingsListener)' in welcome
 # Dynamic counts and sizes are values, not duplicated static text.
 for key, item in config['dynamic_layouts'].items():
     assert f'"{key}"' in adapter and 'dynamicStyle(' in adapter
-    assert item['size_sp'] is None and item['move_x_dp'] == item['move_y_dp'] == 0
+    assert (item['size_sp'] is None or 5 <= item['size_sp'] <= 32) and -16 <= item['move_x_dp'] <= 16 and -16 <= item['move_y_dp'] <= 16
 assert config['screens']['download_progress']['connecting_to_server']['text'] == 'Connecting to server, please wait…'
 assert '"connecting_to_server"' in adapter
 assert 'RemoteConfig.downloadsStatus(this@PlatformVideosActivity, "not_open")' in folder_items

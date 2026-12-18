@@ -207,7 +207,7 @@
       },
       "downloading_in_progress": {
         "text": "Downloading…",
-        "size_sp": null,
+        "size_sp": 7.0,
         "move_x_dp": 0,
         "move_y_dp": 0,
         "built_in_size_sp": 8.5
@@ -710,7 +710,7 @@
       "built_in_size_sp": 10
     },
     "folder_count_and_size": {
-      "size_sp": null,
+      "size_sp": 7.5,
       "move_x_dp": 0,
       "move_y_dp": 0,
       "built_in_size_sp": 8.5

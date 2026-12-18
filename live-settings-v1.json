@@ -740,16 +740,16 @@
       "built_in_size_sp": 10
     },
     "quality_dot_4k": {
-      "move_x_dp": 1,
+      "move_x_dp": 0,
       "move_y_dp": 0
     },
     "quality_dot_1080p": {
-      "move_x_dp": 1,
-      "move_y_dp": 0
-    },
-    "quality_dot_720p": {
       "move_x_dp": 0,
       "move_y_dp": 1
+    },
+    "quality_dot_720p": {
+      "move_x_dp": 1,
+      "move_y_dp": 0
     },
     "quality_dot_480p": {
       "move_x_dp": 0,

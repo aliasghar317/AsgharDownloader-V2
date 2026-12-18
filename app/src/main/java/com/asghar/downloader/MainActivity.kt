@@ -1467,16 +1467,23 @@ class MainActivity : AppCompatActivity() {
      * shown in the log of the app and on the Downloads screen.
      */
     private fun refreshEngineDate() {
-        engineDate = "Checking…"
-        showEngineLine()
+        if (engineDate.isBlank()) {
+            engineDate = "Checking…"
+            showEngineLine()
+        }
         dateExecutor.execute {
             val date = YoutubeDLManager.installedEngineDateOnly(this)
             val build = YoutubeDLManager.installedEngineBuild(this)
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
-                    engineDate = if (date.isNullOrBlank()) "Date unknown" else date
+                    val nextDate = if (!date.isNullOrBlank()) date
+                        else if (engineDate.isBlank() || engineDate == "Checking…") "Date unknown"
+                        else engineDate
+                    if (nextDate != engineDate) {
+                        engineDate = nextDate
+                        showEngineLine()
+                    }
                     engineBuild = build
-                    showEngineLine()
                 }
             }
         }

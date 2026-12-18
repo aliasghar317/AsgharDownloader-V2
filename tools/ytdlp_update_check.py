@@ -353,6 +353,13 @@ def main():
     check("the date is looked at again",
           "dateRunnable" in main_kt_src)
 
+    refresh_date = main_kt_src.split("private fun refreshEngineDate()", 1)[1].split("private fun showEngineLine()", 1)[0]
+    check("periodic refresh keeps an existing date visible",
+          'if (engineDate.isBlank())' in refresh_date and
+          refresh_date.index('if (engineDate.isBlank())') < refresh_date.index('engineDate = "Checking…"'))
+    check("unchanged or temporarily unavailable dates do not redraw the label",
+          'else engineDate' in refresh_date and 'if (nextDate != engineDate)' in refresh_date)
+
     print("5g) the right answer when the engine is already the newest one")
     # The engine carries a build number after the date
     # ("2026.12.02.233149"). That number is read out of the file itself, so

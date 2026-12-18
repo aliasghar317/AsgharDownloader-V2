@@ -23,6 +23,9 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class MyDownloadsActivity : AppCompatActivity() {
+    companion object {
+        const val EXTRA_STARTED_TYPE = "download_started_type"
+    }
 
     /** The place of this screen in the list of those that want to know
      *  when new settings have arrived. */
@@ -64,6 +67,17 @@ class MyDownloadsActivity : AppCompatActivity() {
             insets
         }
         androidx.core.view.ViewCompat.requestApplyInsets(binding.llContent)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.downloadNotice) { target, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            val params = target.layoutParams as android.widget.FrameLayout.LayoutParams
+            params.bottomMargin = bars.bottom + (20 * resources.displayMetrics.density).toInt()
+            target.layoutParams = params
+            insets
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(binding.downloadNotice)
+        if (savedInstanceState == null) {
+            intent.getStringExtra(EXTRA_STARTED_TYPE)?.let { showDownloadNotice(it) }
+        }
 
         val action: (DownloadStore.Task, String) -> Unit = { task, command ->
             val vpnActive = DownloadService.isVpnConnected(this)
@@ -110,6 +124,22 @@ class MyDownloadsActivity : AppCompatActivity() {
         // home screen was not opened for a long time. Nothing is shown to
         // the person: a failure here is not an error for them.
         RemoteConfig.refresh(this)
+    }
+
+    private fun showDownloadNotice(type: String) {
+        if (type != "video" && type != "audio") return
+        val notice = binding.downloadNotice
+        notice.visibility = View.VISIBLE
+        notice.alpha = 0f
+        notice.translationY = 16f * resources.displayMetrics.density
+        notice.animate().alpha(1f).translationY(0f).setDuration(240L).start()
+        handler.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                notice.animate().alpha(0f).setDuration(250L).withEndAction {
+                    notice.visibility = View.GONE
+                }.start()
+            }
+        }, 5000L)
     }
 
     /**

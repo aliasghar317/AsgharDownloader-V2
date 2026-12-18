@@ -114,4 +114,27 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <!-- Compact confirmation, above the navigation bar. -->
+    <TextView
+        android:id="@+id/downloadNotice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginStart="18dp"
+        android:layout_marginEnd="18dp"
+        android:layout_marginBottom="20dp"
+        android:background="@drawable/bg_download_notice"
+        android:elevation="12dp"
+        android:gravity="center"
+        android:paddingStart="24dp"
+        android:paddingTop="13dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="13dp"
+        android:singleLine="true"
+        android:text="Download starting…"
+        android:textColor="#FFF1CE"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        android:accessibilityLiveRegion="polite" />
 </FrameLayout>

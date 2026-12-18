@@ -25,6 +25,7 @@ import com.asghar.downloader.services.DownloadService
 import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.EdgeToEdge
 import com.asghar.downloader.utils.LinkParser
+import com.asghar.downloader.utils.SharedLinkParser
 import com.asghar.downloader.utils.YoutubeDLManager
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -36,6 +37,7 @@ class MainActivity : AppCompatActivity() {
     private var settingsListener: (() -> Unit)? = null
     private lateinit var binding: ActivityMainBinding
     private var engineReady = false
+    private var suppressSharePopups = false
 
     /**
      * True while the tap on the button of the download is still being
@@ -217,7 +219,10 @@ class MainActivity : AppCompatActivity() {
             welcomeShownThisSession = savedInstanceState.getBoolean("welcome_shown", false)
         }
 
-        showWelcomeDialog()
+        val incomingShare = savedInstanceState == null && intent?.action == Intent.ACTION_SEND
+        suppressSharePopups = incomingShare || savedInstanceState?.getBoolean("share_popups_suppressed") == true
+        if (incomingShare) acceptSharedIntent(intent)
+        if (!suppressSharePopups) showWelcomeDialog()
         prepareEngine()
         refreshCookieHint()
         refreshEngineDate()
@@ -238,15 +243,19 @@ class MainActivity : AppCompatActivity() {
                     // replaced by the ones from the internet. They are
                     // shown once each, so that the same one does not come
                     // back every time the app is opened.
-                    showRemoteMessage()
-                    showRemotePopup()
+                    if (!suppressSharePopups) {
+                        showRemoteMessage()
+                        showRemotePopup()
+                    }
                 }
             }
         }
         settingsListener?.let { RemoteConfig.addSettingsListener(it) }
         RemoteConfig.refresh(this)
-        showRemoteMessage()
-        showRemotePopup()
+        if (!suppressSharePopups) {
+            showRemoteMessage()
+            showRemotePopup()
+        }
         // The cookies are brought up to date a little later, because the
         // place they come from is in the settings file and that file is
         // still being read.
@@ -1307,6 +1316,7 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("welcome_shown", welcomeShownThisSession)
+        outState.putBoolean("share_popups_suppressed", suppressSharePopups)
     }
 
     override fun onResume() {
@@ -1675,6 +1685,7 @@ class MainActivity : AppCompatActivity() {
             val initialized = YoutubeDLManager.ready || YoutubeDLManager.init(this@MainActivity) || YoutubeDLManager.init(this@MainActivity)
             val ok = initialized && YoutubeDLManager.ready
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 engineReady = ok
                 binding.tvEngineStatus.text = if (ok) "Downloader ready" else "Downloader unavailable"
                 binding.btnDownload.isEnabled = ok
@@ -1682,6 +1693,30 @@ class MainActivity : AppCompatActivity() {
                 if (ok) runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_SEND) {
+            suppressSharePopups = true
+            welcomeDialog?.dismiss()
+            acceptSharedIntent(intent)
+        }
+    }
+
+    private fun acceptSharedIntent(intent: Intent) {
+        val sharedText = runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT) }.getOrNull()
+        val url = SharedLinkParser.extract(sharedText) ?: intent.clipData?.let { clip ->
+            (0 until clip.itemCount).firstNotNullOfOrNull { index ->
+                SharedLinkParser.extract(clip.getItemAt(index).text)
+            }
+        }
+        if (url == null || LinkParser.detectPlatform(url) == "Unknown") {
+            Toast.makeText(this, "No valid video link was found in the share.", Toast.LENGTH_LONG).show()
+            return
+        }
+        binding.etUrl.setText(url)
     }
 
     private fun startSelectedDownload() {
@@ -1720,12 +1755,19 @@ class MainActivity : AppCompatActivity() {
             putExtra("QUALITY", quality)
             putExtra("VPN_ACTIVE", vpnActive)
         }
-        startService(intent)
+        try {
+            checkNotNull(startService(intent))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not start the download. Please try again.", Toast.LENGTH_LONG).show()
+            return
+        }
         binding.etUrl.setText("")
         // The download goes on in the background, and the screen that shows
         // the progress of it is opened right away. That is where the person
         // wants to be after a tap on DOWNLOAD.
-        startActivity(Intent(this, MyDownloadsActivity::class.java))
+        startActivity(Intent(this, MyDownloadsActivity::class.java).apply {
+            putExtra(MyDownloadsActivity.EXTRA_STARTED_TYPE, if (quality == "mp3") "audio" else "video")
+        })
     }
 
     private fun openUrl(url: String) {

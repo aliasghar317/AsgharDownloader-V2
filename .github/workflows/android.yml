@@ -89,6 +89,9 @@ jobs:
     - name: Check YouTube VPN detection and default routing
       run: python3 tools/youtube_network_check.py
 
+    - name: Check share-to-paste and download confirmation
+      run: python3 tools/share_paste_check.py
+
     - name: Check the player layout
       run: python3 tools/player_layout_check.py
 

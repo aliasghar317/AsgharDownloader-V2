@@ -1505,7 +1505,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun refreshCookieHint() {
         if (!DownloadService.isVpnConnected(this)) {
-            binding.btnOpenCookies.text = "Cookies: VPN only"
+            binding.btnOpenCookies.text = RemoteConfig.uiText(this, "Cookies: VPN only")
             return
         }
         val active = CookieStore.activeCustomNamePublic(this)

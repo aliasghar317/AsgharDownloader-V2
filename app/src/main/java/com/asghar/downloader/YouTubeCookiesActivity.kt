@@ -197,14 +197,14 @@ class YouTubeCookiesActivity : AppCompatActivity() {
             }
             if (active.isEmpty()) {
                 targets.add(BUILT_IN)
-                options.add("Built-in cookies")
+                options.add(RemoteConfig.uiText(this, "Built-in cookies"))
             }
             names.filter { it != active }.forEach {
                 targets.add(it)
                 options.add("\"$it\"")
             }
             targets.add(ALL)
-            options.add("All cookies")
+            options.add(RemoteConfig.uiText(this, "All cookies"))
 
             if (options.size == 1) {
                 applyClear(targets.first())
@@ -222,7 +222,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
             val ok = CookieStore.restoreDefaultCookies(this)
             Toast.makeText(
                 this,
-                if (ok) "Built-in cookies restored." else "The built-in cookies could not be restored.",
+                if (ok) RemoteConfig.uiText(this, "Built-in cookies restored.") else RemoteConfig.uiText(this, "The built-in cookies could not be restored."),
                 Toast.LENGTH_LONG
             ).show()
             refreshStatus()
@@ -299,7 +299,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
                 selectedSet = ""
                 Toast.makeText(
                     this,
-                    "All cookies cleared. Paste fresh cookies and tap Save to add them again.",
+                    RemoteConfig.uiText(this, "All cookies cleared. Paste fresh cookies and tap Save to add them again."),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -307,7 +307,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
                 CookieStore.retireDefaultCookies(this)
                 Toast.makeText(
                     this,
-                    "Built-in cookies cleared. Paste fresh cookies and tap Save to add them again.",
+                    RemoteConfig.uiText(this, "Built-in cookies cleared. Paste fresh cookies and tap Save to add them again."),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -420,42 +420,42 @@ class YouTubeCookiesActivity : AppCompatActivity() {
 
         // ---- badge ----
         if (!vpn && (active.isNotEmpty() || defaultHealth.usable)) {
-            tvCookieBadge.text = "COOKIES SAVED (VPN OFF)"
+            tvCookieBadge.text = RemoteConfig.uiText(this, "COOKIES SAVED (VPN OFF)")
             tvCookieBadge.setTextColor(0xFFB9A5F4.toInt())
         } else if (active.isNotEmpty()) {
             val health = CookieStore.customHealth(this, active)
             when {
                 health.expired -> {
-                    tvCookieBadge.text = "COOKIES EXPIRED⚠️"
+                    tvCookieBadge.text = RemoteConfig.uiText(this, "COOKIES EXPIRED⚠️")
                     tvCookieBadge.setTextColor(0xFFF59E0B.toInt())
                 }
                 !health.usable -> {
-                    tvCookieBadge.text = "COOKIES NEED REFRESH⚠️"
+                    tvCookieBadge.text = RemoteConfig.uiText(this, "COOKIES NEED REFRESH⚠️")
                     tvCookieBadge.setTextColor(0xFFF59E0B.toInt())
                 }
                 !health.signedIn -> {
-                    tvCookieBadge.text = "COOKIES ADDED⚠️"
+                    tvCookieBadge.text = RemoteConfig.uiText(this, "COOKIES ADDED⚠️")
                     tvCookieBadge.setTextColor(0xFFF59E0B.toInt())
                 }
                 else -> {
-                    tvCookieBadge.text = "COOKIES ADDED✅"
+                    tvCookieBadge.text = RemoteConfig.uiText(this, "COOKIES ADDED✅")
                     tvCookieBadge.setTextColor(0xFF22C55E.toInt())
                 }
             }
         } else if (defaultHealth.usable && !defaultHealth.signedIn) {
-            tvCookieBadge.text = "COOKIES ADDED⚠️"
+            tvCookieBadge.text = RemoteConfig.uiText(this, "COOKIES ADDED⚠️")
             tvCookieBadge.setTextColor(0xFFF59E0B.toInt())
         } else if (defaultHealth.usable) {
-            tvCookieBadge.text = "COOKIES ADDED✅"
+            tvCookieBadge.text = RemoteConfig.uiText(this, "COOKIES ADDED✅")
             tvCookieBadge.setTextColor(0xFF22C55E.toInt())
         } else if (defaultHealth.expired) {
-            tvCookieBadge.text = "COOKIES EXPIRED⚠️"
+            tvCookieBadge.text = RemoteConfig.uiText(this, "COOKIES EXPIRED⚠️")
             tvCookieBadge.setTextColor(0xFFF59E0B.toInt())
         } else if (defaultHealth.exists) {
-            tvCookieBadge.text = "COOKIES NEED REFRESH⚠️"
+            tvCookieBadge.text = RemoteConfig.uiText(this, "COOKIES NEED REFRESH⚠️")
             tvCookieBadge.setTextColor(0xFFF59E0B.toInt())
         } else {
-            tvCookieBadge.text = "NO COOKIES❌"
+            tvCookieBadge.text = RemoteConfig.uiText(this, "NO COOKIES❌")
             tvCookieBadge.setTextColor(0xFFEF4444.toInt())
         }
 
@@ -469,11 +469,11 @@ class YouTubeCookiesActivity : AppCompatActivity() {
             cookieStatusContainer.visibility = View.VISIBLE
             etCookies.visibility = View.GONE
             tvCookieStatus.text = when {
-                !vpn -> "COOKIES SAVED (VPN OFF)"
-                health.expired -> "COOKIES EXPIRED⚠️"
-                !health.usable -> "COOKIES NEED REFRESH⚠️"
-                !health.signedIn -> "NOT SIGNED IN⚠️"
-                else -> "COOKIES ADDED✅"
+                !vpn -> RemoteConfig.uiText(this, "COOKIES SAVED (VPN OFF)")
+                health.expired -> RemoteConfig.uiText(this, "COOKIES EXPIRED⚠️")
+                !health.usable -> RemoteConfig.uiText(this, "COOKIES NEED REFRESH⚠️")
+                !health.signedIn -> RemoteConfig.uiText(this, "NOT SIGNED IN⚠️")
+                else -> RemoteConfig.uiText(this, "COOKIES ADDED✅")
             }
             tvCookieStatus.setTextColor(
                 when {

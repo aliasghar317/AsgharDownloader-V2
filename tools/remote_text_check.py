@@ -3,14 +3,14 @@ import json
 from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 base = root / 'app/src/main/java/com/asghar/downloader'
-config = json.loads((root/'remote-config.json').read_text())
+config = json.loads((root/'live-settings-v1.json').read_text())
 remote = (base/'utils/RemoteConfig.kt').read_text()
 app = (base/'utils/App.kt').read_text()
 home = (base/'MainActivity.kt').read_text()
 welcome = (base/'dialogs/WelcomeDialog.kt').read_text()
 downloads = (base/'MyDownloadsActivity.kt').read_text()
-assert 'CONFIG_URLS = listOf(CONFIG_URL_BRANCH)' in remote
-assert '/main/remote-config.json' in remote
+assert 'schema_version' in config and config['schema_version'] == 1
+assert '/main/live-settings-v1.json' in remote
 assert 'handler.postDelayed(this, 60_000L)' in app and 'if (started == 0) handler.removeCallbacks(check)' in app
 for key in ('tagline', 'footer', 'engine_subtitle', 'cookies_subtitle'):
     assert key in config['labels'] and f'"{key}"' in home

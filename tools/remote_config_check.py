@@ -23,7 +23,7 @@ SRC = os.path.join(REPO_ROOT, "app", "src", "main")
 KT = os.path.join(SRC, "java", "com", "asghar", "downloader")
 UTILS = os.path.join(KT, "utils")
 LAYOUT = os.path.join(SRC, "res", "layout", "activity_main.xml")
-CONFIG = os.path.join(REPO_ROOT, "remote-config.json")
+CONFIG = os.path.join(REPO_ROOT, "live-settings-v1.json")
 
 
 def check(name, condition, detail=""):
@@ -64,21 +64,20 @@ def main():
     check("the file is read from the internet",
           "raw.githubusercontent.com" in remote)
     check("the address of the settings file is there",
-          "remote-config.json" in remote)
+          "live-settings-v1.json" in remote)
     check("the file is read in the background", "Thread {" in remote)
     check("the settings are kept on the phone",
           "cacheFile" in remote and "filesDir" in remote)
-    check("the settings are not read every time",
-          "REFRESH_AFTER_MS" in remote)
+    check("cached settings avoid repeated disk reads",
+          "cached?.let { return it }" in remote)
     check("the app does not wait for the internet",
           "fun load(" in remote)
     # A failure must never break the app.
-    check("a failure is caught", "catch (e: Throwable)" in remote)
+    check("a failure is caught", "catch (e: Exception)" in remote)
     # When the file on the phone cannot be read, the settings that are
     # already in the memory of the app are kept. The app keeps working.
     check("the settings that are there are kept",
-          "getOrDefault(JSONObject())" in remote or
-          ("getOrNull()" in remote and "if (cached.length() > 0) return cached" in remote))
+          "saved ?: JSONObject()" in remote and "keeping previous settings" in remote)
 
     print("2) the parts of the home screen")
     check("the parts are in a box of their own",
@@ -191,15 +190,8 @@ def main():
           downloads.count("hideDownloadPart(\"cookies\"") >= 2)
     check("the parts of the downloads are put right when the screen comes back",
           "applyRemoteDownloadsSettings()" in downloads)
-    # The file on the phone is read every time, so that a change is seen
-    # at once. Before, it was only read once, and the old one was used
-    # for the whole time the app was open.
-    check("the file on the phone is read every time",
-          "fun load(" in remote and "file.readText()" in remote)
-    # The file on the phone is written down again when the file on github
-    # is the same, so that the two agree.
-    check("the file on the phone is written down again",
-          remote.count("cacheFile(app).writeText(goodText)") >= 2)
+    check("a cached file is loaded at startup", "file.readText(Charsets.UTF_8)" in remote)
+    check("valid settings are written atomically", "temp.renameTo(file)" in remote)
     # A text can be put in the place of a part that is hidden.
     check("a text can be put in the place of a hidden part",
           "fun downloadsExtraText(" in remote and
@@ -222,15 +214,9 @@ def main():
           "RemoteConfig.ytdlpShowBuild(" in manager)
 
     print("4f) the settings file reaches the phone at once")
-    # When there is nothing on the phone yet, the file is read at once.
-    check("the file is read at once when the phone has nothing",
-          "nothingOnPhone" in remote)
-    # The file on github is compared with the one on the phone, so that a
-    # change shows up without waiting for the next time.
-    check("the file on github is compared with the one on the phone",
-          "markOf(" in remote and "KEY_LAST_HASH" in remote)
-    check("the same file does not put the screen on again",
-          "The settings on github are the same" in remote)
+    check("the file is fetched asynchronously", "Thread {" in remote and "URL(CONFIG_URL)" in remote)
+    check("the new schema is verified before replacement", 'json.opt("schema_version") != 1' in remote)
+    check("unchanged settings do not notify", "previous.toString() == value.toString()" in remote)
     # The screen of the downloads reads the file as well.
     check("the downloads screen reads the file too",
           "RemoteConfig.refresh(" in downloads)
@@ -358,14 +344,7 @@ def main():
                               for k, v in extra.items() if not k.startswith("_")),
                           [k for k, v in extra.items()
                            if not k.startswith("_") and not (isinstance(v, str) and v.strip())])
-            if "dialogs" in data:
-                dg = data["dialogs"]
-                check("the dialogs name the welcome window", "welcome" in dg)
-                if "welcome" in dg:
-                    wm = dg["welcome"]
-                    check("the welcome window has a title", "title" in wm)
-                    check("the welcome window has a body", "body" in wm)
-                    check("the welcome window has a note", "note" in wm)
+            check("dialog button labels are present", "labels" in data.get("dialogs", {}))
             if "player" in data:
                 pl = data["player"]
                 check("the player names its parts", "parts" in pl)
@@ -399,8 +378,8 @@ def main():
                 check("the sound settings have names",
                       all(isinstance(x, str) and x.strip()
                           for x in pl.get("eq_presets", [])))
-            check("the file names the optional cookie source",
-                  "cookies_url" in data)
+            check("the public config has no account cookie source",
+                  not data.get("cookies_url"))
             # No public account cookies are shipped or fetched by default.
             url = str(data.get("cookies_url", ""))
             check("an optional cookie source is a full HTTPS address",
@@ -410,9 +389,9 @@ def main():
             # The settings live on a branch that holds only the settings,
             # so that they can be changed without touching the code.
             check("main is the active settings source",
-                  "CONFIG_URLS = listOf(CONFIG_URL_BRANCH)" in remote)
+                  "CONFIG_URL =" in remote)
             check("the main branch address is present",
-                  "/main/remote-config.json" in remote)
+                  "/main/live-settings-v1.json" in remote)
             # The names of the qualities have to be the ones the app knows.
             names = [str(q).lower() for q in data.get("qualities", [])]
             known = {"4k", "1080p", "720p", "480p", "360p", "240p", "mp3"}

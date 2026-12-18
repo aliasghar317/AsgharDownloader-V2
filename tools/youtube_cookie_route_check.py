@@ -205,7 +205,7 @@ def main():
           'val name = CookieStore.activeCustomNamePublic(ctx)' in provider and 'if (custom.usable)' in provider)
     check('the public legacy remote asset cannot restore the old default', 'legacyCookieUrl(named)' in remote and
           'COOKIE_URLS_FALLBACK' not in remote and 'path.endsWith("/app/src/main/assets/cookies/default_youtube_cookies.txt")' in remote)
-    config = json.loads((ROOT / 'remote-config.json').read_text(encoding='utf-8'))
+    config = json.loads((ROOT / 'live-settings-v1.json').read_text(encoding='utf-8'))
     check('public settings do not point at account cookies', not config.get('cookies_url'))
     asset = 'app/src/main/assets/cookies/default_youtube_cookies.txt'
     check('the public default is not ignored by Git', asset not in (ROOT / '.gitignore').read_text(encoding='utf-8'))

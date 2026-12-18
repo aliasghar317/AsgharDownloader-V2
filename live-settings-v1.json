@@ -1,0 +1,248 @@
+{
+  "schema_version": 1,
+  "message": {
+    "show": false,
+    "id": "welcome-1",
+    "text": "Hello! The app checks itself every few hours."
+  },
+  "popup": {
+    "show": false,
+    "id": "news-1",
+    "title": "Asghar Downloader",
+    "body": "Something new is here."
+  },
+  "labels": {
+    "download": "DOWNLOAD",
+    "quality": "SELECT QUALITY",
+    "url_hint": "Paste video link here...",
+    "whatsapp": "WhatsApp",
+    "downloads": "Downloads",
+    "telegram": "Telegram",
+    "update": "Update",
+    "engine_latest": "Latest",
+    "engine_newer": "New build",
+    "tagline": "Fast • Secure • Premium",
+    "footer": "Download Anything, Anytime...",
+    "engine_subtitle": "Last Updated",
+    "cookies_subtitle": "Enjoy Fast Downloads"
+  },
+  "ui_text": {
+    "Updates are being fetched": "Updates are being fetched",
+    "An update is already running…": "An update is already running…",
+    "Update in progress…": "Update in progress…",
+    "No valid video link was found in the share.": "No valid video link was found in the share.",
+    "Downloader is still preparing": "Downloader is still preparing",
+    "Invalid or unsupported URL": "Invalid or unsupported URL",
+    "Select a quality first": "Select a quality first",
+    "Could not start the download. Please try again.": "Could not start the download. Please try again.",
+    "Could not open link": "Could not open link",
+    "The crash was copied. Paste it in the chat.": "The crash was copied. Paste it in the chat.",
+    "Screen is locked. Tap the lock icon to unlock.": "Screen is locked. Tap the lock icon to unlock.",
+    "This file cannot be played.": "This file cannot be played.",
+    "This video cannot be resized": "This video cannot be resized",
+    "This phone has no sound effects": "This phone has no sound effects",
+    "This phone has only one sound effect": "This phone has only one sound effect",
+    "This is the last video": "This is the last video",
+    "Floating window works while a video is playing.": "Floating window works while a video is playing.",
+    "Screen locked. Tap the padlock to unlock.": "Screen locked. Tap the padlock to unlock.",
+    "Cookies are already saved. Import a file or paste new cookies to replace them.": "Cookies are already saved. Import a file or paste new cookies to replace them.",
+    "Built-in cookies disabled.": "Built-in cookies disabled.",
+    "File path not available": "File path not available",
+    "Paste a video link": "Paste a video link",
+    "Welcome": "Welcome",
+    "Paste a video link, choose your": "Paste a video link, choose your",
+    "preferred quality, and tap Download.": "preferred quality, and tap Download.",
+    "Get Started": "Get Started",
+    "COOKIES SAVED (VPN OFF)": "COOKIES SAVED (VPN OFF)",
+    "COOKIES EXPIRED⚠️": "COOKIES EXPIRED⚠️",
+    "COOKIES NEED REFRESH⚠️": "COOKIES NEED REFRESH⚠️",
+    "COOKIES ADDED⚠️": "COOKIES ADDED⚠️",
+    "COOKIES ADDED✅": "COOKIES ADDED✅",
+    "NO COOKIES❌": "NO COOKIES❌",
+    "NOT SIGNED IN⚠️": "NOT SIGNED IN⚠️",
+    "Built-in cookies restored.": "Built-in cookies restored.",
+    "The built-in cookies could not be restored.": "The built-in cookies could not be restored.",
+    "All cookies cleared. Paste fresh cookies and tap Save to add them again.": "All cookies cleared. Paste fresh cookies and tap Save to add them again.",
+    "Built-in cookies cleared. Paste fresh cookies and tap Save to add them again.": "Built-in cookies cleared. Paste fresh cookies and tap Save to add them again.",
+    "Built-in cookies": "Built-in cookies",
+    "All cookies": "All cookies",
+    "Cookies: VPN only": "Cookies: VPN only",
+    "Downloading…": "Downloading…",
+    "Starting…": "Starting…"
+  },
+  "downloads": {
+    "labels": {
+      "title": "Downloads",
+      "videos_title": "Videos",
+      "cookies": "Cookies:",
+      "crash": "Last crash:",
+      "empty": "No downloads yet",
+      "pause": "Pause",
+      "resume": "Resume",
+      "play": "Play",
+      "retry": "Retry",
+      "delete": "Delete",
+      "delete_title": "Delete download?",
+      "this_download": "This download",
+      "cancel": "Cancel",
+      "starting": "Starting",
+      "download_starting": "Download starting…"
+    },
+    "status": {
+      "paused": "Paused",
+      "failed": "Failed",
+      "watched": "watched",
+      "not_open": "Not open",
+      "finished": "Finished",
+      "cancelled": "Cancelled"
+    },
+    "parts": {
+      "cookies": false,
+      "build": false,
+      "crash": true,
+      "empty": true
+    },
+    "show": {
+      "meta": true
+    }
+  },
+  "folders": {
+    "labels": {
+      "downloading": "Downloading",
+      "downloaded": "Downloaded",
+      "available": "available",
+      "videos": "Videos",
+      "audios": "Audios",
+      "other": "Other",
+      "open": "Open"
+    }
+  },
+  "cookies": {
+    "labels": {
+      "title": "YouTube Cookies",
+      "your_sets": "Your cookie sets",
+      "how_to": "How to get cookies:",
+      "no_custom_sets": "No custom sets yet. Import a file or paste cookies below to create one.",
+      "default_set": "Built-in cookies",
+      "default_active": "Cookies Active",
+      "restore_default": "Restore built-in",
+      "remove_default": "Remove built-in",
+      "save": "Save",
+      "clear": "Clear",
+      "import": "Import file",
+      "paste": "Paste cookies",
+      "set_name_hint": "Set name (for example: Home, VPN, Work)",
+      "cookies_hint": "Paste the full Netscape cookies.txt export here, or tap Import file. Do not paste only one cookie.",
+      "badge": "NO COOKIES❌",
+      "added": "COOKIES ADDED✅",
+      "custom_active": "{name} active",
+      "custom_expired": "{name} expired",
+      "custom_not_signed_in": "{name} not signed in",
+      "none": "Cookies: none",
+      "expired": "Cookies: expired",
+      "not_accepted": "Cookies: not accepted",
+      "verify": "Verify cookies"
+    },
+    "steps": [
+      "1. Open youtube.com in Chrome/Firefox on desktop",
+      "2. Install browser extension: \"EditThisCookie\" or \"Get cookies.txt\"",
+      "3. Go to youtube.com, log in, click the extension icon",
+      "4. Export as \"Netscape\" format",
+      "5. Give the set a name (optional). Import file saves immediately; for pasted cookies, tap Save.",
+      "6. The cookie expiry is set by the browser; a new export from the same session can have the same date."
+    ]
+  },
+  "dialogs": {
+    "labels": {
+      "ok": "OK",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "delete_video": "Delete video?",
+      "clear_cookies": "Clear which cookies?"
+    }
+  },
+  "player": {
+    "parts": {
+      "lock": true,
+      "eq": true,
+      "speed": true,
+      "resize": true,
+      "rotate": true,
+      "pip": true,
+      "audio": true
+    },
+    "labels": {
+      "eq": "EQ",
+      "speed": "1x",
+      "audio": "Sound",
+      "brand": "Asghar Downloader"
+    },
+    "speeds": [
+      0.5,
+      1,
+      1.25,
+      1.5,
+      2
+    ],
+    "resize_order": [
+      3,
+      1,
+      2,
+      4,
+      5,
+      6
+    ],
+    "eq_presets": [
+      "Flat",
+      "Jazz",
+      "Rock",
+      "Pop",
+      "Classical",
+      "Hip-Hop",
+      "Dance",
+      "Bass"
+    ],
+    "default_resize": 3
+  },
+  "links": {
+    "whatsapp": "https://wa.me/923093472919",
+    "telegram": "https://t.me/FsOfFullMargin"
+  },
+  "sections": [
+    {
+      "id": "url",
+      "order": 1,
+      "visible": true
+    },
+    {
+      "id": "quality",
+      "order": 2,
+      "visible": true
+    },
+    {
+      "id": "cookies",
+      "order": 3,
+      "visible": true
+    }
+  ],
+  "qualities": [
+    "4k",
+    "1080p",
+    "720p",
+    "480p",
+    "360p",
+    "240p",
+    "mp3"
+  ],
+  "theme": "dark",
+  "ytdlp": {
+    "interval_minutes": 30,
+    "show_build": true
+  },
+  "features": {
+    "eq": true
+  },
+  "settings": {
+    "interval_minutes": 5
+  }
+}

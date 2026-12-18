@@ -398,7 +398,7 @@ class DownloadsAdapter(
                 if (task.eta.isNotBlank()) live += task.eta
                 if (task.progress > 0) live += "${task.progress}%"
                 b.tvStatus.text = live.joinToString(" · ").ifBlank {
-                    if (hasBytes) "Downloading…" else "Starting…"
+                    if (hasBytes) RemoteConfig.uiText(context, "Downloading…") else RemoteConfig.uiText(context, "Starting…")
                 }
                 b.tvStatus.setTextColor(0xFFE0C068.toInt())
                 if (!hasBytes && live.isEmpty()) statusStrip(task.error) else statusStrip("")

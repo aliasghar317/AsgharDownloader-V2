@@ -15,13 +15,6 @@
         android:orientation="horizontal"
         app:layout_constraintGuide_percent="0.47" />
 
-    <androidx.constraintlayout.widget.Guideline
-        android:id="@+id/creditCenter"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.76" />
-
     <ImageView
         android:layout_width="180dp"
         android:layout_height="180dp"
@@ -42,14 +35,15 @@
         android:paddingEnd="24dp"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="@id/creditCenter"
-        app:layout_constraintBottom_toBottomOf="@id/creditCenter">
+        android:layout_marginBottom="3dp"
+        app:layout_constraintBottom_toBottomOf="parent">
 
         <com.asghar.downloader.views.SplashCreditTextView
             android:id="@+id/startupCredit"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:singleLine="true"
             android:autoSizeTextType="uniform"
@@ -68,13 +62,14 @@
             android:layout_marginTop="2dp"
             android:gravity="center"
             android:importantForAccessibility="no"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:singleLine="true"
             android:autoSizeTextType="uniform"
             android:autoSizeMinTextSize="7sp"
             android:autoSizeMaxTextSize="16sp"
             android:autoSizeStepGranularity="1sp"
-            android:text="───────── ✦ ─────────"
+            android:text="────────── ✦ ──────────"
             android:textColor="#FFD65A"
             android:textSize="16sp" />
     </LinearLayout>

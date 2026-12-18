@@ -130,3 +130,7 @@ either to `false` to defer automatic engine updates on that network. The
 manual button is unaffected. Updates may download several MB of mobile data.
 Automatic checks still defer to active downloads/cookie checks and are not
 continuous background jobs. Older APKs do not support these switches.
+
+Build 62 anchors the splash credit group 3dp above the usable bottom edge.
+The ornament text, size and per-item offsets remain adjustable in JSON; the
+70-second VPN startup windows are built-in, not remote settings.

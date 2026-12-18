@@ -303,7 +303,7 @@ class MainActivity : AppCompatActivity() {
         view.text = RemoteConfig.screenText(this, "splash", "developer_credit", "Developed By Ali Asghar Jatoi").replace(Regex("\\s+"), " ").trim()
         liveTextStyler.apply(view, RemoteConfig.textStyle(this, "splash", "developer_credit"))
         startupOrnament?.let { ornament ->
-            ornament.text = RemoteConfig.screenText(this, "splash", "credit_ornament", "───────── ✦ ─────────").replace(Regex("\\s+"), " ").trim()
+            ornament.text = RemoteConfig.screenText(this, "splash", "credit_ornament", "────────── ✦ ──────────").replace(Regex("\\s+"), " ").trim()
             liveTextStyler.apply(ornament, RemoteConfig.textStyle(this, "splash", "credit_ornament"))
         }
     }
@@ -1491,12 +1491,12 @@ class MainActivity : AppCompatActivity() {
             // The engine on the phone is the newest one: the date and the
             // word are enough.
             word.isBlank() -> date
-            word == LATEST_WORD -> "$date · $word"
+            word == LATEST_WORD -> "$date $word"
             // The engine on the phone is older: the number of the build
             // is shown as well, so that the person can see which one it
             // is.
-            build.isBlank() -> "$date · $word"
-            else -> "$date · $build · $word"
+            build.isBlank() -> "$date $word"
+            else -> "$date $build $word"
         }
         binding.tvYtDlpDate.text = text
     }

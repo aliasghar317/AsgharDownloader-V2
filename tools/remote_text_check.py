@@ -66,10 +66,10 @@ assert 'android:maxLines="1"' in splash_layout and 'android:autoSizeTextType="un
 assert 'setShadowLayer' not in splash_view and 'Paint.Style.STROKE' in splash_view
 assert 'android:windowSplashScreenAnimatedIcon' in splash_theme and '@android:color/transparent' in splash_theme
 
-assert config['screens']['splash']['credit_ornament']['text'] == '───────── ✦ ─────────'
+assert config['screens']['splash']['credit_ornament']['text'] == '────────── ✦ ──────────'
 assert 'RemoteConfig.screenText(this, "splash", "credit_ornament"' in home
 assert 'RemoteConfig.textStyle(this, "splash", "credit_ornament")' in home
 assert 'startupOrnament' in splash_layout
 
-assert 'app:layout_constraintGuide_percent="0.76"' in splash_layout
-assert 'if (id == R.id.startupOrnament) 0.6f' in splash_view
+assert 'android:layout_marginBottom="3dp"' in splash_layout
+assert 'if (id != R.id.startupOrnament)' in splash_view

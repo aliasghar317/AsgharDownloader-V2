@@ -444,6 +444,7 @@ class DownloadService : Service() {
         var bestDiagnostic = ""
         var bestDiagnosticRank = Int.MAX_VALUE
         var cookieStartedAt = 0L
+        var anonymousStartedAt = 0L
         var vpnDisconnectedAt: Long? = null
         val rotationRoutes = mutableSetOf<String>()
         var rotationCount = 0
@@ -452,6 +453,9 @@ class DownloadService : Service() {
 
         fun cookieElapsed(): Long = if (cookieStartedAt == 0L) 0L else
             TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - cookieStartedAt)
+
+        fun anonymousElapsed(): Long = if (anonymousStartedAt == 0L) 0L else
+            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - anonymousStartedAt)
 
         fun probeVpn(transferred: Boolean): Boolean {
             if (probeCompleted) return false
@@ -522,6 +526,7 @@ class DownloadService : Service() {
             bestDiagnostic = ""
             bestDiagnosticRank = Int.MAX_VALUE
             cookieStartedAt = 0L
+            anonymousStartedAt = 0L
             vpnDisconnectedAt = null
             rotationRoutes.clear()
             rotationCount = 0
@@ -631,6 +636,9 @@ class DownloadService : Service() {
                         continue
                     }
                 }
+                if (source == YoutubeCookieSource.NONE && activeVpn && anonymousStartedAt == 0L) {
+                    anonymousStartedAt = System.nanoTime()
+                }
                 usedSource = source
                 onSource(source)
                 if (source != YoutubeCookieSource.NONE && activeVpn && cookieStartedAt == 0L) {
@@ -655,7 +663,7 @@ class DownloadService : Service() {
                     runPass(id, url, quality, workDir, attemptId, attemptMode,
                         seed?.downloadedBytes ?: 0L, seed?.totalBytes ?: 0L, current, attemptRoute, resumeInfo, run?.file,
                         source != YoutubeCookieSource.NONE && activeVpn,
-                        YoutubeDownloadPolicy.timeoutMs(activeVpn, source, cookieElapsed()),
+                        YoutubeDownloadPolicy.timeoutMs(activeVpn, source, cookieElapsed(), anonymousElapsed()),
                         if (source == YoutubeCookieSource.NONE && !probeCompleted) ::probeVpn else null)
                     if (!current() || paused()) return null
                     YoutubeResumeCache.rememberRoute(workDir, attemptRoute, source == YoutubeCookieSource.NONE)
@@ -777,6 +785,24 @@ class DownloadService : Service() {
                         YoutubeResumeCache.clear(workDir)
                         starting("Trying YouTube without cookies…")
                         continue
+                    }
+                    if (YoutubeDownloadPolicy.retryVpnAnonymous(activeVpn, source, f.transferStarted, anonymousElapsed(), code)) {
+                        val remaining = YoutubeDownloadPolicy.VPN_ANONYMOUS_WINDOW_MS - anonymousElapsed()
+                        if (remaining > 0L && !waitForRetry(minOf(YoutubeDownloadPolicy.vpnAnonymousRetryDelayMs(code), remaining))) return null
+                        if (!vpnStillConnected()) {
+                            selectForVpn(false)
+                            activeVpn = false
+                            onVpn(false)
+                            YoutubeResumeCache.clear(workDir)
+                            starting()
+                            continue
+                        }
+                        if (anonymousElapsed() < YoutubeDownloadPolicy.VPN_ANONYMOUS_WINDOW_MS) {
+                            retry = true
+                            YoutubeResumeCache.clear(workDir)
+                            starting("Trying YouTube without cookies…")
+                            continue
+                        }
                     }
                     recordIntended()
                     val finalRaw = if (bestDiagnostic.isNotBlank() && bestDiagnosticRank < diagnosticRank &&

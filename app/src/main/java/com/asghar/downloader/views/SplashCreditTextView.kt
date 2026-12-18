@@ -21,9 +21,11 @@ class SplashCreditTextView @JvmOverloads constructor(
         paint.shader = null
         paint.style = Paint.Style.STROKE
         paint.strokeJoin = Paint.Join.ROUND
-        paint.strokeWidth = (if (id == R.id.startupOrnament) 0.6f else 2.4f) * density
-        setTextColor(0xFF694007.toInt())
-        super.onDraw(canvas)
+        if (id != R.id.startupOrnament) {
+            paint.strokeWidth = 2.4f * density
+            setTextColor(0xFF694007.toInt())
+            super.onDraw(canvas)
+        }
         paint.style = Paint.Style.FILL
         setTextColor(originalColor)
         if (height > 0) paint.shader = LinearGradient(0f, 0f, 0f, height.toFloat(),

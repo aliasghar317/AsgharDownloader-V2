@@ -23,6 +23,7 @@ import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
 import com.asghar.downloader.R
+import com.asghar.downloader.utils.RemoteConfig
 import com.asghar.downloader.views.BrandTitleView
 import com.asghar.downloader.views.BrandTypefaces
 
@@ -328,8 +329,12 @@ class WelcomeDialog(
             }
         }
 
+        private val bannerText = RemoteConfig.uiText(context, "Welcome")
+        private val messageLine1 = RemoteConfig.uiText(context, "Paste a video link, choose your")
+        private val messageLine2 = RemoteConfig.uiText(context, "preferred quality, and tap Download.")
+
         private fun drawBannerText(canvas: Canvas, w: Float, h: Float) {
-            val text = "Welcome"
+            val text = bannerText
             val availableW = (WelcomeDialogSpec.BANNER_R - WelcomeDialogSpec.BANNER_L) * w
             val targetSize = WelcomeDialogSpec.BANNER_TEXT_SIZE_FRAC * w
             val minSize = WelcomeDialogSpec.BANNER_MIN_TEXT_SIZE_FRAC * w
@@ -415,8 +420,8 @@ class WelcomeDialog(
         }
 
         private fun drawMessage(canvas: Canvas, w: Float, h: Float) {
-            val line1 = "Paste a video link, choose your"
-            val line2 = "preferred quality, and tap Download."
+            val line1 = messageLine1
+            val line2 = messageLine2
 
             val availableW = (WelcomeDialogSpec.MESSAGE_R - WelcomeDialogSpec.MESSAGE_L) * w
             val targetSize = WelcomeDialogSpec.MESSAGE_TEXT_SIZE_FRAC * w
@@ -556,12 +561,14 @@ class WelcomeDialog(
             return true
         }
 
+        private val buttonText = RemoteConfig.uiText(context, "Get Started")
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val bw = width.toFloat()
             val bh = height.toFloat()
 
-            val text = "Get Started"
+            val text = buttonText
             val targetSize = WelcomeDialogSpec.BUTTON_TEXT_SIZE_FRAC * dialogW
             val minSize = WelcomeDialogSpec.BUTTON_MIN_TEXT_SIZE_FRAC * dialogW
 

@@ -111,7 +111,11 @@ class MyDownloadsActivity : AppCompatActivity() {
         // the next time.
         settingsListener = {
             runOnUiThread {
-                if (!isFinishing && !isDestroyed) applyRemoteDownloadsSettings()
+                if (!isFinishing && !isDestroyed) {
+                    applyRemoteDownloadsSettings()
+                    refresh()
+                    mainAdapter.notifyDataSetChanged()
+                }
             }
         }
         // The screen is put in the list of those that want to know when
@@ -129,6 +133,9 @@ class MyDownloadsActivity : AppCompatActivity() {
     private fun showDownloadNotice(type: String) {
         if (type != "video" && type != "audio") return
         val notice = binding.downloadNotice
+        notice.text = RemoteConfig.downloadsLabel(this, "download_starting")
+            ?.takeIf { it.isNotBlank() && !it.contains('\n') && it.length <= 40 }
+            ?: "Download starting…"
         notice.visibility = View.VISIBLE
         notice.alpha = 0f
         notice.translationY = 16f * resources.displayMetrics.density
@@ -242,7 +249,7 @@ class MyDownloadsActivity : AppCompatActivity() {
             runCatching {
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("crash", crash))
-                Toast.makeText(this, "The crash was copied. Paste it in the chat.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, RemoteConfig.uiText(this, "The crash was copied. Paste it in the chat."), Toast.LENGTH_LONG).show()
             }
             CrashReporter.clear(this)
             binding.tvCrashReport.visibility = View.GONE

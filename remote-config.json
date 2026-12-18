@@ -66,7 +66,11 @@
     "quality_240p": "240p",
     "quality_mp3": "MP3 Audio",
     "engine_latest": "Latest",
-    "engine_newer": "New build"
+    "engine_newer": "New build",
+    "cookies_subtitle": "Enjoy Fast Downloads",
+    "tagline": "Fast • Secure • Premium",
+    "footer": "Download Anything, Anytime...",
+    "engine_subtitle": "Last Updated"
   },
   "qualities": [
     "4k",
@@ -116,7 +120,8 @@
       "this_download": "This download",
       "cancel": "Cancel",
       "starting": "Starting",
-      "videos": "videos"
+      "videos": "videos",
+      "download_starting": "Download starting…"
     },
     "status": {
       "paused": "Paused",
@@ -210,7 +215,8 @@
       "custom_not_signed_in": "{name} not signed in",
       "none": "Cookies: none",
       "expired": "Cookies: expired",
-      "not_accepted": "Cookies: not accepted"
+      "not_accepted": "Cookies: not accepted",
+      "verify": "Verify cookies"
     },
     "steps": [
       "1. Open youtube.com in Chrome/Firefox on desktop",
@@ -231,7 +237,8 @@
       "available": "available",
       "videos": "Videos",
       "audios": "Audios",
-      "other": "Other"
+      "other": "Other",
+      "open": "Open"
     }
   },
   "player": {
@@ -320,6 +327,34 @@
       "The title of the home screen can be pressed and held to read the",
       "file right now, whatever this number says."
     ],
-    "interval_minutes": 60
+    "interval_minutes": 5
+  },
+  "ui_text": {
+    "Updates are being fetched": "Updates are being fetched",
+    "An update is already running…": "An update is already running…",
+    "Update in progress…": "Update in progress…",
+    "No valid video link was found in the share.": "No valid video link was found in the share.",
+    "Downloader is still preparing": "Downloader is still preparing",
+    "Invalid or unsupported URL": "Invalid or unsupported URL",
+    "Select a quality first": "Select a quality first",
+    "Could not start the download. Please try again.": "Could not start the download. Please try again.",
+    "Could not open link": "Could not open link",
+    "The crash was copied. Paste it in the chat.": "The crash was copied. Paste it in the chat.",
+    "Screen is locked. Tap the lock icon to unlock.": "Screen is locked. Tap the lock icon to unlock.",
+    "This file cannot be played.": "This file cannot be played.",
+    "This video cannot be resized": "This video cannot be resized",
+    "This phone has no sound effects": "This phone has no sound effects",
+    "This phone has only one sound effect": "This phone has only one sound effect",
+    "This is the last video": "This is the last video",
+    "Floating window works while a video is playing.": "Floating window works while a video is playing.",
+    "Screen locked. Tap the padlock to unlock.": "Screen locked. Tap the padlock to unlock.",
+    "Cookies are already saved. Import a file or paste new cookies to replace them.": "Cookies are already saved. Import a file or paste new cookies to replace them.",
+    "Built-in cookies disabled.": "Built-in cookies disabled.",
+    "File path not available": "File path not available",
+    "Paste a video link": "Paste a video link",
+    "Welcome": "Welcome",
+    "Paste a video link, choose your": "Paste a video link, choose your",
+    "preferred quality, and tap Download.": "preferred quality, and tap Download.",
+    "Get Started": "Get Started"
   }
 }

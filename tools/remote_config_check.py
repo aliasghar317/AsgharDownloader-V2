@@ -276,8 +276,8 @@ def main():
     check("the remote fast switch cannot override the YouTube policy",
           'feature(this, "fast_youtube"' not in service and 'YoutubeDownloadPolicy.mode(activeVpn, selection.source)' in service and
           'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in service)
-    check("the whole remote system can be switched off",
-          'feature(context, "remote_settings"' in remote)
+    check("remote config cannot accidentally disable its own updates",
+          'feature(context, "remote_settings"' not in remote)
     check("a switch that is not in the file keeps it on",
           "if (!features.has(key)) return default" in remote)
 
@@ -409,9 +409,9 @@ def main():
                   not url.endswith("/app/src/main/assets/cookies/default_youtube_cookies.txt"), url)
             # The settings live on a branch that holds only the settings,
             # so that they can be changed without touching the code.
-            check("the settings are read from the settings branch",
-                  "/config-live/remote-config.json" in remote)
-            check("the main branch is kept as a second place",
+            check("main is the active settings source",
+                  "CONFIG_URLS = listOf(CONFIG_URL_BRANCH)" in remote)
+            check("the main branch address is present",
                   "/main/remote-config.json" in remote)
             # The names of the qualities have to be the ones the app knows.
             names = [str(q).lower() for q in data.get("qualities", [])]

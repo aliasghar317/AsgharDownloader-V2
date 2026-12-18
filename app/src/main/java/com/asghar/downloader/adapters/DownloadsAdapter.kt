@@ -258,6 +258,7 @@ class DownloadsAdapter(
         holder.status.setTextColor(watchColor)
         holder.iconEye?.imageTintList = android.content.res.ColorStateList.valueOf(watchColor)
 
+        holder.open.text = word("open", "Open")
         holder.open.typeface = boldFace
         holder.open.textSize = 9.5f
 
@@ -508,7 +509,7 @@ class DownloadsAdapter(
 
     private fun openFile(task: DownloadStore.Task) {
         if (task.outputPath.isBlank()) {
-            Toast.makeText(context, "File path not available", Toast.LENGTH_SHORT).show(); return
+            Toast.makeText(context, RemoteConfig.uiText(context, "File path not available"), Toast.LENGTH_SHORT).show(); return
         }
         context.startActivity(Intent(context, VideoPlayerActivity::class.java).apply {
             putExtra("URI", task.outputPath); putExtra("TITLE", DownloadStore.cleanTitle(task.title)); putExtra("TASK_ID", task.id)

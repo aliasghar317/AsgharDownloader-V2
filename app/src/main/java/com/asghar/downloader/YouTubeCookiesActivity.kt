@@ -155,7 +155,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
                     else CookieStore.defaultHealth(this).usable
                 if (stored) {
                     tvCookieError.visibility = View.GONE
-                    Toast.makeText(this, "Cookies are already saved. Import a file or paste new cookies to replace them.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, RemoteConfig.uiText(this, "Cookies are already saved. Import a file or paste new cookies to replace them."), Toast.LENGTH_LONG).show()
                 } else {
                     showCookieError("Paste the full Netscape cookies.txt export or tap Import file first.")
                 }
@@ -230,7 +230,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
 
         btnClearDefault.setOnClickListener {
             CookieStore.retireDefaultCookies(this)
-            Toast.makeText(this, "Built-in cookies disabled.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, RemoteConfig.uiText(this, "Built-in cookies disabled."), Toast.LENGTH_SHORT).show()
             refreshStatus()
         }
 
@@ -239,6 +239,26 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         }
 
         refreshStatus()
+    }
+
+    private val remoteSettingsListener: () -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                applyRemoteCookiesSettings()
+                refreshStatus()
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        RemoteConfig.addSettingsListener(remoteSettingsListener)
+        applyRemoteCookiesSettings()
+    }
+
+    override fun onStop() {
+        RemoteConfig.removeSettingsListener(remoteSettingsListener)
+        super.onStop()
     }
 
     override fun onResume() {
@@ -336,6 +356,7 @@ class YouTubeCookiesActivity : AppCompatActivity() {
         RemoteConfig.cookiesLabel(this, "default_active")?.let { tvDefaultState.text = it }
         RemoteConfig.cookiesLabel(this, "restore_default")?.let { btnRestoreDefault.text = it }
         RemoteConfig.cookiesLabel(this, "remove_default")?.let { btnClearDefault.text = it }
+        RemoteConfig.cookiesLabel(this, "verify")?.let { btnVerify.text = it }
         RemoteConfig.cookiesLabel(this, "save")?.let { btnSave.text = it }
         RemoteConfig.cookiesLabel(this, "import")?.let { btnImport.text = it }
         RemoteConfig.cookiesLabel(this, "paste")?.let { btnPaste.text = it }

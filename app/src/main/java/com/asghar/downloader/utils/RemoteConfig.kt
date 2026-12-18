@@ -46,29 +46,10 @@ object RemoteConfig {
 
     private const val TAG = "RemoteConfig"
 
-    /**
-     * The file that holds the settings.
-     *
-     * It is read from the branch that holds only the settings, so that the
-     * code of the app and the settings can be changed apart from each
-     * other. The main branch is tried after it, so that the settings keep
-     * coming even if that branch is closed:
-     *
-     *   https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/remote-config.json
-     */
-    private const val CONFIG_URL =
-        "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/config-live/remote-config.json"
-
-    /**
-     * The same file on the main branch. It is tried after the branch that
-     * holds only the settings, so that the settings keep coming even if
-     * that branch is closed.
-     */
+    /** The main branch is the only live source. Offline failures retain the last good cache. */
     private const val CONFIG_URL_BRANCH =
         "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/remote-config.json"
-
-    /** The places the file is looked for, in order. */
-    private val CONFIG_URLS = listOf(CONFIG_URL, CONFIG_URL_BRANCH)
+    private val CONFIG_URLS = listOf(CONFIG_URL_BRANCH)
 
     /** How long the settings on the phone are used before the file is read again. */
     private const val REFRESH_AFTER_MS = 6L * 60L * 60L * 1000L
@@ -161,12 +142,6 @@ object RemoteConfig {
      * an error for them, the settings that are already there keep working.
      */
     fun refresh(context: Context, force: Boolean = false) {
-        // The whole remote system can be switched off from the settings
-        // file. Nothing is then read from the internet.
-        if (!feature(context, "remote_settings", true)) {
-            Log.i(TAG, "The settings from the internet are switched off")
-            return
-        }
         val app = context.applicationContext
         if (!running.compareAndSet(false, true)) return
         Thread {
@@ -299,6 +274,7 @@ object RemoteConfig {
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "AsgharDownloader")
                 setRequestProperty("Accept", "*/*")
+                setRequestProperty("Cache-Control", "no-cache")
             }
             val code = connection.responseCode
             if (code !in 200..299) {
@@ -473,6 +449,13 @@ object RemoteConfig {
         val labels = box.optJSONObject("labels") ?: return null
         val text = labels.optString(key).trim()
         return if (text.isEmpty()) null else text
+    }
+
+    /** Optional fixed UI copy by its original English text. No URLs or user data are passed here. */
+    fun uiText(context: Context, original: String): String {
+        val copy = load(context).optJSONObject("ui_text") ?: return original
+        val value = copy.opt(original) as? String ?: return original
+        return value.trim().takeIf { it.isNotEmpty() && it.length <= 240 } ?: original
     }
 
     // ---------------------------------------------------------- the links

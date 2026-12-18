@@ -30,6 +30,29 @@ class App : Application() {
         // mobile networks that mishandle AAAA queries. Enable the
         // public-resolver fallback so subsequent downloads go through.
         enableDnsFallback()
+        registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+            private var started = 0
+            private val check = object : Runnable {
+                override fun run() {
+                    RemoteConfig.refresh(this@App)
+                    if (started > 0) handler.postDelayed(this, 60_000L)
+                }
+            }
+            override fun onActivityStarted(activity: android.app.Activity) {
+                started++
+                if (started == 1) { handler.removeCallbacks(check); handler.post(check) }
+            }
+            override fun onActivityStopped(activity: android.app.Activity) {
+                started = (started - 1).coerceAtLeast(0)
+                if (started == 0) handler.removeCallbacks(check)
+            }
+            override fun onActivityCreated(activity: android.app.Activity, state: android.os.Bundle?) = Unit
+            override fun onActivityResumed(activity: android.app.Activity) = Unit
+            override fun onActivityPaused(activity: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, state: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+        })
     }
 
     companion object {

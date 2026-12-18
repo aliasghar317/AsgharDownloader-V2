@@ -90,8 +90,8 @@ def main():
           'DIRECT_TIMEOUT_MS = 30_000L' in text(SOURCE / 'utils/YoutubeDownloadPolicy.kt') and
           'DIRECT_JS_TIMEOUT_MS = 18_000L' in text(SOURCE / 'utils/YoutubeDownloadPolicy.kt') and
           'YoutubeDownloadPolicy.DIRECT_JS_TIMEOUT_MS, TimeUnit.MILLISECONDS' in run_pass and
-          'request.addOption("--extractor-retries", "0")' in request and
-          'request.addOption("--socket-timeout", YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())' in request)
+          'request.addOption("--extractor-retries", if (cookieFile != null) "1" else "0")' in request and
+          'else YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())' in request)
     check('VPN-off bot checks recover inside v0.04 direct mode; cookie retries are bounded',
           'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in execute and
           'anonymousRoute = if (attemptRoute' in execute and 'anonymousRecoveryAttempted = true' in execute and
@@ -122,7 +122,7 @@ def main():
     check('a paused task cannot unbind another task: physical binding is per-task and cookie/VPN-only',
           'YoutubeNetworkRoute.prepare(workDir, null)' in run_pass and
           'cookieFile != null && (vpnAtStart ?: isVpnActive(this))' in run_pass and
-          'val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null' in run_pass and
+          'val physicalRoute: YoutubeNetworkRoute.Route? = null' in run_pass and
           'usePhysicalRoute = physicalRoute != null && YoutubeNetworkRoute.prepare(workDir, physicalRoute)' in run_pass and
           'bindProcessToNetwork' not in service)
     check('YouTube work filenames use the ID, not a changing title',

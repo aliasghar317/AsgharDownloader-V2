@@ -432,7 +432,7 @@ def main():
               'request.addOption("--extractor-args", youtubeExtractorArgs(fast, cookieSet, cookieFile))' in request)
         check("the exact authenticated client is defined and used by downloads",
               service_cookie_clients == "tv_downgraded" and cookie_clients == service_cookie_clients and
-              'if (cookieFile != null) return YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in extractor)
+              'if (cookieFile != null) return YoutubeV3CookiePolicy.args(cookieSet)' in extractor)
         check("cookie recovery uses a distinct embedded client", cookie_recovery == "web_embedded")
         check("the cookie primary is token-free TV, not anonymous visionOS or web_creator",
               cookie_clients == "tv_downgraded" and
@@ -455,7 +455,7 @@ def main():
         check("missing PO-token formats are not dropped", primary.endswith(";formats=missing_pot"))
         check("cookie primary retains watch data but not its player response; recovery is distinct", 'player_client=$primaryClients;player_skip=configs,initial_data' in routes and
               'player_client=$RECOVERY_CLIENT;player_skip=configs,initial_data' in routes and
-              'webpage_skip=player_response' in routes and 'YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in extractor)
+              'webpage_skip=player_response' in routes and 'YoutubeV3CookiePolicy.args(cookieSet)' in extractor)
         check("JavaScript is skipped only on the distinct cookie recovery route", 'route.endsWith(JSLESS_SUFFIX)' in routes and
               'player_skip=configs,webpage,initial_data,js' in routes)
         check("the legacy anonymous fallback retains the webpage", "player_skip=initial_data" in extractor)
@@ -539,7 +539,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.05 build 65", 'versionCode 65' in gradle and 'versionName "0.05"' in gradle)
+        check("the release is version 0.05 build 66", 'versionCode 66' in gradle and 'versionName "0.05"' in gradle)
 
         print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()

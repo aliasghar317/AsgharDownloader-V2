@@ -109,7 +109,7 @@ def main():
     check("timeouts have a safe network message", 'YouTube did not respond in time.' in policy and 'NETWORK' in policy)
     check("VPN detection is synchronous; physical is cookie-only and direct stays on Android default", 'isVpnActive(this)' in service and
           'val vpnConnected = platform == "YouTube" && cookieFile != null && (vpnAtStart ?: isVpnActive(this))' in service and
-          'val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null' in service and
+          'val physicalRoute: YoutubeNetworkRoute.Route? = null' in service and
           'YoutubeNetworkRoute.prepare(workDir, null)' in service)
     check(
         "the downloads screen shows the cookie state",
@@ -156,8 +156,8 @@ def main():
           'epoch.incrementAndGet()' in verification and 'destroyProcessById(id)' in verification and
           'if (youtube) YoutubeCookieVerification.beginDownload()' in service and
           'if (youtube) YoutubeCookieVerification.endDownload()' in service and 'cancelled()' in verification)
-    check("verification shares cookie routes and retries without dropping cookies", 'YoutubeCookieRoutes.args(suffix)' in verification and
-          'YoutubeCookieRoutes.retrySuffix(suffix, code, detail)' in verification and 'retries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in verification and
+    check("verification shares cookie routes and retries without dropping cookies", 'YoutubeV3CookiePolicy.args(suffix)' in verification and
+          'YoutubeCookieRoutes.retrySuffix(suffix, code, detail)' in verification and 'retries < 1' in verification and
           'selection.source != YoutubeCookieSource.NONE' in verification)
     check("signed-in status matches yt-dlp's LOGIN_INFO plus API SID requirement", 'AUTH_NAMES' in format_src and
           'auth.any { it.name == "LOGIN_INFO" }' in format_src and 'auth.any { it.name in AUTH_NAMES }' in format_src)

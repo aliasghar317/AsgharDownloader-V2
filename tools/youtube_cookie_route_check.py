@@ -58,8 +58,8 @@ def main():
           'player_client=$primaryClients;player_skip=configs,webpage' not in routes)
     check('the JS-less retry uses the distinct embedded client without a webpage',
           'route.endsWith(JSLESS_SUFFIX)' in routes and 'player_client=$RECOVERY_CLIENT;player_skip=configs,webpage,initial_data,js' in routes)
-    check('download and verification share the same options', 'YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in service and
-          'YoutubeCookieRoutes.args(suffix)' in verification and 'primaryClients: String = PRIMARY_CLIENT' in routes)
+    check('download and verification share the same options', 'YoutubeV3CookiePolicy.args(cookieSet)' in service and
+          'YoutubeV3CookiePolicy.args(suffix)' in verification and 'primaryClients: String = PRIMARY_CLIENT' in routes)
     check('generic unavailable can retry cookie routes before the bounded anonymous fallback', 'YoutubeErrorCode.UNAVAILABLE -> if (retryableCookieUnavailable(raw))' in routes and
           'YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)' in service and
           'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in service)
@@ -81,13 +81,25 @@ def main():
     check('cookie retries are bounded and never follow transferred bytes', 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in service and
           'MAX_DOWNLOAD_COOKIE_RETRIES = 2' in service and
           'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in service and
-          'cookieRecovery = cookieRetry' in service and 'retries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in verification)
+          'cookieRecovery = cookieRetry' in service and 'retries < 1' in verification)
     check('VPN is checked synchronously by provider, download and verification', 'vpn && isVpnActive(ctx)' in provider and
           'isVpnActive(this)' in service and 'isVpnActive(app)' in verification and 'selection.source != YoutubeCookieSource.NONE' in verification)
     activity = read('YouTubeCookiesActivity.kt')
     layout = (ROOT / 'app/src/main/res/layout/activity_youtube_cookies.xml').read_text(encoding='utf-8')
     check('missing public defaults offer anonymous VPN and optional import', '(not bundled)' in activity and
           'vpn-off downloads use fast direct mode without cookies' in layout.lower() and 'import or paste your own netscape' in layout.lower())
+
+    v3 = read('utils/YoutubeV3CookiePolicy.kt')
+    check('V3 fast and full requests are used for custom and default cookies',
+          'youtube:player_client=tv_samsung;player_skip=configs,initial_data' in v3 and
+          'youtube:player_client=web,tv_samsung;player_skip=initial_data' in v3 and
+          'YoutubeV3CookiePolicy.args(cookieSet)' in service and 'YoutubeV3CookiePolicy.args(suffix)' in verification and
+          'if (custom.usable)' in provider and 'if (default.usable)' in provider)
+    check('V3 fast retry changes to full while preserving cookie jar and deadline',
+          'FAST_TIMEOUT_MS = 15_000L' in v3 and 'FULL_TIMEOUT_MS = 45_000L' in v3 and
+          'YoutubeV3CookiePolicy.timeoutMs(cookieRecovery' in service and
+          '!YoutubeV3CookiePolicy.full(cookieRecovery)) YoutubeCookieRoutes.RECOVERY_SUFFIX' in service and
+          'YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in service)
 
     print('2) the actual bundled yt-dlp accepts the options and cookie format')
     if str(ARCHIVE) not in sys.path:
@@ -141,7 +153,7 @@ def main():
           'YoutubeErrorCode.COOKIES_ROTATED -> when (current)' in routes and 'fun restore(): Boolean' in provider and
           'file.writeBytes(initial)' in provider and 'if (code == YoutubeErrorCode.COOKIES_ROTATED) run?.restore()' in service and
           'rotationCount >= 2' in service and 'run.restore()' in verification)
-    check('route logs never expose the named set', 'YoutubeCookieRoutes.client(cookieRecovery)' in service and
+    check('route logs never expose the named set', 'YoutubeV3CookiePolicy.client(cookieRecovery)' in service and
           'client=$client' in service and 'selection.name' not in service.split('val client =', 1)[1].split('activeProcesses[id]', 1)[0])
     check('the service imports the concrete player-refusal helper', 'import com.asghar.downloader.utils.youtubePlayerRefusal' in service)
     opts = parse_options(['--simulate', '--skip-download', '--no-check-formats', '-f',

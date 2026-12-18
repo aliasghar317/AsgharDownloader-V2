@@ -64,7 +64,7 @@ def main():
           'Thread.sleep(minOf(250L, remaining))' in execute and 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute)
     check("a cookie bot retry retains cookies and never switches the visible mode",
           'if (code == YoutubeErrorCode.COOKIES_ROTATED) run?.restore()' in execute and
-          'cookieRecovery = cookieRetry' in execute and 'YoutubeCookieRoutes.retrySuffix' in execute and
+          'cookieRecovery = cookieRetry' in execute and 'YoutubeV3CookiePolicy.full(cookieRecovery)' in execute and
           'Trying YouTube cookies…' in execute and 'Trying another YouTube cookie route' not in execute)
     check("a retry cannot continue after pause or cancellation", 'if (!current() || paused()) return null' in execute)
     check("a transient VPN disconnect is tolerated and only a sustained loss switches to direct",

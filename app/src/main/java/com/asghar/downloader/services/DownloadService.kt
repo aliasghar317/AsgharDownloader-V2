@@ -17,6 +17,7 @@ import com.asghar.downloader.utils.YoutubeCookieRoutes
 import com.asghar.downloader.utils.YoutubeCookieSource
 import com.asghar.downloader.utils.YoutubeCookieVerification
 import com.asghar.downloader.utils.YoutubeDLManager
+import com.asghar.downloader.utils.YoutubeV3CookiePolicy
 import com.asghar.downloader.utils.YoutubeDownloadPolicy
 import com.asghar.downloader.utils.YoutubeErrorCode
 import com.asghar.downloader.utils.YoutubeNetworkRoute
@@ -655,7 +656,7 @@ class DownloadService : Service() {
                     YoutubeResumeCache.infoRoute(workDir)?.takeIf { isNoCookiesAttempt(it) } ?: route(selection)
                 } else route(selection)
                 val attemptId = "$processId-${++attemptIndex}"
-                val client = if (source == YoutubeCookieSource.NONE) attemptRoute else YoutubeCookieRoutes.client(cookieRecovery)
+                val client = if (source == YoutubeCookieSource.NONE) attemptRoute else YoutubeV3CookiePolicy.client(cookieRecovery)
                 onRoute(client)
                 Log.i(TAG, "YT route: vpn=$activeVpn cookies=${source.label} attempt=$attemptIndex client=$client")
                 activeProcesses[id] = attemptId
@@ -663,7 +664,9 @@ class DownloadService : Service() {
                     runPass(id, url, quality, workDir, attemptId, attemptMode,
                         seed?.downloadedBytes ?: 0L, seed?.totalBytes ?: 0L, current, attemptRoute, resumeInfo, run?.file,
                         source != YoutubeCookieSource.NONE && activeVpn,
-                        YoutubeDownloadPolicy.timeoutMs(activeVpn, source, cookieElapsed(), anonymousElapsed()),
+                        if (source != YoutubeCookieSource.NONE && activeVpn)
+                            YoutubeV3CookiePolicy.timeoutMs(cookieRecovery, YoutubeDownloadPolicy.timeoutMs(activeVpn, source, cookieElapsed(), anonymousElapsed()))
+                        else YoutubeDownloadPolicy.timeoutMs(activeVpn, source, cookieElapsed(), anonymousElapsed()),
                         if (source == YoutubeCookieSource.NONE && !probeCompleted) ::probeVpn else null)
                     if (!current() || paused()) return null
                     YoutubeResumeCache.rememberRoute(workDir, attemptRoute, source == YoutubeCookieSource.NONE)
@@ -748,7 +751,8 @@ class DownloadService : Service() {
                             continue
                         }
                         // Even an explicit cookie failure gets the remaining window before direct fallback.
-                        val delay = if (canRetryCookie) YoutubeDownloadPolicy.retryDelayMs(elapsed)
+                        val delay = if (canRetryCookie && !YoutubeV3CookiePolicy.full(cookieRecovery)) 0L
+                            else if (canRetryCookie) YoutubeDownloadPolicy.retryDelayMs(elapsed)
                             else (YoutubeDownloadPolicy.COOKIE_WINDOW_MS - elapsed).coerceAtLeast(0L)
                         if (delay > 0L && !waitForRetry(delay)) return null
                         if (!vpnStillConnected()) {
@@ -763,8 +767,8 @@ class DownloadService : Service() {
                         if (canRetryCookie && elapsed < YoutubeDownloadPolicy.COOKIE_WINDOW_MS) {
                             // Keep the same visible cookie mode. Distinct routes are spaced at least
                             // ten seconds apart; after the bounded routes, repeat the last cookie route.
-                            val cookieRetry = if (cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES)
-                                YoutubeCookieRoutes.retrySuffix(cookieRecovery, code, raw) else null
+                            val cookieRetry = if (cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES &&
+                                !YoutubeV3CookiePolicy.full(cookieRecovery)) YoutubeCookieRoutes.RECOVERY_SUFFIX else null
                             if (cookieRetry != null && cookieRetry != cookieRecovery) {
                                 cookieRecovery = cookieRetry
                                 cookieRetries++
@@ -891,11 +895,13 @@ class DownloadService : Service() {
         // Anonymous requests always use Android default, just like v0.04; only a cookie pass
         // with a real VPN may select the physical route.
         val vpnConnected = platform == "YouTube" && cookieFile != null && (vpnAtStart ?: isVpnActive(this))
-        val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null
+        // V3 used Android's default route, including the connected VPN. Do not bypass it.
+        val physicalRoute: YoutubeNetworkRoute.Route? = null
         var usePhysicalRoute = false
         if (platform == "YouTube") {
             usePhysicalRoute = physicalRoute != null && YoutubeNetworkRoute.prepare(workDir, physicalRoute)
-            if (!usePhysicalRoute) YoutubeNetworkRoute.prepare(workDir, null)
+            if (!usePhysicalRoute && !YoutubeNetworkRoute.prepare(workDir, null))
+                throw IllegalStateException("Cannot clear previous network route")
             if (vpnConnected) Log.i(TAG, "YT network: physical=${physicalRoute?.transport ?: "unavailable"} prepared=$usePhysicalRoute")
             if (resumeInfo == null) YoutubeResumeCache.beginInfo(workDir, cookieSet, isNoCookiesAttempt(cookieSet))
         }
@@ -1253,7 +1259,7 @@ class DownloadService : Service() {
             // The final anonymous fallback keeps the webpage/configs for the web client.
             return "youtube:player_client=$LEGACY_YOUTUBE_CLIENTS;player_skip=initial_data;formats=missing_pot"
         }
-        if (cookieFile != null) return YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)
+        if (cookieFile != null) return YoutubeV3CookiePolicy.args(cookieSet)
         if (versionSupportsVisionOs(YoutubeDLManager.runtimeVersion(this))) return PRIMARY_YOUTUBE_EXTRACTOR_ARGS
         return MOBILE_YOUTUBE_EXTRACTOR_ARGS
     }
@@ -1406,10 +1412,10 @@ class DownloadService : Service() {
             request.addOption("--retries", "3")
             request.addOption("--fragment-retries", "3")
             request.addOption("--file-access-retries", "0")
-            request.addOption("--extractor-retries", "0")
+            request.addOption("--extractor-retries", if (cookieFile != null) "1" else "0")
             request.addOption("--retry-sleep", "0")
-            // Keep the working v0.04 normal socket timeout for the direct path, including mobile data.
-            request.addOption("--socket-timeout", YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())
+            // Match V3 for authenticated requests; leave the VPN-off fast route unchanged.
+            request.addOption("--socket-timeout", if (cookieFile != null) "15" else YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())
         }
         request.addOption("--concurrent-fragments", "4")
         if (quality != "mp3") {

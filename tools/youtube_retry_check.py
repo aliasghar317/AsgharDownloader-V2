@@ -45,35 +45,54 @@ def main():
     print("1) bot checks and pre-transfer network timeouts can retry; authenticated 403 has bounded routes and age is terminal")
     check("HTTP 403 is recognized without matching video IDs containing 403",
           r'\b403\b' in policy and 'text.contains("forbidden")' in policy)
-    retry_condition = between(execute, 'val cookieRetry =', 'retry = true')
-    check("403 retries are limited to cookie routes and never anonymous", 'code == YoutubeErrorCode.BOT_CHECK' in retry_condition and
-          'code == YoutubeErrorCode.HTTP_403' not in retry_condition and
-          'YoutubeCookieRoutes.retrySuffix(cookieRecovery, code, raw)' in retry_condition)
-    check("age checks are excluded from bot retries", '!age && !youtubePlayerRefusal(text) && (explicitBot' in policy and
+    download_policy = source("utils/YoutubeDownloadPolicy.kt")
+    check("v0.04 anonymous bot, network and JavaScript recovery is restored without cookies",
+          'anonymousRoute = NO_COOKIES' in execute and 'anonymousRoute = if (attemptRoute' in execute and
+          'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in execute and
+          'anonymousRecoveryAttempted = true' in execute and 'value != null && isNoCookiesAttempt(value)' in execute and
+          'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in execute)
+    check("VPN cookies get 45 seconds before anonymous fallback", 'COOKIE_WINDOW_MS = 45_000L' in download_policy and
+          'COOKIE_RETRY_DELAY_MS = 10_000L' in download_policy and
+          'shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)' in execute and
+          'elapsedMs >= COOKIE_WINDOW_MS' in download_policy)
+    check("age checks are excluded from bot retries", '!age && (explicitBot' in policy and
           'age -> YoutubeErrorCode.AGE_RESTRICTED' in policy)
-    check("the bot retry is one immediate attempt", 'retry = true' in execute and 'starting()' in execute and
-          'Thread.sleep' not in execute and 'delay(' not in execute)
-    check("a cookie-first bot retry retains cookies with a real VPN", 'if (source != YoutubeCookieSource.NONE && activeVpn)' in execute and
-          'cookieRecovery = cookieRetry' in execute and 'YoutubeCookieRoutes.retrySuffix' in execute)
-    check("a VPN-off anonymous bot retry never selects saved cookies", 'VPN off is always anonymous' in execute and
-          'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in execute and
-          'selection = available' not in execute)
+    check("cookie retries are spaced and pause-aware", 'retry = true' in execute and 'waitForRetry(delay)' in execute and
+          'Thread.sleep(minOf(250L, remaining))' in execute and 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute)
+    check("a cookie bot retry retains cookies and never switches the visible mode",
+          'if (code == YoutubeErrorCode.COOKIES_ROTATED) run?.restore()' in execute and
+          'cookieRecovery = cookieRetry' in execute and 'YoutubeCookieRoutes.retrySuffix' in execute and
+          'Trying YouTube cookies…' in execute and 'Trying another YouTube cookie route' not in execute)
     check("a retry cannot continue after pause or cancellation", 'if (!current() || paused()) return null' in execute)
-    check("a network fallback is distinct, bounded and never retries transferred bytes", 'code == YoutubeErrorCode.NETWORK' in retry_condition and
-          'canRetry && !f.transferStarted' in execute and 'cookieRetries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in execute and
-          'anonymousRoute = if (attemptRoute == NO_COOKIES_RECOVERY)' in execute and
-          'NO_COOKIES_WEBPAGE else NO_COOKIES_RECOVERY' in execute)
-    check("custom cookies are primary only on a real connected VPN", 'CookieProvider.forVpn(this, vpn)' in execute and
-          'CookieProvider.forVpn(this, connected)' in execute and 'vpn || CookieStore.activeCustomNamePublic' not in execute)
+    check("a transient VPN disconnect is tolerated and only a sustained loss switches to direct",
+          'VPN_DISCONNECT_GRACE_MS = 5_000L' in download_policy and 'if (vpnLost()) return true' in execute and
+          'if (!vpnStillConnected())' in execute and 'if (vpnAtStart == true && cookieFile != null && !transferStarted.get())' in run_pass)
+    check("network cookie retries are bounded and never follow transferred bytes", 'YoutubeErrorCode.NETWORK' in download_policy and
+          '!transferred' in download_policy and 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute)
+    check("custom cookies are primary only for an independently detected real VPN", 'CookieProvider.forVpn(this, true)' in execute and
+          'val initialSelection = if (youtube && vpnAtClick) CookieProvider.forVpn(this, true) else CookieProvider.none()' in execute and
+          'vpn || CookieStore.activeCustomNamePublic' not in execute and
+          'val vpnAtClick = if (youtube) isVpnActive(this) else false' in execute and
+          'var probeCompleted = activeVpn' in execute and 'fun probeVpn(transferred: Boolean)' in execute and
+          'YoutubeDownloadPolicy.probeDue(elapsed)' in execute)
+    check("an existing VPN is detected immediately and a late VPN is watched for four seconds", 'VPN_DETECTION_MS = 4_000L' in download_policy and
+          'probeVpn(transferStarted.get())' in run_pass and 'if (!finished.get()) YoutubeDL.getInstance().execute' in run_pass and
+          '!transferStarted.get() && !result.isDone' in run_pass and 'COOKIE_HANDOFF_MARK' in execute and
+          'if (source == YoutubeCookieSource.NONE && !probeCompleted) ::probeVpn else null' in execute and
+          'if (!probeCompleted) probeVpn(false)' in execute and 'awaitVpnProbe' not in execute)
     check("YouTube captures stderr live and bounds a killed process without touching Facebook", 'execute(request, processId, true, callback)' in run_pass and
           'execute(request, processId, callback)' in run_pass and 'if (platform != "YouTube")' in run_pass and
           'FutureTask<Unit>' in run_pass and 'result.cancel(true)' in run_pass)
     check("a 403 from the stream is not blamed on cookies", 'This can be a route or VPN IP refusal.' in policy and
-          'does not by itself mean your cookies expired' in policy and 'code == YoutubeErrorCode.HTTP_403' in policy)
+          'does not by itself mean your cookies expired' not in policy and 'code == YoutubeErrorCode.HTTP_403' in policy)
     check("timeout details preserve a safe stage and do not assume the phone internet is down", 'ASGHAR_STAGE:' in policy and
           'Last step: $it.' in policy and 'YouTube may be slow or blocking this route.' in policy)
     check("network warnings are retained if merged stderr has no exception message", 'lastWarning.set(routeLine)' in run_pass and
           'lastError.compareAndSet("", lastWarning.get())' in run_pass and 'unable to download webpage' in policy)
+    check("later generic errors cannot replace a concrete YouTube diagnostic",
+          'lastError.updateAndGet' in run_pass and 'youtubeDiagnosticRank(routeLine) <= youtubeDiagnosticRank(previous)' in run_pass and
+          'bestDiagnosticRank < diagnosticRank' in execute and 'bestDiagnosticRank <= 2' in execute and
+          'rotationCount >= 2' in execute)
 
     print("2) title, thumbnail and Destination do not stop the watchdog")
     info = between(run_pass, 'INFO_RE.find(text)', 'DESTINATION_RE.find(text)')
@@ -90,9 +109,10 @@ def main():
           'transferStarted.set(true)' in run_pass)
     check("resumed bytes are distinguished from new bytes", 'downloaded > initial' in service and
           'existingFiles.filter { it.isFile }' in service)
-    check("the watchdog runs until real bytes and has a short fast limit",
+    check("the watchdog runs until real bytes and preserves the working direct limit",
           'if (finished.get() || transferStarted.get() || !current()) return' in run_pass and
-          'if (mode == "fast") 12_000L else 30_000L' in run_pass)
+          'timeoutMs ?: YoutubeDownloadPolicy.DIRECT_TIMEOUT_MS' in run_pass and
+          'DIRECT_TIMEOUT_MS = 30_000L' in download_policy)
     check("the UI size is not announced before bytes", 'val total = if (downloaded > 0L) tracker.total else 0L' in run_pass)
 
     print("3) previews do not block YouTube extraction or Facebook")

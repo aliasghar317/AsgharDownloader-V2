@@ -135,6 +135,15 @@ def main():
     check("it does not start twice", "autoUpdateRunning" in src)
     check("automatic updates defer when a download or verification is active", "activeOperations.get() > 0" in src and
           "updateToLatest(app, automatic = true)" in src and "if (!automatic && activeOperations.get() == 0)" in src)
+    check("an already-started automatic request is disconnected when a download starts",
+          "automaticConnections.toList().also { automaticConnections.clear() }" in src and "connection.disconnect()" in src and
+          "registerAutomaticConnection" in src and "releaseAutomaticConnection" in src and
+          "fetchLatestNightly(app, automatic = true)" in src)
+    check("automatic runtime downloads stop during active operations and are skipped on VPN",
+          "if (automatic && activeOperations.get() > 0) return false" in src and
+          "if (automatic && activeOperations.get() > 0) return UpdateResult.DEFERRED" in src and
+          "if (isVpnActive(app))" in src and "Automatic engine update deferred on VPN" in src and
+          "Thread.sleep(5_000L)" in src)
     # The background update must not say anything to the person.
     background = src[src.find("fun updateInBackground"):]
     background = background[:background.find("\n    }")]

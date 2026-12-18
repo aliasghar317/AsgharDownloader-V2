@@ -66,7 +66,7 @@ def main():
           'activeOperations.get() > 0' in manager and 'YoutubeDLManager.beginOperation()' in service and
           'YoutubeDLManager.endOperation()' in service and 'automatic = true' in manager and
           'if (!automatic && activeOperations.get() == 0)' in manager and
-          'fun beginOperation() = synchronized(RUNTIME_LOCK)' in manager and
+          'fun beginOperation()' in manager and 'synchronized(RUNTIME_LOCK)' in manager and
           'if (activeOperations.get() > 0) null else installRuntime(temp, runtimeFile)' in manager)
 
     print('1) the primary route does not queue several clients or a redundant API request')
@@ -83,16 +83,24 @@ def main():
           'versionSupportsIosProducer' in extractor and 'LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS' in extractor)
     check('the primary skips watch-page, initial data and configs',
           'player_skip=configs,webpage,initial_data' in service and
-          'cookieSet == NO_COOKIES_WEBPAGE' in extractor)
-    check('engine retries are disabled and the watchdog is bounded',
-          'if (mode == "fast") 12_000L else 30_000L' in run_pass and
+          'cookieSet == NO_COOKIES_WEBPAGE' in extractor and
+          'val mode = YoutubeDownloadPolicy.mode(activeVpn, selection.source)' in execute)
+    check('engine retries are disabled and the working direct watchdog/socket are preserved',
+          'timeoutMs ?: YoutubeDownloadPolicy.DIRECT_TIMEOUT_MS' in run_pass and
+          'DIRECT_TIMEOUT_MS = 30_000L' in text(SOURCE / 'utils/YoutubeDownloadPolicy.kt') and
+          'DIRECT_JS_TIMEOUT_MS = 18_000L' in text(SOURCE / 'utils/YoutubeDownloadPolicy.kt') and
+          'YoutubeDownloadPolicy.DIRECT_JS_TIMEOUT_MS, TimeUnit.MILLISECONDS' in run_pass and
           'request.addOption("--extractor-retries", "0")' in request and
-          'request.addOption("--socket-timeout", if (fast) "6" else "12")' in request)
-    check('bot checks and pre-transfer network timeouts have bounded retries',
-          'code == YoutubeErrorCode.BOT_CHECK' in execute and 'code == YoutubeErrorCode.NETWORK' in execute and
-          'if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted)' in execute and
-          'cookieRetries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in execute and
-          'retry = true' in execute and 'Thread.sleep' not in execute)
+          'request.addOption("--socket-timeout", YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())' in request)
+    check('VPN-off bot checks recover inside v0.04 direct mode; cookie retries are bounded',
+          'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in execute and
+          'anonymousRoute = if (attemptRoute' in execute and 'anonymousRecoveryAttempted = true' in execute and
+          'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in execute and
+          'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute and 'waitForRetry(delay)' in execute)
+    check('YouTube stages no longer update the visible mode every few seconds',
+          'lastStage.set(stage)' in run_pass and 'if (previous != stage && !transferStarted.get()) updateTask' not in run_pass and
+          'Downloading directly…' in execute and 'Trying YouTube cookies…' in execute and
+          'if (platform != "YouTube" && !finished.get()' in run_pass)
 
     print('2) resume uses the working route and stable partial filenames')
     check('a working route is saved on real bytes and successful completion',
@@ -111,8 +119,9 @@ def main():
           'val processId = "dl-$id-${System.nanoTime()}"' in service and
           'running[id] = processId' in service and 'if (running[id] != processId) return' in service and
           'running.remove(id, process)' in service)
-    check('a paused task cannot unbind another task: physical binding is per-task and VPN-only',
+    check('a paused task cannot unbind another task: physical binding is per-task and cookie/VPN-only',
           'YoutubeNetworkRoute.prepare(workDir, null)' in run_pass and
+          'cookieFile != null && (vpnAtStart ?: isVpnActive(this))' in run_pass and
           'val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null' in run_pass and
           'usePhysicalRoute = physicalRoute != null && YoutubeNetworkRoute.prepare(workDir, physicalRoute)' in run_pass and
           'bindProcessToNetwork' not in service)
@@ -247,18 +256,23 @@ def main():
     thumbnail = text(SOURCE / 'utils/ThumbnailCache.kt')
     main = text(SOURCE / 'MainActivity.kt')
     plugin_source = text(PLUGIN)
-    check('the service and verification are gated by a live VPN and recheck it while running',
-          'if (vpnAtStart != connected)' in run_pass and 'if (!isVpnActive(app))' in verification and
+    check('the service and verification are gated by a live VPN; cookie passes tolerate transient disconnects',
+          'if (vpnAtStart == true && cookieFile != null && !transferStarted.get())' in run_pass and
+          'YoutubeDownloadPolicy.disconnectedFor' in run_pass and 'if (!isVpnActive(app))' in verification and
           'if (!isVpnActive(app)) return false' in verification and 'CookieProvider.forVpn(app, true)' in verification and
           'selection.source == YoutubeCookieSource.NONE || !isVpnActive(ctx)' in text(SOURCE / 'utils/CookieProvider.kt'))
     check('JS failures are distinct from rotation, and timeout guidance is not a cookie diagnosis',
           'watchdogTimeout && jsChallenge -> YoutubeErrorCode.JS_CHALLENGE' in policy and
           'watchdogTimeout -> YoutubeErrorCode.NETWORK' in policy and
           'classifyYoutubeError(it) != YoutubeErrorCode.COOKIES_ROTATED' in policy and
-          'This does not mean your cookies expired.' in policy)
-    check('automatic engine downloads are skipped on metered mobile data, not manual updates',
+          'This does not mean your cookies expired.' not in policy and
+          'YouTube cookie session was not accepted' in policy)
+    check('automatic engine downloads are skipped on VPN and metered data and interrupted by downloads',
+          'if (isVpnActive(app))' in manager and 'Automatic engine update deferred on VPN' in manager and
           'if (!isUnmetered(app))' in manager and 'TRANSPORT_CELLULAR)) return false' in manager and
           'Automatic engine update deferred on metered data' in manager and
+          'automaticConnections.toList().also { automaticConnections.clear() }' in manager and 'connection.disconnect()' in manager and
+          'if (automatic && activeOperations.get() > 0) return false' in manager and
           'fun updateToLatest' in manager and 'fun updateInBackground' in manager)
     check('YouTube thumbnail binds are coalesced and repeated failures do not refetch immediately',
           'thumbnailInFlight[key]' in adapter and 'thumbnailRetryAt[key]' in adapter and
@@ -271,13 +285,34 @@ def main():
           'handler.postDelayed(refreshRunnable, 600L)' in downloads and
           'handler.post(refreshRunnable)' not in downloads and
           'if (DownloadService.isVpnConnected(this@MainActivity))' in main)
-    check('the player cache and QuickJS limits are installed in the bundled plugin',
+    check('the player cache, QuickJS limits and final VOD wait guard are installed',
           'install_player_cache()' in plugin_source and 'install_bounded_quickjs()' in plugin_source and
-          'QUICKJS_TIMEOUT_SECONDS = 15' in plugin_source)
+          'install_vod_no_wait()' in plugin_source and 'QUICKJS_TIMEOUT_SECONDS = 15' in plugin_source and
+          'ASGHAR_JS_END' in plugin_source and 'routeLine.contains("ASGHAR_JS_START")' in run_pass)
 
     spec = importlib.util.spec_from_file_location('asghar_startup_plugin_test', PLUGIN)
     plugin = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(plugin)
+    from yt_dlp.downloader.http import HttpFD
+    with YoutubeDL({'quiet': True}) as ydl:
+        downloader = HttpFD(ydl, {'sleep_interval': 0, 'max_sleep_interval': 0})
+        downloader.real_download = lambda filename, info: True
+        downloader.to_screen = lambda *args, **kwargs: None
+        downloader._finish_multiline_status = lambda: None
+        with tempfile.TemporaryDirectory() as directory:
+            target = str(Path(directory) / 'test.part')
+            future = int(time.time()) + 240
+            vod = {'extractor_key': 'Youtube', 'live_status': 'not_live', 'available_at': future,
+                   'requested_formats': [{'available_at': future}]}
+            with patch('yt_dlp.downloader.common.time.sleep') as sleep:
+                downloader.download(target, vod)
+                check('the final downloader never sleeps for VOD prerolls, even if timing was reintroduced',
+                      not sleep.called and 'available_at' not in vod and 'available_at' not in vod['requested_formats'][0])
+            live = {'extractor_key': 'Youtube', 'live_status': 'is_live', 'available_at': future,
+                    'requested_formats': [{'available_at': future}]}
+            with patch('yt_dlp.downloader.common.time.sleep') as sleep:
+                downloader.download(target, live)
+                check('live scheduling is still honored by the final downloader', sleep.called)
     with tempfile.TemporaryDirectory() as directory:
         cache = plugin.PlayerScriptCache(directory)
         url = 'https://www.youtube.com/s/player/12345678/player_ias.vflset/en_US/base.js'
@@ -333,6 +368,22 @@ def main():
           'ASGHAR_JS_START' in captured.getvalue() and 'ASGHAR_JS_TIMEOUT' in captured.getvalue())
     check('the temporary QuickJS script is removed even on timeout',
           process and not Path(process[0].command[-1]).exists())
+    class SuccessfulProcess(FakeProcess):
+        def communicate_or_kill(self, timeout=None):
+            self.timeout = timeout
+            self.returncode = 0
+            return 'fixture result', ''
+    successful = []
+    def popen_success(command, **kwargs):
+        item = SuccessfulProcess(command, **kwargs)
+        successful.append(item)
+        return item
+    captured = io.StringIO()
+    with patch.object(quickjs, 'Popen', side_effect=popen_success), contextlib.redirect_stdout(captured):
+        result = quickjs.QuickJSJCP._run_js_runtime(fake_self, 'fixture JS')
+    check('QuickJS reports completion so a later network step is not mistaken for a JavaScript hang',
+          result == 'fixture result' and 'ASGHAR_JS_END' in captured.getvalue() and
+          'ASGHAR_JS_TIMEOUT' not in captured.getvalue() and not Path(successful[0].command[-1]).exists())
 
     if FAILURES:
         print(f'FAILED: {len(FAILURES)} check(s): {", ".join(FAILURES)}')

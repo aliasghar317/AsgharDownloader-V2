@@ -2,9 +2,9 @@ package com.asghar.downloader.utils
 
 /** Shared by downloads and metadata verification; never used for anonymous requests. */
 object YoutubeCookieRoutes {
-    // Mobile and web are requested together. Bundled yt-dlp filters Android/iOS when
-    // cookies are present; embedded and web remain cookie-capable, followed by TV fallbacks.
-    const val PRIMARY_CLIENT = "android,ios,web_embedded,web"
+    // The token-free downgraded TV client supports cookies. Keep it primary; embedded and
+    // web remain distinct recoveries when this client is unavailable or explicitly refused.
+    const val PRIMARY_CLIENT = "tv_downgraded"
     const val RECOVERY_CLIENT = "web_embedded"
     const val FORMAT_CLIENT = "tv_downgraded"
     const val ALTERNATE_FORMAT_CLIENT = "tv_samsung"
@@ -17,6 +17,11 @@ object YoutubeCookieRoutes {
     const val STANDARD_TV_SUFFIX = ":standard-tv"
     const val WEB_SUFFIX = ":web"
     const val MAX_COOKIE_RETRIES = 3
+
+    /** Anonymous fallback is available after the VPN cookie window; existing partial bytes are preserved. */
+    fun shouldTryAnonymousAfterCookies(vpn: Boolean, source: YoutubeCookieSource, attempted: Boolean, transferred: Boolean,
+                                       elapsedMs: Long = 0L): Boolean =
+        YoutubeDownloadPolicy.anonymousAfterCookies(vpn, source, attempted, transferred, elapsedMs)
 
     /** Names only; never include the named cookie set or its contents in diagnostics. */
     fun client(route: String): String = when {
@@ -43,8 +48,8 @@ object YoutubeCookieRoutes {
         route.endsWith(RECOVERY_SUFFIX) ->
             "youtube:player_client=$RECOVERY_CLIENT;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
         else ->
-            // Keep the watch page for signed-in visitor data and player script/STS,
-            // but never reuse its potentially stale or unavailable player response.
+            // Keep the watch page for signed-in visitor data and TV player script/STS, but never
+            // reuse its potentially stale player response. Only used when Android detects a VPN.
             "youtube:player_client=$primaryClients;player_skip=configs,initial_data;webpage_skip=player_response;formats=missing_pot"
     }
 

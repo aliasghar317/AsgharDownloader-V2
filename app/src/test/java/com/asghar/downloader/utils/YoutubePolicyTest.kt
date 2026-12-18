@@ -16,7 +16,8 @@ class YoutubePolicyTest {
         assertTrue(retryableCookieUnavailable(refusal))
         val message = youtubeFailureMessage(YoutubeErrorCode.UNAVAILABLE, refusal, vpn = true)
         assertEquals("-Ecn2pbTcFU: This video is unavailable. Error code: 152 - 18", message.details)
-        assertTrue(message.action.contains("does not by itself mean your cookies expired"))
+        assertTrue(message.action.contains("Try another VPN/connection"))
+        assertFalse(message.action.contains("cookies expired"))
         assertFalse(message.action.contains("import fresh cookies"))
         val combined = "$refusal\nERROR: [youtube] No video formats found"
         assertEquals(YoutubeErrorCode.UNAVAILABLE, classifyYoutubeError(combined))
@@ -28,8 +29,8 @@ class YoutubePolicyTest {
     }
 
     @Test fun exactRefusalRetriesTokenFreeTvAndBypassesEmbedded() {
-        assertEquals("android,ios,web_embedded,web", YoutubeCookieRoutes.client(""))
-        assertTrue(YoutubeCookieRoutes.args("").contains("player_client=android,ios,web_embedded,web"))
+        assertEquals("tv_downgraded", YoutubeCookieRoutes.client(""))
+        assertTrue(YoutubeCookieRoutes.args("").contains("player_client=tv_downgraded"))
         assertEquals("tv_downgraded", YoutubeCookieRoutes.client(YoutubeCookieRoutes.TV_SUFFIX))
         assertTrue(YoutubeCookieRoutes.args(YoutubeCookieRoutes.TV_SUFFIX).contains("player_client=tv_downgraded"))
         assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.UNAVAILABLE, refusal))
@@ -80,6 +81,70 @@ class YoutubePolicyTest {
         assertEquals("Network error • Action: Retry.", DownloadStatusText.forRow("Network error\nDetails:\nAction: Retry."))
     }
 
+    @Test fun cookieWarningNeverHidesAConcreteFailure() {
+        val warning = "WARNING: [youtube] The provided YouTube account cookies are no longer valid. They have likely been rotated in the browser as a security measure."
+        assertTrue(youtubeDiagnosticRank("ERROR: HTTP Error 403: Forbidden") < youtubeDiagnosticRank("ERROR: Requested format is not available"))
+        assertTrue(youtubeDiagnosticRank("ERROR: Requested format is not available") < youtubeDiagnosticRank(warning))
+        assertTrue(youtubeDiagnosticRank("ERROR: Age-restricted video") < youtubeDiagnosticRank("ERROR: Sign in to confirm you're not a bot"))
+        assertEquals(YoutubeErrorCode.HTTP_403, classifyYoutubeError("$warning\nERROR: HTTP Error 403: Forbidden"))
+        assertEquals(YoutubeErrorCode.FORMATS_UNAVAILABLE, classifyYoutubeError("$warning\nERROR: Requested format is not available"))
+        assertEquals(YoutubeErrorCode.NETWORK, classifyYoutubeError("$warning\nERROR: unable to download webpage: timed out"))
+        assertEquals(YoutubeErrorCode.BOT_CHECK, classifyYoutubeError("$warning\nERROR: Sign in to confirm you're not a bot"))
+        assertEquals("HTTP Error 403: Forbidden", sanitizeYoutubeError("$warning\nERROR: HTTP Error 403: Forbidden\nERROR: No video formats found"))
+        assertEquals("yt-dlp reported that the YouTube login cookie was cleared during the request.", sanitizeYoutubeError(warning))
+        assertEquals(YoutubeErrorCode.OTHER, classifyYoutubeError("This does not by itself mean your cookies expired."))
+        val message = youtubeFailureMessage(YoutubeErrorCode.COOKIES_ROTATED, warning, vpn = true)
+        assertFalse(message.title.contains("expired"))
+        assertFalse(message.action.contains("expired"))
+    }
+
+    @Test fun anonymousFallbackWaitsForTheCookieWindowOnlyOnVpn() {
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false))
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false, 10_000L))
+        assertTrue(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, false, 45_000L))
+        assertTrue(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.CUSTOM, false, false, 45_000L))
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(false, YoutubeCookieSource.CUSTOM, false, false, 45_000L))
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.NONE, false, false, 45_000L))
+        assertFalse(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, true, false, 45_000L))
+        assertTrue(YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(true, YoutubeCookieSource.DEFAULT, false, true, 45_000L))
+        assertTrue(YoutubeCookieRoutes.args("").contains("player_skip=configs,initial_data"))
+        assertFalse(YoutubeCookieRoutes.args("").contains("player_skip=configs,webpage,initial_data"))
+        assertTrue(YoutubeCookieRoutes.args(YoutubeCookieRoutes.RECOVERY_SUFFIX).contains("player_skip=configs,initial_data"))
+    }
+
+    @Test fun directBotErrorsNeverRecommendCookies() {
+        val raw = "ERROR: [youtube] abc: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication. See https://example.invalid/faq"
+        val message = youtubeFailureMessage(YoutubeErrorCode.BOT_CHECK, raw, vpn = false)
+        assertEquals("YouTube is asking for verification on this connection.", message.details)
+        assertEquals("Retry or try another connection.", message.action)
+        assertFalse(message.render().contains("--cookies"))
+        val refusalWithAdvice = sanitizeYoutubeError("ERROR: [youtube] 152 - 18. Use --cookies for authentication.")
+        assertTrue(refusalWithAdvice.contains("152 - 18"))
+        assertFalse(refusalWithAdvice.contains("--cookies"))
+        assertFalse(refusalWithAdvice.contains("ERROR:"))
+        val old = "YouTube verification required\nAction: Retry or try another connection. Cookies are not used without a VPN.\nDetails: $raw"
+        val row = DownloadStatusText.forRow(old)
+        assertEquals("YouTube is asking for verification on this connection. • Action: Retry or try another connection.", row)
+        val facebook = "Facebook download failed\nDetails: ERROR: [facebook] Sign in to confirm you're not a bot. Use --cookies for authentication."
+        assertTrue(DownloadStatusText.forRow(facebook).contains("--cookies"))
+    }
+
+    @Test fun liveStagesIdentifyTheActualWorkInsteadOfGenericPreparation() {
+        assertEquals("YouTube player API", youtubeStage("[youtube] abc: Downloading web embedded player API JSON"))
+        assertEquals("YouTube player script", youtubeStage("[youtube] abc: Downloading player 12345678-main"))
+        assertEquals("YouTube JavaScript challenge", youtubeStage("ASGHAR_JS_START"))
+        assertEquals("YouTube extraction", youtubeStage("ASGHAR_JS_END"))
+        assertEquals("video stream", youtubeStage("[download] Destination: video.mp4"))
+    }
+
+    @Test fun oldCookieExpiryWordingIsNotDisplayedOnFailedRows() {
+        val stored = "Video unavailable\nAction: Try another VPN/connection or retry later; this does not by itself mean your cookies expired.\nDetails: HTTP Error 403: Forbidden"
+        val row = DownloadStatusText.forRow(stored)
+        assertTrue(row.startsWith("HTTP Error 403: Forbidden"))
+        assertTrue(row.contains("Try another VPN/connection"))
+        assertFalse(row.contains("cookies expired"))
+    }
+
     @Test fun anonymousPolicyAndSanitizationRemainSeparate() {
         assertTrue(isYoutubeUrl("https://www.youtube.com/watch?v=-Ecn2pbTcFU"))
         assertTrue(isYoutubeUrl("https://youtu.be/-Ecn2pbTcFU"))
@@ -91,7 +156,7 @@ class YoutubePolicyTest {
         assertFalse(youtubeFailureMessage(YoutubeErrorCode.UNAVAILABLE, refusal, vpn = false).action.contains("cookies expired"))
         assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.HTTP_403, "HTTP Error 403: Forbidden"))
         assertEquals(YoutubeCookieRoutes.WEB_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeErrorCode.HTTP_403, "HTTP Error 403: Forbidden"))
-        assertTrue(youtubeFailureMessage(YoutubeErrorCode.HTTP_403, "HTTP Error 403", vpn = true).action.contains("does not by itself mean your cookies expired"))
+        assertFalse(youtubeFailureMessage(YoutubeErrorCode.HTTP_403, "HTTP Error 403", vpn = true).action.contains("cookies expired"))
         assertTrue(youtubeFailureMessage(YoutubeErrorCode.BOT_CHECK, "Sign in to confirm you're not a bot", vpn = true).action.contains("VPN IP"))
         assertEquals(YoutubeCookieRoutes.JSLESS_SUFFIX, YoutubeCookieRoutes.retrySuffix("", YoutubeErrorCode.NETWORK, "ASGHAR_TIMEOUT"))
         assertEquals(YoutubeCookieRoutes.SAMSUNG_SUFFIX, YoutubeCookieRoutes.retrySuffix(YoutubeCookieRoutes.JSLESS_SUFFIX, YoutubeErrorCode.NETWORK, "ASGHAR_TIMEOUT"))

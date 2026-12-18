@@ -67,7 +67,7 @@ def main():
     run_pass = between(service, 'private fun runPass(', 'private fun smallThumbnail(')
     request = between(service, 'private fun buildRequest(', 'private fun extractRealDetail(')
 
-    print('1) YouTube selects physical immediately with VPN; Android default stays unchanged otherwise')
+    print('1) direct always uses Android default; only a VPN cookie pass can select physical')
     check('the VPN transport is explicitly excluded from physical candidates', 'cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> null' in network)
     check('the utility retains Wi-Fi, cellular and Ethernet candidates', all(f'TRANSPORT_{name}' in network for name in ('WIFI', 'CELLULAR', 'ETHERNET')))
     check('the public Android NDK handle is sent, not the private net ID',
@@ -79,10 +79,13 @@ def main():
           'android.permission.INTERNET' in manifest)
     check('VPN is detected synchronously on active and other connected networks',
           'fun isVpnActive(context: Context): Boolean {' in network and 'return try {' in network and
-          'cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }' in network and 'cm.allNetworks.any' in network and
+          'activeNetwork?.let { cm.getNetworkCapabilities(it) }' in network and 'networks.any' in network and
+          'connectedVpnNetwork(true, caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)' in network and
+          'caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)' in network and
           'TRANSPORT_VPN' in network and 'catch (e: Exception)' in network and 'false' in network)
-    check('only YouTube with an active VPN selects physical, before building the first request',
-          'val vpnConnected = platform == "YouTube" && isVpnActive(this)' in run_pass and
+    check('only a YouTube cookie pass with an active VPN selects physical; direct stays default',
+          'val vpnConnected = platform == "YouTube" && cookieFile != null && (vpnAtStart ?: isVpnActive(this))' in run_pass and
+          'source != YoutubeCookieSource.NONE && activeVpn' in execute and
           'val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null' in run_pass and
           'usePhysicalRoute = physicalRoute != null && YoutubeNetworkRoute.prepare(workDir, physicalRoute)' in run_pass and
           run_pass.index('YoutubeNetworkRoute.select(this)') < run_pass.index('val request = buildRequest') and

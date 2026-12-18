@@ -89,26 +89,26 @@ def main():
           'intentional no-op' in store)
 
     print("3) the start watchdog gives up in a reasonable time")
-    limits = re.findall(r'val limitMs = if \(mode == "fast"\) (\d+)_000L else (\d+)_000L', service)
-    check("the watchdog limit is written down", len(limits) == 1, limits)
-    if limits:
-        fast_s, full_s = int(limits[0][0]), int(limits[0][1])
-        check("the fast route gives up within a minute", 0 < fast_s <= 60, fast_s)
-        check("the full route gives up within two minutes", 0 < full_s <= 120, full_s)
-        check(
-            "the full route is not allowed to sit for four minutes",
-            full_s < 240,
-            full_s,
-        )
+    download_policy = read(os.path.join(UTILS_DIR, "YoutubeDownloadPolicy.kt"))
+    direct = re.search(r'DIRECT_TIMEOUT_MS = (\d+)_000L', download_policy)
+    cookie = re.search(r'COOKIE_WINDOW_MS = (\d+)_000L', download_policy)
+    check("the watchdog limits are written down", direct is not None and cookie is not None and
+          'timeoutMs ?: YoutubeDownloadPolicy.DIRECT_TIMEOUT_MS' in service and
+          'YoutubeDownloadPolicy.timeoutMs(activeVpn, source, cookieElapsed())' in service)
+    if direct and cookie:
+        fast_s, full_s = int(direct.group(1)), int(cookie.group(1))
+        check("the direct route gives up within a minute", 0 < fast_s <= 60, fast_s)
+        check("the cookie route gives up within two minutes", 0 < full_s <= 120, full_s)
+        check("the cookie route is not allowed to sit for four minutes", full_s < 240, full_s)
 
     print("4) the failure always has a reason")
     policy = read(os.path.join(UTILS_DIR, "YoutubePolicy.kt"))
     check("rotation is explicitly classified", 'COOKIES_ROTATED' in policy and 'cookies are no longer valid' in policy)
     check("only repeated explicit rotation sets refresh", 'code == YoutubeErrorCode.COOKIES_ROTATED && rotationCount >= 2) true else null' in service and
-          'rotationCount++' in service)
+          'rotationRoutes.add(cookieRecovery)' in service and 'rotationCount = rotationRoutes.size' in service)
     check("timeouts have a safe network message", 'YouTube did not respond in time.' in policy and 'NETWORK' in policy)
-    check("VPN detection is synchronous; physical is primary only with VPN and default remains for VPN-off", 'isVpnActive(this)' in service and
-          'val vpnConnected = platform == "YouTube" && isVpnActive(this)' in service and
+    check("VPN detection is synchronous; physical is cookie-only and direct stays on Android default", 'isVpnActive(this)' in service and
+          'val vpnConnected = platform == "YouTube" && cookieFile != null && (vpnAtStart ?: isVpnActive(this))' in service and
           'val physicalRoute = if (vpnConnected) YoutubeNetworkRoute.select(this) else null' in service and
           'YoutubeNetworkRoute.prepare(workDir, null)' in service)
     check(

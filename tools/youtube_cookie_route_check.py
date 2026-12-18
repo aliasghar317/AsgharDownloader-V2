@@ -47,32 +47,47 @@ def main():
     recovery = constant(routes, 'RECOVERY_CLIENT')
 
     print('1) authenticated routes are distinct and do not reuse an unavailable webpage player')
-    check('mobile plus embedded/web is primary and embedded is a distinct recovery',
-          primary == 'android,ios,web_embedded,web' and recovery == 'web_embedded' and
+    check('token-free TV is primary and embedded is a distinct recovery',
+          primary == 'tv_downgraded' and recovery == 'web_embedded' and
           constant(service, 'COOKIE_YOUTUBE_CLIENTS') == primary)
     check('all cookie clients are explicit', all(name in routes for name in ('PRIMARY_CLIENT', 'RECOVERY_CLIENT', 'STANDARD_TV_CLIENT', 'WEB_CLIENT')))
     check('web, embedded and all TV routes explicitly skip the webpage player response',
           'webpage_skip=player_response' in routes and routes.count('webpage_skip=player_response') == 6)
+    check('the TV primary retains signed-in watch data without using its stale player response',
+          'player_client=$primaryClients;player_skip=configs,initial_data;webpage_skip=player_response' in routes and
+          'player_client=$primaryClients;player_skip=configs,webpage' not in routes)
     check('the JS-less retry uses the distinct embedded client without a webpage',
           'route.endsWith(JSLESS_SUFFIX)' in routes and 'player_client=$RECOVERY_CLIENT;player_skip=configs,webpage,initial_data,js' in routes)
     check('download and verification share the same options', 'YoutubeCookieRoutes.args(cookieSet, COOKIE_YOUTUBE_CLIENTS)' in service and
           'YoutubeCookieRoutes.args(suffix)' in verification and 'primaryClients: String = PRIMARY_CLIENT' in routes)
-    check('generic unavailable retries are VPN-cookie only', 'YoutubeErrorCode.UNAVAILABLE -> if (retryableCookieUnavailable(raw))' in routes and
-          'if (source != YoutubeCookieSource.NONE && activeVpn)' in service and 'source == YoutubeCookieSource.NONE && !activeVpn' in service)
-    check('anonymous unavailable errors do not retry', 'YoutubeErrorCode.UNAVAILABLE' not in service.split('val anonymousRetry', 1)[1].split('if ((cookieRetry', 1)[0])
+    check('generic unavailable can retry cookie routes before the bounded anonymous fallback', 'YoutubeErrorCode.UNAVAILABLE -> if (retryableCookieUnavailable(raw))' in routes and
+          'YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)' in service and
+          'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in service)
+    check('anonymous unavailable errors do not retry', 'YoutubeErrorCode.UNAVAILABLE' in read('utils/YoutubeDownloadPolicy.kt') and
+          'code in setOf(YoutubeErrorCode.NETWORK, YoutubeErrorCode.JS_CHALLENGE, YoutubeErrorCode.BOT_CHECK)' in read('utils/YoutubeDownloadPolicy.kt') and
+          'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in service)
+    check('VPN with missing or unreadable cookies still runs the direct anonymous route',
+          'if (activeVpn) {\n                            recordIntended()\n                            cookieSelection = null' in service and
+          'cookieSelection = null' in service and 'anonymousAttempted = true' in service and
+          'selection = CookieProvider.none()' in service and 'anonymousRoute = NO_COOKIES' in service and
+          'No usable YouTube cookies are available while the VPN is connected' not in service)
+    check('anonymous success never commits a cookie jar',
+          'if (source == YoutubeCookieSource.NONE) {\n                        run?.close()\n                        run = null' in service and
+          'return YoutubeOutcome(selection, usedSource, run)' in service)
     check('confirmed removal and 404 are terminal', 'video has been removed' in policy and 'video has been deleted' in policy and
           'video does not exist' in policy and 'http error 404' in policy and 'return !terminal' in policy)
     check('the screenshot error and embedded refusals are recognized', '152' in policy and '18' in policy and
           'playback on other websites has been disabled' in policy and 'embedding has been disabled' in policy)
-    check('cookie retries are bounded and never follow transferred bytes', 'cookieRetries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in service and
-          'if ((cookieRetry != null || anonymousRetry) && canRetry && !f.transferStarted)' in service and
+    check('cookie retries are bounded and never follow transferred bytes', 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in service and
+          'MAX_DOWNLOAD_COOKIE_RETRIES = 2' in service and
+          'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in service and
           'cookieRecovery = cookieRetry' in service and 'retries < YoutubeCookieRoutes.MAX_COOKIE_RETRIES' in verification)
     check('VPN is checked synchronously by provider, download and verification', 'vpn && isVpnActive(ctx)' in provider and
           'isVpnActive(this)' in service and 'isVpnActive(app)' in verification and 'selection.source != YoutubeCookieSource.NONE' in verification)
     activity = read('YouTubeCookiesActivity.kt')
     layout = (ROOT / 'app/src/main/res/layout/activity_youtube_cookies.xml').read_text(encoding='utf-8')
-    check('missing public defaults guide users to import instead of anonymous VPN', '(not bundled)' in activity and
-          'VPN-on downloads require cookies' in layout and 'import or paste your own Netscape' in layout)
+    check('missing public defaults offer anonymous VPN and optional import', '(not bundled)' in activity and
+          'vpn-off downloads use fast direct mode without cookies' in layout.lower() and 'import or paste your own netscape' in layout.lower())
 
     print('2) the actual bundled yt-dlp accepts the options and cookie format')
     if str(ARCHIVE) not in sys.path:
@@ -104,12 +119,12 @@ def main():
         check(f'{client} options parse ({skip})', parsed['player_client'] == client.split(',') and
               parsed['player_skip'] == skip.split(',') and parsed['formats'] == ['missing_pot'] and
               parsed.get('webpage_skip') == (['player_response'] if skip_webpage else None))
+        check(f'{client} supports cookies', INNERTUBE_CLIENTS[client]['SUPPORTS_COOKIES'])
         if client == primary:
-            check('mobile clients are requested; bundled yt-dlp only keeps embedded and web when authenticated',
+            check('the cookie primary is token-free; mobile and web are not implicitly selected',
+                  not INNERTUBE_CLIENTS[primary]['GVS_PO_TOKEN_POLICY'][StreamingProtocol.HTTPS].required and
                   not INNERTUBE_CLIENTS['android']['SUPPORTS_COOKIES'] and not INNERTUBE_CLIENTS['ios']['SUPPORTS_COOKIES'] and
                   INNERTUBE_CLIENTS['web_embedded']['SUPPORTS_COOKIES'] and INNERTUBE_CLIENTS['web']['SUPPORTS_COOKIES'])
-        else:
-            check(f'{client} supports cookies', INNERTUBE_CLIENTS[client]['SUPPORTS_COOKIES'])
     ie = YoutubeIE(YoutubeDL({'quiet': True, 'extractor_args': {'youtube': {'webpage_skip': ['player_response']}}}))
     check('yt-dlp itself skips the webpage player response when requested', 'player_response' in ie._skipped_webpage_data)
     check('no-format failures trigger distinct TV retries before web',
@@ -169,7 +184,7 @@ def main():
             extractor._downloader.cookiejar = jar
             extractor._jsc_director = SimpleNamespace(providers={})
             selected = extractor._get_requested_clients('https://www.youtube.com/watch?v=fixture', {}, False)
-            expected = ['web_embedded', 'web'] if client == primary else [client]
+            expected = [client]
             check(f'yt-dlp selects the cookie-capable clients from {client}', selected == expected and extractor.is_authenticated)
 
     print('3) obsolete defaults migrate without affecting named sets or retirement')

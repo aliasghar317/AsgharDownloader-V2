@@ -8,19 +8,31 @@ import android.util.Log
 import org.json.JSONObject
 import java.io.File
 
+/** A VPN transport plus Android evidence; an inactive network's INTERNET flag alone is not enough. */
+internal fun connectedVpnNetwork(vpnTransport: Boolean, validated: Boolean, internet: Boolean, interfaceName: String?,
+                                 active: Boolean = false): Boolean =
+    vpnTransport && (validated || !interfaceName.isNullOrBlank() || (active && internet))
+
 /** Synchronous VPN detection. A cached intent hint must not decide a YouTube download. */
 fun isVpnActive(context: Context): Boolean {
     return try {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-        val active = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-        if (active?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return true
-        // A configured VPN app alone is not a connection. Android tracks a connected tunnel
-        // as a VPN network with an interface; do not use the old intent hint or a physical route.
-        cm.allNetworks.any { network ->
-            val caps = cm.getNetworkCapabilities(network)
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
-                (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true ||
-                    !cm.getLinkProperties(network)?.interfaceName.isNullOrBlank())
+        val activeNetwork = runCatching { cm.activeNetwork }.getOrNull()
+        val active = runCatching { activeNetwork?.let { cm.getNetworkCapabilities(it) } }.getOrNull()
+        if (active?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) {
+            val interfaceName = runCatching { activeNetwork?.let { cm.getLinkProperties(it)?.interfaceName } }.getOrNull()
+            if (connectedVpnNetwork(true, active.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                    active.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET), interfaceName, active = true)) return true
+        }
+        // A configured VPN app alone is not a connection. For a non-default VPN network,
+        // require an actual interface or validation; INTERNET alone can be a stale capability.
+        val networks = runCatching { cm.allNetworks }.getOrNull() ?: return false
+        networks.any { network ->
+            val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull() ?: return@any false
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@any false
+            val interfaceName = runCatching { cm.getLinkProperties(network)?.interfaceName }.getOrNull()
+            connectedVpnNetwork(true, caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET), interfaceName)
         }
     } catch (e: Exception) {
         Log.w("YoutubeNetworkRoute", "Could not detect VPN state", e)
@@ -28,7 +40,7 @@ fun isVpnActive(context: Context): Boolean {
     }
 }
 
-/** Per-task physical routing for VPN YouTube downloads; other downloads keep Android default. */
+/** Optional per-task physical routing for VPN cookie passes; direct downloads keep Android default. */
 object YoutubeNetworkRoute {
     const val FILE = ".asghar_network"
 

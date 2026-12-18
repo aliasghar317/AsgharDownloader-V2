@@ -96,7 +96,7 @@ def main():
           'YoutubeV3CookiePolicy.args(cookieSet)' in service and 'YoutubeV3CookiePolicy.args(suffix)' in verification and
           'if (custom.usable)' in provider and 'if (default.usable)' in provider)
     check('V3 fast retry changes to full while preserving cookie jar and deadline',
-          'FAST_TIMEOUT_MS = 70_000L' in v3 and 'FULL_TIMEOUT_MS = 70_000L' in v3 and
+          'FAST_TIMEOUT_MS = 120_000L' in v3 and 'FULL_TIMEOUT_MS = 120_000L' in v3 and
           'YoutubeV3CookiePolicy.timeoutMs(cookieRecovery' in service and
           'YoutubeV3CookiePolicy.shouldStartFull(cookieRecovery, elapsed, f.transferStarted)' in service and 'cookieStartedAt = System.nanoTime()' in service and
           'YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in service)
@@ -106,6 +106,30 @@ def main():
         sys.path.insert(0, str(ARCHIVE))
     from yt_dlp import YoutubeDL, parse_options
     from yt_dlp.cookies import YoutubeDLCookieJar
+    # V3's Samsung paths accept playable formats with no reported height. The
+    # old height filters reject these before ever starting a transfer.
+    fast_selector = ('b[vcodec!=none][acodec!=none]/bv[vcodec!=none]+ba[acodec!=none]/'
+                     'bv*[vcodec^=avc1]+ba[ext=m4a]/bv*[vcodec^=avc1]+ba/b[vcodec!=none]/b')
+    full_selector = ('bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/'
+                     'b[ext=mp4]/bv*+ba/b')
+    fixture = {'formats': [{'format_id': 'fixture', 'ext': 'mp4', 'vcodec': 'avc1',
+                            'acodec': 'mp4a', 'height': None, 'url': 'https://example.invalid/video'}],
+               'incomplete_formats': False, 'has_merged_format': False}
+    engine = YoutubeDL({'quiet': True})
+    for name, selector in (('fast', fast_selector), ('full', full_selector)):
+        selected = list(engine.build_format_selector(selector)(fixture))
+        check(f'V3 {name} selector accepts a playable unknown-height format',
+              bool(selected) and selected[0].get('format_id') == 'fixture')
+    check('only authenticated YouTube uses V3 selectors; direct retains its selector',
+          'if (cookieFile != null) {' in service and 'YoutubeV3CookiePolicy.full(cookieSet)' in service and
+          'b[vcodec!=none][acodec!=none]/bv[vcodec!=none]+ba[acodec!=none]/' in service and
+          'bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b' in service and
+          'else when (h)' in service and 'bestvideo[height<=720]+bestaudio/best[height<=720]/best' in service)
+    check('custom and default VPN cookie files both reach yt-dlp',
+          'if (source != YoutubeCookieSource.NONE)' in service and
+          'if (run == null) run = CookieProvider.open(this, selection)' in service and
+          'request.addOption("--cookies", cookieFile.absolutePath)' in service and
+          'temporary.writeText(validation.normalized' in provider)
     from yt_dlp.extractor.youtube._base import INNERTUBE_CLIENTS, StreamingProtocol
     from yt_dlp.extractor.youtube._video import YoutubeIE
     format_client = constant(routes, 'FORMAT_CLIENT')

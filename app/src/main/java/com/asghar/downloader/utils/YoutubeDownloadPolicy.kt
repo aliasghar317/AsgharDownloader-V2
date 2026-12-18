@@ -9,7 +9,7 @@ object YoutubeDownloadPolicy {
     const val DIRECT_JS_TIMEOUT_MS = 18_000L
     const val VPN_DETECTION_MS = 4_000L
     const val VPN_POLL_MS = 250L
-    const val COOKIE_WINDOW_MS = 70_000L
+    const val COOKIE_WINDOW_MS = 120_000L
     const val VPN_ANONYMOUS_WINDOW_MS = 70_000L
     const val VPN_ANONYMOUS_RETRY_DELAY_MS = 2_000L
     const val COOKIE_RETRY_DELAY_MS = 10_000L

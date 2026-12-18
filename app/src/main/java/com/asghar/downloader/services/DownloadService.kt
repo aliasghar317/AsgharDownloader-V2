@@ -1353,7 +1353,14 @@ class DownloadService : Service() {
                     "YouTube" -> {
                         // HD is normally separate video/audio. Pick those first and let FFmpeg mux them.
                         // The explicit height fallback and final best are kept for restricted/unknown formats.
-                        val selector = when (h) {
+                        val selector = if (cookieFile != null) {
+                            // V3 cookie routes deliberately sort by height instead of filtering it:
+                            // Samsung formats can have unknown height and must not be discarded.
+                            if (YoutubeV3CookiePolicy.full(cookieSet))
+                                "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b"
+                            else "b[vcodec!=none][acodec!=none]/bv[vcodec!=none]+ba[acodec!=none]/" +
+                                "bv*[vcodec^=avc1]+ba[ext=m4a]/bv*[vcodec^=avc1]+ba/b[vcodec!=none]/b"
+                        } else when (h) {
                             2160 -> "bestvideo[height<=2160]+bestaudio/best[height<=2160]/best"
                             1080 -> "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
                             720 -> "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
@@ -1440,7 +1447,7 @@ class DownloadService : Service() {
                 // Keep the working Android default, including carrier/VPN proxies when no physical route is used.
                 YoutubeNetworkRoute.defaultProxy(this)?.let { request.addOption("--proxy", it) }
             }
-            request.addOption("--no-check-formats")
+            if (cookieFile == null) request.addOption("--no-check-formats")
             if (cookieFile != null) {
                 request.addOption("--cookies", cookieFile.absolutePath)
                 request.addOption("--geo-bypass")
@@ -1448,13 +1455,13 @@ class DownloadService : Service() {
             else request.addOption("--no-cookies")
             if (resumeInfo != null) request.addOption("--load-info-json", resumeInfo.absolutePath)
             val pluginDir = YoutubeDLManager.pluginDirectory(this)
-            if (pluginDir != null) {
+            if (pluginDir != null && cookieFile == null) {
                 request.addOption("--plugin-dirs", pluginDir.absolutePath)
                 val cacheArg = if (resumeInfo == null) ";cache=${YoutubeResumeCache.infoFile(workDir).absolutePath}" else ""
                 request.addOption("--use-postprocessor", "AsgharNoAdWait:when=pre_process$cacheArg")
             }
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
-            request.addOption("--no-check-certificates")
+            if (cookieFile == null) request.addOption("--no-check-certificates")
             // youtubedl-android already appends --js-runtimes quickjs:<path-to-libqjs.so>.
             // Do not add it again here: duplicate options slow down the runtime.
         } else if (platform == "Facebook") {

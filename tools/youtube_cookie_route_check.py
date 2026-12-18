@@ -108,44 +108,27 @@ def main():
           parsed_full.get('player_client') == ['web', 'tv_samsung'] and
           parsed_full.get('player_skip') == ['initial_data'])
     check('new full cookie route never resumes an old standalone Samsung manifest',
-          'V3_FULL_COOKIE_SUFFIX = ":v3-full-quality73"' in service and
+          'V3_FULL_COOKIE_SUFFIX = ":v3-full-fallback74"' in service and
           'value == selection.route + V3_FULL_COOKIE_SUFFIX' in service)
     check('V3 full retry and socket settings apply to cookies only',
           'request.addOption("--retries", if (cookieFile != null) "20" else "3")' in service and
           'request.addOption("--fragment-retries", if (cookieFile != null) "20" else "3")' in service and
           'request.addOption("--socket-timeout", if (cookieFile != null) "30" else YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())' in service)
-    # The selected height must be present; unknown and other heights are not substitutes.
     engine = YoutubeDL({'quiet': True})
-    selector = engine.build_format_selector('bestvideo[height=720]+bestaudio/best[height=720]')
-    def choose(height):
-        fixture = {'formats': [{'format_id': 'fixture', 'ext': 'mp4', 'vcodec': 'avc1',
-                                'acodec': 'mp4a', 'height': height, 'url': 'https://example.invalid/video'}],
-                   'incomplete_formats': False, 'has_merged_format': False}
-        return list(selector(fixture))
-    check('exact selected height is accepted', bool(choose(720)))
-    check('other or unknown heights are not substituted', not choose(360) and not choose(None))
-    check('all platforms enforce an explicit height', 'bestvideo[height=720]+bestaudio/best[height=720]' in service and
-          'best[height=$h][protocol^=http]' in service and 'best[height=$h][vcodec!=none]' in service)
-    def candidates(height):
-        return (f'bv*[height={height}][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/'
-                f'bv*[height={height}][ext=mp4]+ba[ext=m4a]/'
-                f'b[height={height}][ext=mp4]/bv*[height={height}]+ba/b[height={height}]')
-    cookie_selector = engine.build_format_selector(candidates('720') + '/' + candidates('?720'))
+    cookie_selector = engine.build_format_selector('bv*[height<=720]+ba/b[height<=720]/bv*[height=?720]+ba/b[height=?720]')
     def choose_cookie(heights):
         fixture = {'formats': [{'format_id': str(i), 'ext': 'mp4', 'vcodec': 'avc1',
                                 'acodec': 'mp4a', 'height': height, 'url': 'https://example.invalid/video'}
                                for i, height in enumerate(heights)],
                    'incomplete_formats': False, 'has_merged_format': False}
         return list(cookie_selector(fixture))
-    check('cookie selector tries exact height before unknown and never known wrong height',
-          'candidates("$h") + "/" + candidates("?$h")' in service and
-          not choose_cookie([480]) and bool(choose_cookie([None])) and
-          choose_cookie([None, 720])[0]['height'] == 720 and
-          choose_cookie([480, 720])[0]['height'] == 720)
-    check('The cookie route result is verified before publishing and rejects wrong or unreadable height',
-          'METADATA_KEY_VIDEO_HEIGHT' in service and 'VideoQualityPolicy.matches(quality, actualHeight)' in service and
-          service.index('VideoQualityPolicy.matches(quality, actualHeight)') < service.index('DownloadStorage.publishDownloadedFile') and
-          'output.delete()' in service)
+    check('known lower fallback precedes unknown height; unknown is still eligible',
+          'bv*[height<=$h]+ba/b[height<=$h]' in service and
+          bool(choose_cookie([None])) and choose_cookie([480, None])[0]['height'] == 480)
+    check('YouTube resolution is verified before publishing; actual quality is stored',
+          'METADATA_KEY_VIDEO_HEIGHT' in service and 'VideoQualityPolicy.acceptsFallback(quality, actualHeight)' in service and
+          service.index('VideoQualityPolicy.acceptsFallback(quality, actualHeight)') < service.index('DownloadStorage.publishDownloadedFile') and
+          'quality = actualQuality' in service and 'output.delete()' in service)
     check('custom and default VPN cookie files both reach yt-dlp',
           'if (source != YoutubeCookieSource.NONE)' in service and
           'if (run == null) run = CookieProvider.open(this, selection)' in service and

@@ -80,8 +80,9 @@ class YoutubeDownloadPolicyTest {
     }
 
     @Test fun cookieRetriesAreSpacedAndDisconnectMustBeStable() {
-        assertEquals(10_000L, YoutubeDownloadPolicy.retryDelayMs(0L))
-        assertEquals(5_000L, YoutubeDownloadPolicy.retryDelayMs(115_000L))
+        assertEquals(2_000L, YoutubeDownloadPolicy.retryDelayMs(0L))
+        assertEquals(10_000L, YoutubeDownloadPolicy.retryDelayMs(0L, YoutubeErrorCode.RATE_LIMITED))
+        assertEquals(2_000L, YoutubeDownloadPolicy.retryDelayMs(115_000L))
         assertEquals(0L, YoutubeDownloadPolicy.retryDelayMs(120_000L))
         assertFalse(YoutubeDownloadPolicy.disconnectedFor(null, 10_000L))
         assertFalse(YoutubeDownloadPolicy.disconnectedFor(10_000L, 14_999L))

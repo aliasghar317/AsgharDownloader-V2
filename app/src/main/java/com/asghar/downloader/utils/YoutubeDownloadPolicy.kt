@@ -12,7 +12,7 @@ object YoutubeDownloadPolicy {
     const val COOKIE_WINDOW_MS = 120_000L
     const val VPN_ANONYMOUS_WINDOW_MS = 70_000L
     const val VPN_ANONYMOUS_RETRY_DELAY_MS = 2_000L
-    const val COOKIE_RETRY_DELAY_MS = 10_000L
+    const val COOKIE_RETRY_DELAY_MS = 2_000L
     const val VPN_DISCONNECT_GRACE_MS = 5_000L
 
     /** The maximum window for a VPN that connects just after the tap; an existing VPN is checked immediately. */
@@ -60,8 +60,12 @@ object YoutubeDownloadPolicy {
                 YoutubeErrorCode.COOKIES_ROTATED, YoutubeErrorCode.OTHER) ||
                 (code == YoutubeErrorCode.UNAVAILABLE && retryableCookieUnavailable(raw)))
 
-    fun retryDelayMs(elapsedMs: Long): Long =
-        minOf(COOKIE_RETRY_DELAY_MS, (COOKIE_WINDOW_MS - elapsedMs).coerceAtLeast(0L))
+    fun retryDelayMs(elapsedMs: Long, code: YoutubeErrorCode = YoutubeErrorCode.NETWORK): Long {
+        // Do not hammer services that explicitly rate-limit or forbid requests.
+        val delay = if (code == YoutubeErrorCode.RATE_LIMITED || code == YoutubeErrorCode.HTTP_403) 10_000L
+            else COOKIE_RETRY_DELAY_MS
+        return minOf(delay, (COOKIE_WINDOW_MS - elapsedMs).coerceAtLeast(0L))
+    }
 
     /** Failed cookie transfers can fall back too; existing partial bytes are preserved. */
     fun anonymousAfterCookies(vpn: Boolean, source: YoutubeCookieSource, attempted: Boolean, transferred: Boolean,

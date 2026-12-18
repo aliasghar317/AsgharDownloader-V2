@@ -11,6 +11,12 @@ object VideoQualityPolicy {
         "240p" -> 240
         else -> null
     }
+    fun fallbackHeights(quality: String): List<Int> {
+        val maximum = height(quality) ?: return emptyList()
+        return listOf(2160, 1080, 720, 480, 360, 240, 144).filter { it <= maximum }
+    }
+    fun acceptsFallback(quality: String, actualHeight: Int?): Boolean =
+        actualHeight != null && actualHeight > 0 && height(quality)?.let { actualHeight <= it } == true
     fun matches(quality: String, reportedHeight: Int?): Boolean =
         height(quality)?.let { it == reportedHeight } ?: false
 }

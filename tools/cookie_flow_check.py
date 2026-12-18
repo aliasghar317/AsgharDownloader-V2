@@ -506,23 +506,22 @@ def main():
 
         print("5e) adaptive YouTube formats and direct Facebook formats")
         for height in (2160, 1080, 720, 480, 360, 240):
-            expected = f"bestvideo[height={height}]+bestaudio/best[height={height}]"
-            selector = selector_from_source(request, height)
-            check(f"the exact {height}p selector is wired", selector == expected, selector)
+            selector = f"bv*[height<={height}]+ba/b[height<={height}]"
+            check(f"{height}p ceiling selector is wired", 'bv*[height<=$h]+ba/b[height<=$h]' in request)
             formats = [synthetic_format(f"v{height}", height, "avc1"),
                        synthetic_format(f"v{height + 1}", height + 1, "avc1"),
-                       synthetic_format(f"p{height}", height, "avc1", "mp4a"),
                        synthetic_format("a", vcodec="none", acodec="mp4a", ext="m4a")]
-            selected = bundled_selection(selector, formats, [f"res:{height}", "vcodec:h264", "acodec:aac", "ext:mp4:m4a"])
-            check(f"{height}p muxes separate adaptive video/audio instead of a progressive file",
-                  len(selected) == 1 and [f.get("format_id") for f in selected[0].get("requested_formats", [])] ==
-                  [f"v{height}", "a"], selected)
-        fallback = bundled_selection(selector_from_source(request, 720),
-                                     [synthetic_format("p720", 720, "avc1", "mp4a")], ["res:720"])
+            selected = bundled_selection(selector, formats, [f"res:{height}"])
+            check(f"{height}p selects at most the requested height",
+                  len(selected) == 1 and selected[0].get("height") == height, selected)
+        selector = "bv*[height<=720]+ba/b[height<=720]"
+        fallback = bundled_selection(selector, [synthetic_format("p720", 720, "avc1", "mp4a")], ["res:720"])
         check("a progressive format remains a fallback", len(fallback) == 1 and fallback[0].get("format_id") == "p720", fallback)
-        above = bundled_selection(selector_from_source(request, 720),
-                                  [synthetic_format("p1080", 1080, "avc1", "mp4a")], ["res:720"])
-        check("missing requested height does not silently select 1080p", not above, above)
+        above = bundled_selection(selector, [synthetic_format("p1080", 1080, "avc1", "mp4a")], ["res:720"])
+        check("missing requested height does not select 1080p", not above, above)
+        lower = bundled_selection(selector, [synthetic_format("p360", 360, "avc1", "mp4a"),
+                                            synthetic_format("p480", 480, "avc1", "mp4a")], ["res:720"])
+        check("the nearest known lower progressive height wins", len(lower) == 1 and lower[0].get("height") == 480, lower)
         check("adaptive streams are merged as MP4 with MKV fallback", '--merge-output-format", "mp4/mkv"' in request)
         check("MP3 keeps its real-audio selector and conversion", "ba[acodec!=none][ext=m4a]/ba[acodec!=none]/b[acodec!=none]/ba/b" in request and
               '"-x"' in request and '"--audio-format", "mp3"' in request)
@@ -543,7 +542,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.05 build 73", 'versionCode 73' in gradle and 'versionName "0.05"' in gradle)
+        check("the release is version 0.05 build 74", 'versionCode 74' in gradle and 'versionName "0.05"' in gradle)
 
         print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()

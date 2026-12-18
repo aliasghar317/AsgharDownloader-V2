@@ -75,7 +75,7 @@ class DownloadService : Service() {
         private const val LEGACY_RECOVERY_YOUTUBE_EXTRACTOR_ARGS =
             "youtube:player_client=web_embedded;player_skip=configs,initial_data"
         private const val COOKIE_YOUTUBE_CLIENTS = "tv_downgraded"
-        private const val V3_FULL_COOKIE_SUFFIX = ":v3-full-quality73"
+        private const val V3_FULL_COOKIE_SUFFIX = ":v3-full-fallback74"
         private const val COOKIE_RECOVERY_SUFFIX = YoutubeCookieRoutes.RECOVERY_SUFFIX
         private const val COOKIE_JSLESS_SUFFIX = YoutubeCookieRoutes.JSLESS_SUFFIX
         private const val COOKIE_TV_SUFFIX = YoutubeCookieRoutes.TV_SUFFIX
@@ -320,9 +320,10 @@ class DownloadService : Service() {
             }.orEmpty()
             val output = files.maxByOrNull { it.length() }
                 ?: throw IllegalStateException("No downloaded file was produced")
-            // The cookie client can omit height from the format list. For that cookie-only
-            // fallback, inspect the finished video before publishing or claiming success.
-            if (youtube && youtubeSource != YoutubeCookieSource.NONE && quality != "mp3") {
+            // Verify and display the real resolution for YouTube, including direct downloads.
+            // Unknown extractor metadata is allowed only if the finished file can be checked.
+            var actualQuality: String? = null
+            if (youtube && quality != "mp3") {
                 val retriever = MediaMetadataRetriever()
                 val actualHeight = try {
                     retriever.setDataSource(output.absolutePath)
@@ -332,12 +333,12 @@ class DownloadService : Service() {
                 } finally {
                     runCatching { retriever.release() }
                 }
-                if (!VideoQualityPolicy.matches(quality, actualHeight)) {
-                    // This is an app-private temporary output, never an existing gallery file.
+                if (!VideoQualityPolicy.acceptsFallback(quality, actualHeight)) {
                     output.delete()
                     throw IllegalStateException("Requested format is not available: selected $quality; " +
                         if (actualHeight == null) "the downloaded resolution could not be verified." else "downloaded height was ${actualHeight}p.")
                 }
+                actualQuality = "${actualHeight}p"
             }
             val finalSize = output.length()
             val stored = DownloadStore.get(this, id)?.title.orEmpty()
@@ -365,7 +366,7 @@ class DownloadService : Service() {
                 }
             }
             updateTask(
-                id, title = title, progress = 100, status = "completed",
+                id, title = title, progress = 100, status = "completed", quality = actualQuality,
                 outputPath = published?.toString() ?: "",
                 downloadedBytes = finalSize, totalBytes = finalSize,
                 sizeLabel = DownloadStore.formatBytes(finalSize), speed = "", eta = "", error = note
@@ -768,9 +769,9 @@ class DownloadService : Service() {
                             starting()
                             continue
                         }
-                        // Keep each client route in its own window; avoid rapid repeat requests.
-                        val delay = if (canRetryCookie) YoutubeDownloadPolicy.retryDelayMs(elapsed)
-                            else (YoutubeDownloadPolicy.COOKIE_WINDOW_MS - elapsed).coerceAtLeast(0L)
+                        // Only transient failures deserve a retry delay; a definitive failure
+                        // should not idle for the rest of the two-minute maximum window.
+                        val delay = if (canRetryCookie) YoutubeDownloadPolicy.retryDelayMs(elapsed, code) else 0L
                         if (delay > 0L && !waitForRetry(delay)) return null
                         if (!vpnStillConnected()) {
                             selectForVpn(false)
@@ -789,7 +790,8 @@ class DownloadService : Service() {
                             continue
                         }
                     }
-                    if (YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)) {
+                    if (YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed) ||
+                        (activeVpn && source != YoutubeCookieSource.NONE && !anonymousAttempted && !f.transferStarted && !canRetryCookie)) {
                         anonymousAttempted = true
                         selection = CookieProvider.none()
                         cookieSelection = null
@@ -1359,28 +1361,12 @@ class DownloadService : Service() {
             else -> {
                 when (platform) {
                     "YouTube" -> {
-                        // HD may be separate video/audio; FFmpeg combines the matching streams.
-                        // Never silently substitute a different height for the selected quality.
-                        val selector = when (h) {
-                            2160 -> "bestvideo[height=2160]+bestaudio/best[height=2160]"
-                            1080 -> "bestvideo[height=1080]+bestaudio/best[height=1080]"
-                            720 -> "bestvideo[height=720]+bestaudio/best[height=720]"
-                            480 -> "bestvideo[height=480]+bestaudio/best[height=480]"
-                            360 -> "bestvideo[height=360]+bestaudio/best[height=360]"
-                            240 -> "bestvideo[height=240]+bestaudio/best[height=240]"
-                            else -> "bestvideo[height=720]+bestaudio/best[height=720]"
-                        }
-                        // Prefer every known exact-height option before unknown metadata.
-                        // Build 68's unfiltered codec-first alternatives could choose 480p
-                        // before seeing an available 720p stream. Keep its broad stream
-                        // combinations, but never choose a known different height.
-                        val selectedFormat = if (cookieFile != null) {
-                            fun candidates(filter: String): String =
-                                "bv*[height=$filter][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/" +
-                                "bv*[height=$filter][ext=mp4]+ba[ext=m4a]/" +
-                                "b[height=$filter][ext=mp4]/bv*[height=$filter]+ba/b[height=$filter]"
-                            candidates("$h") + "/" + candidates("?$h")
-                        } else selector
+                        // One extraction: sort all known video heights below the requested
+                        // ceiling by resolution first, including nonstandard heights. bv*
+                        // includes both progressive and video-only streams.
+                        val known = "bv*[height<=$h]+ba/b[height<=$h]"
+                        val unknown = "bv*[height=?$h]+ba/b[height=?$h]"
+                        val selectedFormat = known + if (cookieFile != null) "/$unknown" else ""
                         request.addOption("-f", selectedFormat)
                         request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                     }
@@ -1596,7 +1582,7 @@ class DownloadService : Service() {
         id: String, title: String? = null, progress: Int? = null, status: String? = null,
         outputPath: String? = null, downloadedBytes: Long? = null, totalBytes: Long? = null,
         speed: String? = null, eta: String? = null, sizeLabel: String? = null,
-        thumbnailUrl: String? = null, error: String? = null
+        thumbnailUrl: String? = null, error: String? = null, quality: String? = null
     ) = synchronized(DownloadStore) {
         val old = DownloadStore.get(this, id) ?: return@synchronized
         // Never let a blank, WARNING or status-word title (e.g. "Merging") overwrite a real title.
@@ -1608,6 +1594,7 @@ class DownloadService : Service() {
         }
         DownloadStore.upsert(this, old.copy(
             title = safeTitle,
+            quality = quality ?: old.quality,
             progress = progress ?: old.progress,
             status = status ?: old.status,
             outputPath = outputPath ?: old.outputPath,

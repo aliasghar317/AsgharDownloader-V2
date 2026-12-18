@@ -128,7 +128,6 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     private fun showDownloadNotice(type: String) {
         if (type != "video" && type != "audio") return
-        binding.tvNoticeTitle.text = if (type == "audio") "Preparing your audio" else "Preparing your video"
         val notice = binding.downloadNotice
         notice.visibility = View.VISIBLE
         notice.alpha = 0f

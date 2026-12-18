@@ -37,8 +37,6 @@ class MainActivity : AppCompatActivity() {
     private var settingsListener: (() -> Unit)? = null
     private lateinit var binding: ActivityMainBinding
     private var engineReady = false
-    private var pendingSharedUrl: String? = null
-    private var sharePermissionRequested = false
     private var suppressSharePopups = false
 
     /**
@@ -94,17 +92,7 @@ class MainActivity : AppCompatActivity() {
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        sharePermissionRequested = false
-        if (pendingSharedUrl != null) {
-            if (hasStoragePermission()) startPendingShare()
-            else {
-                binding.etUrl.setText(pendingSharedUrl)
-                pendingSharedUrl = null
-                Toast.makeText(this, "Storage permission is needed to download on this device.", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
+    ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -231,11 +219,10 @@ class MainActivity : AppCompatActivity() {
             welcomeShownThisSession = savedInstanceState.getBoolean("welcome_shown", false)
         }
 
-        pendingSharedUrl = savedInstanceState?.getString("pending_shared_url")
         val incomingShare = savedInstanceState == null && intent?.action == Intent.ACTION_SEND
         suppressSharePopups = incomingShare || savedInstanceState?.getBoolean("share_popups_suppressed") == true
         if (incomingShare) acceptSharedIntent(intent)
-        if (!incomingShare && pendingSharedUrl == null) showWelcomeDialog()
+        if (!suppressSharePopups) showWelcomeDialog()
         prepareEngine()
         refreshCookieHint()
         refreshEngineDate()
@@ -265,7 +252,7 @@ class MainActivity : AppCompatActivity() {
         }
         settingsListener?.let { RemoteConfig.addSettingsListener(it) }
         RemoteConfig.refresh(this)
-        if (!incomingShare && pendingSharedUrl == null) {
+        if (!suppressSharePopups) {
             showRemoteMessage()
             showRemotePopup()
         }
@@ -1329,7 +1316,6 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("welcome_shown", welcomeShownThisSession)
-        outState.putString("pending_shared_url", pendingSharedUrl)
         outState.putBoolean("share_popups_suppressed", suppressSharePopups)
     }
 
@@ -1704,14 +1690,7 @@ class MainActivity : AppCompatActivity() {
                 binding.tvEngineStatus.text = if (ok) "Downloader ready" else "Downloader unavailable"
                 binding.btnDownload.isEnabled = ok
                 // The first download has priority; the manager defers updates while it runs.
-                if (ok) {
-                    startPendingShare()
-                    runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
-                } else if (pendingSharedUrl != null) {
-                    binding.etUrl.setText(pendingSharedUrl)
-                    pendingSharedUrl = null
-                    Toast.makeText(this@MainActivity, "Downloader could not start. Please try again.", Toast.LENGTH_LONG).show()
-                }
+                if (ok) runCatching { YoutubeDLManager.updateInBackground(this@MainActivity) }
             }
         }
     }
@@ -1722,11 +1701,11 @@ class MainActivity : AppCompatActivity() {
         if (intent.action == Intent.ACTION_SEND) {
             suppressSharePopups = true
             welcomeDialog?.dismiss()
-            if (acceptSharedIntent(intent)) startPendingShare()
+            acceptSharedIntent(intent)
         }
     }
 
-    private fun acceptSharedIntent(intent: Intent): Boolean {
+    private fun acceptSharedIntent(intent: Intent) {
         val sharedText = runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT) }.getOrNull()
         val url = SharedLinkParser.extract(sharedText) ?: intent.clipData?.let { clip ->
             (0 until clip.itemCount).firstNotNullOfOrNull { index ->
@@ -1735,38 +1714,17 @@ class MainActivity : AppCompatActivity() {
         }
         if (url == null || LinkParser.detectPlatform(url) == "Unknown") {
             Toast.makeText(this, "No valid video link was found in the share.", Toast.LENGTH_LONG).show()
-            return false
-        }
-        pendingSharedUrl = url
-        binding.etUrl.setText(url)
-        return true
-    }
-
-    private fun hasStoragePermission(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-
-    private fun startPendingShare() {
-        val url = pendingSharedUrl ?: return
-        if (!engineReady) return
-        if (!hasStoragePermission()) {
-            if (!sharePermissionRequested) {
-                sharePermissionRequested = true
-                permissionLauncher.launch(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE))
-            }
             return
         }
-        pendingSharedUrl = null
-        // Share always starts video at 720p, regardless of a previous MP3 selection.
-        startSelectedDownload(url, "720p")
+        binding.etUrl.setText(url)
     }
 
-    private fun startSelectedDownload(sharedUrl: String? = null, sharedQuality: String? = null) {
+    private fun startSelectedDownload() {
         if (!engineReady) {
             Toast.makeText(this, "Downloader is still preparing", Toast.LENGTH_SHORT).show()
             return
         }
-        val url = sharedUrl ?: binding.etUrl.text.toString().trim()
+        val url = binding.etUrl.text.toString().trim()
         if (url.isEmpty()) {
             binding.etUrl.error = "Paste a video link"
             return
@@ -1776,11 +1734,11 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val selectedId = binding.rgQuality.checkedRadioButtonId
-        if (selectedId == -1 && sharedQuality == null) {
+        if (selectedId == -1) {
             Toast.makeText(this, "Select a quality first", Toast.LENGTH_SHORT).show()
             return
         }
-        val quality = sharedQuality ?: when (selectedId) {
+        val quality = when (selectedId) {
             binding.rb4k.id -> "4k"
             binding.rb1080p.id -> "1080p"
             binding.rb720p.id -> "720p"

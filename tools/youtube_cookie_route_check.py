@@ -115,6 +115,20 @@ def main():
     check('other or unknown heights are not substituted', not choose(360) and not choose(None))
     check('all platforms enforce an explicit height', 'bestvideo[height=720]+bestaudio/best[height=720]' in service and
           'best[height=$h][protocol^=http]' in service and 'best[height=$h][vcodec!=none]' in service)
+    unknown_selector = engine.build_format_selector(
+        'bestvideo[height=720]+bestaudio/best[height=720]/bestvideo[height=?720]+bestaudio/best[height=?720]')
+    def choose_unknown(height):
+        fixture = {'formats': [{'format_id': 'fixture', 'ext': 'mp4', 'vcodec': 'avc1',
+                                'acodec': 'mp4a', 'height': height, 'url': 'https://example.invalid/video'}],
+                   'incomplete_formats': False, 'has_merged_format': False}
+        return list(unknown_selector(fixture))
+    check('Samsung may try unknown height without choosing a known incorrect one',
+          bool(choose_unknown(None)) and not choose_unknown(360) and
+          'if (cookieFile != null)' in service and 'bestvideo[height=?$h]' in service)
+    check('Samsung result is verified before publishing and rejects wrong or unreadable height',
+          'METADATA_KEY_VIDEO_HEIGHT' in service and 'VideoQualityPolicy.matches(quality, actualHeight)' in service and
+          service.index('VideoQualityPolicy.matches(quality, actualHeight)') < service.index('DownloadStorage.publishDownloadedFile') and
+          'output.delete()' in service)
     check('custom and default VPN cookie files both reach yt-dlp',
           'if (source != YoutubeCookieSource.NONE)' in service and
           'if (run == null) run = CookieProvider.open(this, selection)' in service and

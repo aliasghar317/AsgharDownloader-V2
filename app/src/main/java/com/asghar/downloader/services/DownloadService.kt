@@ -3,6 +3,7 @@ package com.asghar.downloader.services
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.media.MediaMetadataRetriever
 import android.os.IBinder
 import android.util.Log
 
@@ -18,6 +19,7 @@ import com.asghar.downloader.utils.YoutubeCookieSource
 import com.asghar.downloader.utils.YoutubeCookieVerification
 import com.asghar.downloader.utils.YoutubeDLManager
 import com.asghar.downloader.utils.YoutubeV3CookiePolicy
+import com.asghar.downloader.utils.VideoQualityPolicy
 import com.asghar.downloader.utils.YoutubeDownloadPolicy
 import com.asghar.downloader.utils.YoutubeErrorCode
 import com.asghar.downloader.utils.YoutubeNetworkRoute
@@ -317,6 +319,25 @@ class DownloadService : Service() {
             }.orEmpty()
             val output = files.maxByOrNull { it.length() }
                 ?: throw IllegalStateException("No downloaded file was produced")
+            // Samsung sometimes omits height from the format list. For that cookie-only
+            // fallback, inspect the finished video before publishing or claiming success.
+            if (youtube && youtubeSource != YoutubeCookieSource.NONE && quality != "mp3") {
+                val retriever = MediaMetadataRetriever()
+                val actualHeight = try {
+                    retriever.setDataSource(output.absolutePath)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    runCatching { retriever.release() }
+                }
+                if (!VideoQualityPolicy.matches(quality, actualHeight)) {
+                    // This is an app-private temporary output, never an existing gallery file.
+                    output.delete()
+                    throw IllegalStateException("Requested format is not available: selected $quality; " +
+                        if (actualHeight == null) "the downloaded resolution could not be verified." else "downloaded height was ${actualHeight}p.")
+                }
+            }
             val finalSize = output.length()
             val stored = DownloadStore.get(this, id)?.title.orEmpty()
             val finalTitle = if (!DownloadStore.isPlaceholderTitle(stored)) DownloadStore.cleanTitle(stored) else ""
@@ -1348,7 +1369,11 @@ class DownloadService : Service() {
                             240 -> "bestvideo[height=240]+bestaudio/best[height=240]"
                             else -> "bestvideo[height=720]+bestaudio/best[height=720]"
                         }
-                        request.addOption("-f", selector)
+                        // Only the Samsung cookie route can try a format whose height is
+                        // unknown. The final file is checked before it is published.
+                        val selectedFormat = if (cookieFile != null)
+                            "$selector/bestvideo[height=?$h]+bestaudio/best[height=?$h]" else selector
+                        request.addOption("-f", selectedFormat)
                         request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                     }
                     "Facebook" -> {

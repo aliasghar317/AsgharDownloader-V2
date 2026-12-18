@@ -40,6 +40,10 @@ class MainActivity : AppCompatActivity() {
     private var engineReady = false
     private val liveTextStyler = LiveTextStyler()
     private var suppressSharePopups = false
+    private var startupSplash: View? = null
+    private var startupCredit: android.widget.TextView? = null
+    private var startupAnnouncementsPending = false
+    private var activityResumed = false
 
     /**
      * True while the tap on the button of the download is still being
@@ -102,6 +106,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
         EdgeToEdge.apply(binding.root)
         makeTheBarsTransparent()
+        if (savedInstanceState == null) showStartupSplash()
 
         // The picture of the background is the ground of the screen, and
         // the words are put on the frames of that picture. Everything is
@@ -224,7 +229,7 @@ class MainActivity : AppCompatActivity() {
         val incomingShare = savedInstanceState == null && intent?.action == Intent.ACTION_SEND
         suppressSharePopups = incomingShare || savedInstanceState?.getBoolean("share_popups_suppressed") == true
         if (incomingShare) acceptSharedIntent(intent)
-        if (!suppressSharePopups) showWelcomeDialog()
+        if (!suppressSharePopups && startupSplash == null) showWelcomeDialog()
         prepareEngine()
         refreshCookieHint()
         refreshEngineDate()
@@ -240,12 +245,13 @@ class MainActivity : AppCompatActivity() {
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
                     applyRemoteSettings()
+                    updateStartupCredit()
                     // The message and the small window are shown now, when
                     // the settings that were on the phone have been
                     // replaced by the ones from the internet. They are
                     // shown once each, so that the same one does not come
                     // back every time the app is opened.
-                    if (!suppressSharePopups) {
+                    if (!suppressSharePopups && startupSplash == null && !startupAnnouncementsPending) {
                         showRemoteMessage()
                         showRemotePopup()
                     }
@@ -254,7 +260,7 @@ class MainActivity : AppCompatActivity() {
         }
         settingsListener?.let { RemoteConfig.addSettingsListener(it) }
         RemoteConfig.refresh(this)
-        if (!suppressSharePopups) {
+        if (!suppressSharePopups && startupSplash == null) {
             showRemoteMessage()
             showRemotePopup()
         }
@@ -262,6 +268,46 @@ class MainActivity : AppCompatActivity() {
         // place they come from is in the settings file and that file is
         // still being read.
         mainHandler.postDelayed({ refreshCookiesFromInternet() }, 6000L)
+    }
+
+    /** Opening artwork is time-bounded and never blocks engine initialization. */
+    private fun showStartupSplash() {
+        val overlay = layoutInflater.inflate(R.layout.view_startup_splash, binding.homeRoot, false)
+        startupSplash = overlay
+        // Keep the splash above elevated home-screen controls without changing them.
+        overlay.elevation = 100f * resources.displayMetrics.density
+        startupCredit = overlay.findViewById(R.id.startupCredit)
+        startupAnnouncementsPending = true
+        binding.homeRoot.addView(overlay, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        updateStartupCredit()
+        // Start the timer after the overlay is laid out so it is actually visible.
+        overlay.post {
+            mainHandler.postDelayed({
+                if (!isFinishing && !isDestroyed && startupSplash === overlay) {
+                    binding.homeRoot.removeView(overlay)
+                    startupSplash = null
+                    startupCredit = null
+                    showPendingStartupAnnouncements()
+                }
+            }, 2_000L)
+        }
+    }
+
+    private fun updateStartupCredit() {
+        val view = startupCredit ?: return
+        view.text = RemoteConfig.screenText(this, "splash", "developer_credit", "Developed by\nAli Asghar Jatoi")
+        liveTextStyler.apply(view, RemoteConfig.textStyle(this, "splash", "developer_credit"))
+    }
+
+    private fun showPendingStartupAnnouncements() {
+        if (!activityResumed || !startupAnnouncementsPending || startupSplash != null || isFinishing || isDestroyed) return
+        startupAnnouncementsPending = false
+        if (!suppressSharePopups) {
+            showWelcomeDialog()
+            showRemoteMessage()
+            showRemotePopup()
+        }
     }
 
     /**
@@ -1353,10 +1399,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
+        showPendingStartupAnnouncements()
         // The cookie sets can be changed on the cookies screen, so the hint on
         // the home screen is refreshed every time the app comes back to front.
         refreshCookieHint()
         if (DownloadService.isVpnConnected(this)) refreshCookiesFromInternet()
+    }
+
+    override fun onPause() {
+        activityResumed = false
+        super.onPause()
     }
 
     override fun onStart() {

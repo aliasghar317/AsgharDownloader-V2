@@ -544,6 +544,15 @@
         "move_y_dp": 0,
         "built_in_size_sp": "responsive: dialog width × 0.048"
       }
+    },
+    "splash": {
+      "developer_credit": {
+        "text": "Developed by\nAli Asghar Jatoi",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 22
+      }
     }
   },
   "messages": {

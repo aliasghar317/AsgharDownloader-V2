@@ -53,3 +53,8 @@ assert 'setQualityOffset(index, style.offsetXDp, style.offsetYDp)' in home
 assert config['screens']['download_progress']['connecting_to_server']['text'] == 'Connecting to server, please wait…'
 assert '"connecting_to_server"' in adapter
 assert 'RemoteConfig.downloadsStatus(this@PlatformVideosActivity, "not_open")' in folder_items
+
+assert config['screens']['splash']['developer_credit']['text'] == 'Developed by\nAli Asghar Jatoi'
+assert 'RemoteConfig.screenText(this, "splash", "developer_credit"' in home
+assert 'RemoteConfig.textStyle(this, "splash", "developer_credit")' in home
+assert '}, 2_000L)' in home and 'startupSplash == null' in home

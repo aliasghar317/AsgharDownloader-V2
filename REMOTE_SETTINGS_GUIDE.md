@@ -102,3 +102,10 @@ indicator only, relative to its built-in position. They do not move the ring,
 labels, or the tap target. These controls require build 54 or newer; adding the
 keys cannot make older installed builds respond to them. The new defaults are
 also built into build 54 before its first successful settings fetch.
+
+## Opening credit (build 57+)
+
+`screens.splash.developer_credit` changes the developer credit text and its
+optional size/offset on the two-second opening screen. Older APKs cannot show
+this new screen or use its setting. The opening artwork and launcher icon are
+APK resources, not remotely replaceable through this JSON.

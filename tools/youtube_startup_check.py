@@ -90,13 +90,13 @@ def main():
           'DIRECT_TIMEOUT_MS = 30_000L' in text(SOURCE / 'utils/YoutubeDownloadPolicy.kt') and
           'DIRECT_JS_TIMEOUT_MS = 18_000L' in text(SOURCE / 'utils/YoutubeDownloadPolicy.kt') and
           'YoutubeDownloadPolicy.DIRECT_JS_TIMEOUT_MS, TimeUnit.MILLISECONDS' in run_pass and
-          'request.addOption("--extractor-retries", if (cookieFile != null) "1" else "0")' in request and
+          'request.addOption("--extractor-retries", if (cookieFile != null && !v3Full) "1" else "0")' in request and
           'else YoutubeDownloadPolicy.DIRECT_SOCKET_SECONDS.toString())' in request)
     check('VPN-off bot checks recover inside v0.04 direct mode; cookie retries are bounded',
           'val anonymousRetry = YoutubeDownloadPolicy.retryAnonymous' in execute and
           'anonymousRoute = if (attemptRoute' in execute and 'anonymousRecoveryAttempted = true' in execute and
           'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in execute and
-          'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute and 'waitForRetry(delay)' in execute)
+          'elapsed < YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in execute and 'waitForRetry(delay)' in execute)
     check('YouTube stages no longer update the visible mode every few seconds',
           'lastStage.set(stage)' in run_pass and 'if (previous != stage && !transferStarted.get()) updateTask' not in run_pass and
           'Downloading directly…' in execute and 'Trying YouTube cookies…' in execute and

@@ -61,17 +61,17 @@ def main():
     check("age checks are excluded from bot retries", '!age && (explicitBot' in policy and
           'age -> YoutubeErrorCode.AGE_RESTRICTED' in policy)
     check("cookie retries are spaced and pause-aware", 'retry = true' in execute and 'waitForRetry(delay)' in execute and
-          'Thread.sleep(minOf(250L, remaining))' in execute and 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute)
+          'Thread.sleep(minOf(250L, remaining))' in execute and 'elapsed < YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in execute)
     check("a cookie bot retry retains cookies and never switches the visible mode",
           'if (code == YoutubeErrorCode.COOKIES_ROTATED) run?.restore()' in execute and
-          'cookieRecovery = cookieRetry' in execute and 'YoutubeV3CookiePolicy.full(cookieRecovery)' in execute and
+          'cookieRecovery = YoutubeCookieRoutes.RECOVERY_SUFFIX' in execute and 'YoutubeV3CookiePolicy.shouldStartFull(cookieRecovery, elapsed, f.transferStarted)' in execute and
           'Trying YouTube cookies…' in execute and 'Trying another YouTube cookie route' not in execute)
     check("a retry cannot continue after pause or cancellation", 'if (!current() || paused()) return null' in execute)
     check("a transient VPN disconnect is tolerated and only a sustained loss switches to direct",
           'VPN_DISCONNECT_GRACE_MS = 5_000L' in download_policy and 'if (vpnLost()) return true' in execute and
           'if (!vpnStillConnected())' in execute and 'if (vpnAtStart == true && cookieFile != null && !transferStarted.get())' in run_pass)
     check("network cookie retries are bounded and never follow transferred bytes", 'YoutubeErrorCode.NETWORK' in download_policy and
-          '!transferred' in download_policy and 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in execute)
+          '!transferred' in download_policy and 'elapsed < YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in execute)
     check("custom cookies are primary only for an independently detected real VPN", 'CookieProvider.forVpn(this, true)' in execute and
           'val initialSelection = if (youtube && vpnAtClick) CookieProvider.forVpn(this, true) else CookieProvider.none()' in execute and
           'vpn || CookieStore.activeCustomNamePublic' not in execute and

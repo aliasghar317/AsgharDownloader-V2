@@ -78,10 +78,10 @@ def main():
           'video does not exist' in policy and 'http error 404' in policy and 'return !terminal' in policy)
     check('the screenshot error and embedded refusals are recognized', '152' in policy and '18' in policy and
           'playback on other websites has been disabled' in policy and 'embedding has been disabled' in policy)
-    check('cookie retries are bounded and never follow transferred bytes', 'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in service and
-          'MAX_DOWNLOAD_COOKIE_RETRIES = 2' in service and
+    check('cookie retries are bounded and never follow transferred bytes', 'elapsed < YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in service and
+          '!f.transferStarted' in service and
           'YoutubeDownloadPolicy.retryCookie(activeVpn, source, f.transferStarted, elapsed, code, raw)' in service and
-          'cookieRecovery = cookieRetry' in service and 'retries < 1' in verification)
+          'cookieRecovery = YoutubeCookieRoutes.RECOVERY_SUFFIX' in service and 'retries < 1' in verification)
     check('VPN is checked synchronously by provider, download and verification', 'vpn && isVpnActive(ctx)' in provider and
           'isVpnActive(this)' in service and 'isVpnActive(app)' in verification and 'selection.source != YoutubeCookieSource.NONE' in verification)
     activity = read('YouTubeCookiesActivity.kt')
@@ -96,9 +96,9 @@ def main():
           'YoutubeV3CookiePolicy.args(cookieSet)' in service and 'YoutubeV3CookiePolicy.args(suffix)' in verification and
           'if (custom.usable)' in provider and 'if (default.usable)' in provider)
     check('V3 fast retry changes to full while preserving cookie jar and deadline',
-          'FAST_TIMEOUT_MS = 15_000L' in v3 and 'FULL_TIMEOUT_MS = 45_000L' in v3 and
+          'FAST_TIMEOUT_MS = 70_000L' in v3 and 'FULL_TIMEOUT_MS = 70_000L' in v3 and
           'YoutubeV3CookiePolicy.timeoutMs(cookieRecovery' in service and
-          '!YoutubeV3CookiePolicy.full(cookieRecovery)) YoutubeCookieRoutes.RECOVERY_SUFFIX' in service and
+          'YoutubeV3CookiePolicy.shouldStartFull(cookieRecovery, elapsed, f.transferStarted)' in service and 'cookieStartedAt = System.nanoTime()' in service and
           'YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in service)
 
     print('2) the actual bundled yt-dlp accepts the options and cookie format')

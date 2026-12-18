@@ -460,7 +460,7 @@ def main():
               'player_skip=configs,webpage,initial_data,js' in routes)
         check("the legacy anonymous fallback retains the webpage", "player_skip=initial_data" in extractor)
         check("the cookie file is only passed for a real cookie attempt",
-              'if (cookieFile != null) request.addOption("--cookies", cookieFile.absolutePath)' in request and
+              'if (cookieFile != null) {' in request and 'request.addOption("--cookies", cookieFile.absolutePath)' in request and
               'else request.addOption("--no-cookies")' in request)
 
         print("5d) cookies require a real VPN; anonymous and cookie retries stay separate")
@@ -487,11 +487,11 @@ def main():
         check("VPN cookies get a bounded window before anonymous fallback",
               'YoutubeCookieRoutes.shouldTryAnonymousAfterCookies(activeVpn, source, anonymousAttempted, f.transferStarted, elapsed)' in youtube and
               'selection = CookieProvider.none()' in youtube and 'anonymousRoute = NO_COOKIES' in youtube and
-              'if (!activeVpn || cookieSelection == null)' in youtube and 'cookieRecovery = cookieRetry' in youtube)
+              'if (!activeVpn || cookieSelection == null)' in youtube and 'cookieRecovery = YoutubeCookieRoutes.RECOVERY_SUFFIX' in youtube)
         check("cookie retries reuse a private jar and do not commit failed downloads", 'if (run == null) run = CookieProvider.open(this, selection)' in youtube and
               'if (!handedOff) run?.close()' in youtube and 'commitIfChanged()' in src and 'fun restore(): Boolean' in provider)
         check("the cookie window is paced and pause-aware", 'waitForRetry(delay)' in youtube and
-              'cookieRetries < MAX_DOWNLOAD_COOKIE_RETRIES' in youtube and 'retry = true' in youtube and
+              'YoutubeDownloadPolicy.COOKIE_WINDOW_MS' in youtube and 'retry = true' in youtube and
               'if (source == YoutubeCookieSource.NONE) {\n                        run?.close()' in youtube)
         check("the no-cookie sentinel is defined", kotlin_constant(src, "NO_COOKIES") == "__no_cookies__")
         check("the request and pass default to no cookies", src.count('cookieSet: String = NO_COOKIES') == 2)
@@ -539,7 +539,7 @@ def main():
               'request.addOption("--socket-timeout", "15")' in request)
         check("Facebook does not launch a competing metadata page request", 'platform != "Facebook" && !isResume' in execute)
         gradle = open(os.path.join(REPO_ROOT, "app", "build.gradle"), encoding="utf-8").read()
-        check("the release is version 0.05 build 66", 'versionCode 66' in gradle and 'versionName "0.05"' in gradle)
+        check("the release is version 0.05 build 67", 'versionCode 67' in gradle and 'versionName "0.05"' in gradle)
 
         print("6) Clear removes custom sets and disables the preserved default")
         store.clear_all()

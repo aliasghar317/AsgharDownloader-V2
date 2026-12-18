@@ -492,6 +492,20 @@
         "move_x_dp": 0,
         "move_y_dp": 0,
         "built_in_size_sp": 9
+      },
+      "trying_cookies_tv_samsung": {
+        "text": "Trying cookies: TV Samsung…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 9.0
+      },
+      "trying_cookies_web_tv_samsung": {
+        "text": "Trying cookies: Web + TV Samsung…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 9.0
       }
     },
     "welcome_dialog": {

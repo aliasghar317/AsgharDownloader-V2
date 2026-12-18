@@ -118,3 +118,7 @@ to scale them, or `move_x_dp` and `move_y_dp` (-16 to 16) to shift the
 ornament. `null` size keeps the responsive built-in size. This is a separate
 entry from `developer_credit`; the setting requires build 59 or later. The
 live JSON must be published to main before remote changes reach installed apps.
+
+Build 60 places the credit group near the lower part of the screen; the same
+per-item size and offset controls still work. Change `credit_ornament.text`
+to adjust its length or star; the thin line is built into build 60.

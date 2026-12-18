@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/startupSplash"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -7,53 +8,74 @@
     android:clickable="true"
     android:focusable="true">
 
-    <LinearLayout
-        android:layout_width="match_parent"
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/logoCenter"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="center"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.47" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/creditCenter"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.76" />
+
+    <ImageView
+        android:layout_width="180dp"
+        android:layout_height="180dp"
+        android:contentDescription="Asghar Downloader"
+        android:scaleType="fitCenter"
+        android:src="@drawable/splash_logo"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@id/logoCenter"
+        app:layout_constraintBottom_toBottomOf="@id/logoCenter" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
         android:gravity="center"
         android:orientation="vertical"
         android:paddingStart="24dp"
-        android:paddingEnd="24dp">
-
-        <ImageView
-            android:layout_width="180dp"
-            android:layout_height="180dp"
-            android:contentDescription="Asghar Downloader"
-            android:scaleType="fitCenter"
-            android:src="@drawable/splash_logo" />
+        android:paddingEnd="24dp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@id/creditCenter"
+        app:layout_constraintBottom_toBottomOf="@id/creditCenter">
 
         <com.asghar.downloader.views.SplashCreditTextView
             android:id="@+id/startupCredit"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
             android:gravity="center"
             android:maxLines="1"
             android:singleLine="true"
             android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="10sp"
-            android:autoSizeMaxTextSize="18sp"
+            android:autoSizeMinTextSize="9sp"
+            android:autoSizeMaxTextSize="16sp"
             android:autoSizeStepGranularity="1sp"
             android:text="Developed By Ali Asghar Jatoi"
             android:textColor="#FFD65A"
-            android:textSize="18sp"
+            android:textSize="16sp"
             android:textStyle="bold" />
+
         <com.asghar.downloader.views.SplashCreditTextView
             android:id="@+id/startupOrnament"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:gravity="center"
             android:importantForAccessibility="no"
             android:maxLines="1"
             android:singleLine="true"
             android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="8sp"
+            android:autoSizeMinTextSize="7sp"
             android:autoSizeMaxTextSize="16sp"
             android:autoSizeStepGranularity="1sp"
-            android:text="━━━━━ ✦ ━━━━━"
+            android:text="───────── ✦ ─────────"
             android:textColor="#FFD65A"
             android:textSize="16sp" />
     </LinearLayout>
-</FrameLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

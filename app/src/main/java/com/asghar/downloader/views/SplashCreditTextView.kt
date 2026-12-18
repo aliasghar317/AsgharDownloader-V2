@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.util.AttributeSet
 import androidx.appcompat.widget.AppCompatTextView
+import com.asghar.downloader.R
 
 /** Layered outline and metallic highlights give the letters an embossed gold finish. */
 class SplashCreditTextView @JvmOverloads constructor(
@@ -20,7 +21,7 @@ class SplashCreditTextView @JvmOverloads constructor(
         paint.shader = null
         paint.style = Paint.Style.STROKE
         paint.strokeJoin = Paint.Join.ROUND
-        paint.strokeWidth = 2.4f * density
+        paint.strokeWidth = (if (id == R.id.startupOrnament) 0.6f else 2.4f) * density
         setTextColor(0xFF694007.toInt())
         super.onDraw(canvas)
         paint.style = Paint.Style.FILL

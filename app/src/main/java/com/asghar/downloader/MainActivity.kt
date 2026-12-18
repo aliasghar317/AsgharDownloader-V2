@@ -302,7 +302,7 @@ class MainActivity : AppCompatActivity() {
         view.text = RemoteConfig.screenText(this, "splash", "developer_credit", "Developed By Ali Asghar Jatoi").replace(Regex("\\s+"), " ").trim()
         liveTextStyler.apply(view, RemoteConfig.textStyle(this, "splash", "developer_credit"))
         startupOrnament?.let { ornament ->
-            ornament.text = RemoteConfig.screenText(this, "splash", "credit_ornament", "━━━━━ ✦ ━━━━━").replace(Regex("\\s+"), " ").trim()
+            ornament.text = RemoteConfig.screenText(this, "splash", "credit_ornament", "───────── ✦ ─────────").replace(Regex("\\s+"), " ").trim()
             liveTextStyler.apply(ornament, RemoteConfig.textStyle(this, "splash", "credit_ornament"))
         }
     }

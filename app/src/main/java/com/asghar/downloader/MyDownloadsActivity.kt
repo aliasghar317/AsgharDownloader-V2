@@ -188,7 +188,7 @@ class MyDownloadsActivity : AppCompatActivity() {
      */
     private fun hideDownloadPart(key: String, view: View?) {
         if (view == null) return
-        val wanted = RemoteConfig.downloadsPart(this, key)
+        val wanted = RemoteConfig.downloadsPart(this, key) ?: if (key == "cookies" || key == "build") false else null
         if (wanted == null) {
             // The settings file does not name this part. It is left as it
             // is, so that an old file does not change the screen.

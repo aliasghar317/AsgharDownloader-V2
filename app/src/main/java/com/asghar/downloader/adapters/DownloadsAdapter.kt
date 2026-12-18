@@ -387,7 +387,8 @@ class DownloadsAdapter(
             "paused", "cancelled" -> {
                 setProgress(b.progress, task.progress)
                 b.tvStatus.text = if (task.status == "cancelled") stateWord("cancelled", "Cancelled")
-                    else "${stateWord("paused", "Paused")} · ${task.progress}%"
+                    else if (task.totalBytes > 0L) "${stateWord("paused", "Paused")} · ${task.progress}%"
+                    else stateWord("paused", "Paused")
                 b.tvStatus.setTextColor(0xFFFFD700.toInt())
                 statusStrip("")
                 b.btnPause.text = if (task.status == "cancelled") word("retry", "Retry") else word("resume", "Resume")
@@ -424,16 +425,16 @@ class DownloadsAdapter(
             else -> {
                 b.progress.setAnimated(true)
                 val hasBytes = task.totalBytes > 0L && task.downloadedBytes > 0L
-                if (hasBytes || task.progress > 0) {
-                    val fine = if (hasBytes) (task.downloadedBytes * 100f / task.totalBytes) else task.progress.toFloat()
-                    b.progress.setProgress(fine.coerceIn(0f, 99.5f), true)
+                if (hasBytes) {
+                    val fine = task.downloadedBytes * 100f / task.totalBytes
+                    b.progress.setProgress(fine.coerceIn(0f, 99.5f), true, true)
                 } else {
                     b.progress.setIndeterminate(true)   // "Starting…": moving light inside the groove
                 }
                 val live = mutableListOf<String>()
                 if (task.speed.isNotBlank()) live += task.speed
                 if (task.eta.isNotBlank()) live += task.eta
-                if (task.progress > 0) live += "${task.progress}%"
+                if (hasBytes && task.progress > 0) live += "${task.progress}%"
                 b.tvStatus.text = live.joinToString(" · ").ifBlank {
                     if (hasBytes) stateWord("downloading_in_progress", "Downloading…") else stateWord("starting_in_progress", "Starting…")
                 }

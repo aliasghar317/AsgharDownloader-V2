@@ -15,7 +15,7 @@ ARCHIVE = ROOT / 'app/src/main/res/raw/ytdlp'
 ASSET = 'assets/cookies/default_youtube_cookies.bin'
 OLD_ASSET = 'assets/cookies/default_youtube_cookies.txt'
 SOURCE = ROOT / 'app/src/main' / ASSET
-CIPHER = ROOT / 'app/src/main/java/com/asghar/downloader/utils/BundledCookieCipher.kt'
+CIPHER = ROOT / 'app/src/main/java/com/asghar/downloader/utils/ResourceCodec.kt'
 JAVA_TOOL = ROOT / 'tools/DefaultCookieAsset.java'
 
 

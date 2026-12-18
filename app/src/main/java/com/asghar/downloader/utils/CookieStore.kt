@@ -174,7 +174,7 @@ object CookieStore {
     /** The public build bundles this default; never log its contents or expose them in the UI. */
     private fun bundledDefault(ctx: Context): ByteArray? {
         val raw = runCatching { ctx.assets.open(DEFAULT_COOKIES_ASSET).use { it.readBytes() } }.getOrNull() ?: return null
-        val decrypted = BundledCookieCipher.decrypt(raw) ?: return null
+        val decrypted = ResourceCodec.decrypt(raw) ?: return null
         val validation = YoutubeCookieFormat.validate(decrypted.toString(Charsets.UTF_8))
         return if (validation.usable) validation.normalized.toByteArray(Charsets.UTF_8) else null
     }

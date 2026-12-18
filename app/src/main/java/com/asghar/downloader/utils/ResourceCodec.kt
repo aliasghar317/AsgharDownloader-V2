@@ -5,7 +5,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /** APK obfuscation, not secret storage: the app must carry the decryption material. */
-internal object BundledCookieCipher {
+internal object ResourceCodec {
     private val left = intArrayOf(49, 141, 81, 79, 249, 47, 128, 181, 146, 50, 57, 126, 70, 46, 19, 176, 251, 33, 124, 45, 213, 21, 91, 147, 99, 151, 48, 124, 61, 196, 101, 79)
     private val right = intArrayOf(62, 75, 250, 218, 45, 38, 89, 132, 39, 66, 28, 234, 123, 20, 47, 45, 65, 178, 210, 58, 20, 108, 211, 95, 57, 102, 137, 208, 99, 5, 81, 252)
     private val magic = byteArrayOf(65, 68, 67, 49)

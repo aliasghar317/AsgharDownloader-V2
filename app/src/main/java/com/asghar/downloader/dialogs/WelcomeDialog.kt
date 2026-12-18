@@ -98,6 +98,8 @@ class WelcomeDialog(
 
     override fun onStart() {
         super.onStart()
+        RemoteConfig.addSettingsListener(settingsListener)
+        container.applyLiveSettings()
         // Entrance animation: 300ms fade-in and scale from 0.9 to 1.0 with overshoot
         rootLayout.alpha = 0f
         container.alpha = 0f
@@ -117,6 +119,15 @@ class WelcomeDialog(
             .setDuration(300L)
             .setInterpolator(OvershootInterpolator(1.2f))
             .start()
+    }
+
+    private val settingsListener: () -> Unit = {
+        rootLayout.post { if (isShowing) container.applyLiveSettings() }
+    }
+
+    override fun onStop() {
+        RemoteConfig.removeSettingsListener(settingsListener)
+        super.onStop()
     }
 
     override fun onBackPressed() {
@@ -186,6 +197,17 @@ class WelcomeDialog(
             addView(overlayView)
             addView(btnGetStarted)
             addView(btnDismissX)
+        }
+
+        fun applyLiveSettings() {
+            val style = RemoteConfig.textStyle(context, "welcome_dialog", "brand_first")
+            titleView.setLiveTitle(
+                RemoteConfig.screenText(context, "welcome_dialog", "brand_first", "Asghar"),
+                RemoteConfig.screenText(context, "welcome_dialog", "brand_second", "Downloader"),
+                style.sizeSp, style.offsetXDp, style.offsetYDp
+            )
+            overlayView.invalidate()
+            btnGetStarted.invalidate()
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -315,10 +337,10 @@ class WelcomeDialog(
             val h = dialogH.toFloat()
 
             // 1. BANNER TEXT: "Welcome"
-            drawBannerText(canvas, w, h)
+            canvas.save(); offsetCanvas(canvas, "banner"); drawBannerText(canvas, w, h); canvas.restore()
 
             // 2. GREETING LINE: "Welcome to Asghar Downloader"
-            drawGreetingLine(canvas, w, h)
+            canvas.save(); offsetCanvas(canvas, "greeting_prefix"); drawGreetingLine(canvas, w, h); canvas.restore()
 
             // 3. MESSAGE PARAGRAPH: 2 lines in serif
             drawMessage(canvas, w, h)
@@ -329,14 +351,19 @@ class WelcomeDialog(
             }
         }
 
-        private val bannerText = RemoteConfig.uiText(context, "Welcome")
-        private val messageLine1 = RemoteConfig.uiText(context, "Paste a video link, choose your")
-        private val messageLine2 = RemoteConfig.uiText(context, "preferred quality, and tap Download.")
+        private fun text(key: String, fallback: String) =
+            RemoteConfig.screenText(context, "welcome_dialog", key, fallback)
+        private fun targetSize(key: String, fallbackPx: Float): Float =
+            RemoteConfig.textStyle(context, "welcome_dialog", key).sizeSp?.let { it * resources.displayMetrics.scaledDensity } ?: fallbackPx
+        private fun offsetCanvas(canvas: Canvas, key: String) {
+            val style = RemoteConfig.textStyle(context, "welcome_dialog", key)
+            canvas.translate(style.offsetXDp * density, style.offsetYDp * density)
+        }
 
         private fun drawBannerText(canvas: Canvas, w: Float, h: Float) {
-            val text = bannerText
+            val text = text("banner", "Welcome")
             val availableW = (WelcomeDialogSpec.BANNER_R - WelcomeDialogSpec.BANNER_L) * w
-            val targetSize = WelcomeDialogSpec.BANNER_TEXT_SIZE_FRAC * w
+            val targetSize = targetSize("banner", WelcomeDialogSpec.BANNER_TEXT_SIZE_FRAC * w)
             val minSize = WelcomeDialogSpec.BANNER_MIN_TEXT_SIZE_FRAC * w
 
             var size = targetSize
@@ -354,13 +381,13 @@ class WelcomeDialog(
         }
 
         private fun drawGreetingLine(canvas: Canvas, w: Float, h: Float) {
-            val str1 = "Welcome to "
-            val str2 = "Asghar"
+            val str1 = text("greeting_prefix", "Welcome to") + " "
+            val str2 = text("greeting_first", "Asghar")
             val strGap = " "
-            val str3 = "Downloader"
+            val str3 = text("greeting_second", "Downloader")
 
             val availableW = (WelcomeDialogSpec.GREETING_R - WelcomeDialogSpec.GREETING_L) * w
-            val targetSize = WelcomeDialogSpec.GREETING_TEXT_SIZE_FRAC * w
+            val targetSize = targetSize("greeting_prefix", WelcomeDialogSpec.GREETING_TEXT_SIZE_FRAC * w)
             val minSize = WelcomeDialogSpec.GREETING_MIN_TEXT_SIZE_FRAC * w
 
             var size = targetSize
@@ -420,11 +447,11 @@ class WelcomeDialog(
         }
 
         private fun drawMessage(canvas: Canvas, w: Float, h: Float) {
-            val line1 = messageLine1
-            val line2 = messageLine2
+            val line1 = text("message_line_1", "Paste a video link, choose your")
+            val line2 = text("message_line_2", "preferred quality, and tap Download.")
 
             val availableW = (WelcomeDialogSpec.MESSAGE_R - WelcomeDialogSpec.MESSAGE_L) * w
-            val targetSize = WelcomeDialogSpec.MESSAGE_TEXT_SIZE_FRAC * w
+            val targetSize = targetSize("message_line_1", WelcomeDialogSpec.MESSAGE_TEXT_SIZE_FRAC * w)
             val minSize = WelcomeDialogSpec.MESSAGE_MIN_TEXT_SIZE_FRAC * w
 
             var size = targetSize
@@ -446,8 +473,12 @@ class WelcomeDialog(
             val fm = messagePaint.fontMetrics
             val baselineOffset = (fm.ascent + fm.descent) / 2f
 
+            canvas.save(); offsetCanvas(canvas, "message_line_1")
             canvas.drawText(line1, startX, line1Y - baselineOffset, messagePaint)
+            canvas.restore()
+            canvas.save(); offsetCanvas(canvas, "message_line_2")
             canvas.drawText(line2, startX, line2Y - baselineOffset, messagePaint)
+            canvas.restore()
         }
 
         private fun drawGuides(canvas: Canvas, w: Float, h: Float) {
@@ -561,15 +592,15 @@ class WelcomeDialog(
             return true
         }
 
-        private val buttonText = RemoteConfig.uiText(context, "Get Started")
-
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val bw = width.toFloat()
             val bh = height.toFloat()
 
-            val text = buttonText
-            val targetSize = WelcomeDialogSpec.BUTTON_TEXT_SIZE_FRAC * dialogW
+            val text = RemoteConfig.screenText(context, "welcome_dialog", "button", "Get Started")
+            val style = RemoteConfig.textStyle(context, "welcome_dialog", "button")
+            val targetSize = style.sizeSp?.let { it * resources.displayMetrics.scaledDensity }
+                ?: (WelcomeDialogSpec.BUTTON_TEXT_SIZE_FRAC * dialogW)
             val minSize = WelcomeDialogSpec.BUTTON_MIN_TEXT_SIZE_FRAC * dialogW
 
             var size = targetSize
@@ -616,7 +647,7 @@ class WelcomeDialog(
             val textX = groupStartX + iconW + gap
             val fm = textPaint.fontMetrics
             val baseline = centerY - (fm.ascent + fm.descent) / 2f
-            canvas.drawText(text, textX, baseline, textPaint)
+            canvas.drawText(text, textX + style.offsetXDp * density, baseline + style.offsetYDp * density, textPaint)
 
             // 3. Draw Right Chevron ">" on the right side
             val chevW = iconH * 0.32f

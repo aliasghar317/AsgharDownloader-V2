@@ -36,3 +36,9 @@ for group,source in [('home',home),('downloads',downloads+'\n'+adapter),('downlo
             assert item['size_sp'] is None and item['move_x_dp'] == item['move_y_dp'] == 0
             assert isinstance(item['built_in_size_sp'], (int, float)) and item['built_in_size_sp'] > 0
 print('Fresh schema, stable message keys, foreground refresh, and declared style bindings checked.')
+
+welcome = (base/'dialogs/WelcomeDialog.kt').read_text()
+for key in ('brand_first', 'brand_second', 'banner', 'greeting_prefix', 'greeting_first', 'greeting_second', 'message_line_1', 'message_line_2', 'button'):
+    assert key in config['screens']['welcome_dialog'] and f'"{key}"' in welcome
+assert 'RemoteConfig.addSettingsListener(settingsListener)' in welcome
+assert 'RemoteConfig.removeSettingsListener(settingsListener)' in welcome

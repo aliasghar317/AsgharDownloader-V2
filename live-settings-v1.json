@@ -417,6 +417,57 @@
         "move_y_dp": 0,
         "built_in_size_sp": 9.0
       }
+    },
+    "welcome_dialog": {
+      "brand_first": {
+        "text": "Asghar",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 21
+      },
+      "brand_second": {
+        "text": "Downloader"
+      },
+      "banner": {
+        "text": "Welcome",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": "responsive: dialog width × 0.062"
+      },
+      "greeting_prefix": {
+        "text": "Welcome to",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": "responsive: dialog width × 0.043"
+      },
+      "greeting_first": {
+        "text": "Asghar"
+      },
+      "greeting_second": {
+        "text": "Downloader"
+      },
+      "message_line_1": {
+        "text": "Paste a video link, choose your",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": "responsive: dialog width × 0.036"
+      },
+      "message_line_2": {
+        "text": "preferred quality, and tap Download.",
+        "move_x_dp": 0,
+        "move_y_dp": 0
+      },
+      "button": {
+        "text": "Get Started",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": "responsive: dialog width × 0.048"
+      }
     }
   },
   "messages": {
@@ -442,10 +493,6 @@
     "built_in_cookies_disabled": "Built-in cookies disabled.",
     "file_path_not_available": "File path not available",
     "paste_a_video_link": "Paste a video link",
-    "welcome": "Welcome",
-    "paste_a_video_link_choose_your": "Paste a video link, choose your",
-    "preferred_quality_and_tap_download": "preferred quality, and tap Download.",
-    "get_started": "Get Started",
     "cookies_saved_vpn_off": "COOKIES SAVED (VPN OFF)",
     "cookies_expired": "COOKIES EXPIRED⚠️",
     "cookies_need_refresh": "COOKIES NEED REFRESH⚠️",

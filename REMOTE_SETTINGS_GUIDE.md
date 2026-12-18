@@ -67,3 +67,16 @@ absolute screen coordinates. `built_in_size_sp` describes the built-in design,
 not a measurement from your phone; Android font scaling and fitting can change
 the actual rendered size. `null` for `size_sp` is deliberate: it leaves that
 responsive behavior intact until you enter a number.
+
+## Welcome dialog
+
+`screens.welcome_dialog` controls the top brand, Welcome banner, greeting
+words, both message lines and Get Started button. The top brand uses one shared
+size/position control for its two words. The greeting uses the prefix's shared
+size/position for all three colored parts; each message line has its own
+position but they share the first line's font size. Button offsets move its
+text, not the button's artwork or tap target. `built_in_size_sp` shows a
+responsive formula where text is scaled from the dialog width rather than a
+fixed sp size; actual rendered size varies by device and fitting. Changes to
+these settings refresh an open dialog when the app receives new settings.
+Long text may not fit: check it on a physical device.

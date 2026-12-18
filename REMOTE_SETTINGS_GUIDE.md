@@ -92,3 +92,13 @@ numbers, sizes, file titles and quality labels; their values come from real
 downloads and cannot be edited like fixed wording. The video quality itself,
 actual storage space, counts and filenames remain factual. Folder and status
 styles are shared where a single view is reused for multiple platforms.
+
+## Home engine date and quality selection dots (build 54+)
+
+`dynamic_layouts.engine_date` styles the actual engine date without changing
+its value; its default override is 9sp and 1dp right. The seven
+`dynamic_layouts.quality_dot_*` entries set extra offsets for the selected
+indicator only, relative to its built-in position. They do not move the ring,
+labels, or the tap target. These controls require build 54 or newer; adding the
+keys cannot make older installed builds respond to them. The new defaults are
+also built into build 54 before its first successful settings fetch.

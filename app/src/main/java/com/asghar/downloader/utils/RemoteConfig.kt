@@ -98,10 +98,12 @@ object RemoteConfig {
     }
 
     /** Styling for dynamic values such as file size; their text is not a fixed label. */
-    internal fun dynamicStyle(context: Context, key: String): LiveTextStylePolicy.Style {
+    internal fun dynamicStyle(context: Context, key: String, defaultSizeSp: Float? = null,
+                              defaultXDp: Float = 0f, defaultYDp: Float = 0f): LiveTextStylePolicy.Style {
         val item = load(context).optJSONObject("dynamic_layouts")?.optJSONObject(key)
         fun number(name: String): Float? = (item?.opt(name) as? Number)?.toFloat()
-        return LiveTextStylePolicy.resolve(number("size_sp"), number("move_x_dp"), number("move_y_dp"))
+        return LiveTextStylePolicy.resolve(number("size_sp") ?: defaultSizeSp,
+            number("move_x_dp") ?: defaultXDp, number("move_y_dp") ?: defaultYDp)
     }
 
     // ------------------------------------------------------------------ the parts

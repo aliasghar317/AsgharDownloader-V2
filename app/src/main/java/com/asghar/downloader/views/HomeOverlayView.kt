@@ -244,10 +244,21 @@ class HomeOverlayView @JvmOverloads constructor(
     // The dot of the chosen quality.
     // ------------------------------------------------------------------
 
+    // Additional offsets are separate for each quality and do not move the tap areas.
+    private val qualityOffsetX = FloatArray(7)
+    private val qualityOffsetY = FloatArray(7)
+    fun setQualityOffset(index: Int, xDp: Float, yDp: Float) {
+        if (index !in qualityOffsetX.indices) return
+        if (qualityOffsetX[index] == xDp && qualityOffsetY[index] == yDp) return
+        qualityOffsetX[index] = xDp
+        qualityOffsetY[index] = yDp
+        invalidate()
+    }
+
     private fun drawChosenRing(canvas: Canvas) {
         val index = selectedIndex
         if (index < 0) return
-        val cx = x(HomeBgSpec.ringX(index))
+        val cx = x(HomeBgSpec.ringX(index)) + dp(qualityOffsetX[index])
         val dotOffsetY = when (index) {
             0 -> dp(1f)   // 4K Video: 1dp neeche
             1 -> -dp(1f)  // 1080p HD: 1dp opar
@@ -257,7 +268,7 @@ class HomeOverlayView @JvmOverloads constructor(
             5 -> dp(1f)   // 240p: 1dp neeche
             else -> 0f    // MP3 Audio: unchanged
         }
-        val cy = y(HomeBgSpec.ringY(index)) + dotOffsetY
+        val cy = y(HomeBgSpec.ringY(index)) + dotOffsetY + dp(qualityOffsetY[index])
         val dotRadius = HomeBgSpec.RING_DOT_RADIUS * pictureSize()
         val r = dotRadius * dotScale
 

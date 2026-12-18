@@ -80,6 +80,7 @@ internal object LiveSettingsCodec {
         options.optJSONObject("features")?.let { output.put("features", it) }
         options.optJSONObject("ytdlp")?.let { output.put("ytdlp", it) }
         output.put("screen_styles", screens)
+        source.optJSONObject("dynamic_layouts")?.let { output.put("dynamic_layouts", it) }
         output
     }.getOrNull()
 

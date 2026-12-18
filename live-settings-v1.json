@@ -177,7 +177,13 @@
         "move_y_dp": 0,
         "built_in_size_sp": 8.5
       },
-      "not_open": "Not open",
+      "not_open": {
+        "text": "Not open",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
+      },
       "finished": {
         "text": "Finished",
         "size_sp": null,
@@ -187,6 +193,20 @@
       },
       "cancelled": {
         "text": "Cancelled",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
+      },
+      "starting_in_progress": {
+        "text": "Starting…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 8.5
+      },
+      "downloading_in_progress": {
+        "text": "Downloading…",
         "size_sp": null,
         "move_x_dp": 0,
         "move_y_dp": 0,
@@ -416,6 +436,62 @@
         "move_x_dp": 0,
         "move_y_dp": 0,
         "built_in_size_sp": 9.0
+      },
+      "connecting_to_server": {
+        "text": "Connecting to server, please wait…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 9
+      },
+      "youtube_player_api": {
+        "text": "Connecting to the YouTube player API…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 9
+      },
+      "youtube_webpage": {
+        "text": "Loading the YouTube webpage…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 9
+      },
+      "youtube_player_script": {
+        "text": "Loading the YouTube player script…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 9
+      },
+      "youtube_challenge": {
+        "text": "Solving the YouTube player challenge…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 9
+      },
+      "video_stream": {
+        "text": "Connecting to the video stream…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 9
+      },
+      "connecting_to_youtube": {
+        "text": "Connecting to YouTube…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 9
+      },
+      "waiting_for_youtube": {
+        "text": "Waiting for YouTube to respond…",
+        "size_sp": null,
+        "move_x_dp": 0,
+        "move_y_dp": 0,
+        "built_in_size_sp": 9
       }
     },
     "welcome_dialog": {
@@ -505,9 +581,7 @@
     "all_cookies_cleared": "All cookies cleared. Paste fresh cookies and tap Save to add them again.",
     "built_in_cookies_cleared": "Built-in cookies cleared. Paste fresh cookies and tap Save to add them again.",
     "all_cookies": "All cookies",
-    "cookies_vpn_only": "Cookies: VPN only",
-    "downloading": "Downloading…",
-    "starting": "Starting…"
+    "cookies_vpn_only": "Cookies: VPN only"
   },
   "cookie_instructions": [
     "1. Open youtube.com in Chrome/Firefox on desktop",
@@ -614,6 +688,50 @@
     },
     "features": {
       "eq": true
+    }
+  },
+  "dynamic_layouts": {
+    "downloading_count": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 16
+    },
+    "available_storage": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 10.5
+    },
+    "folder_name": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 10
+    },
+    "folder_count_and_size": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 8.5
+    },
+    "download_title": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 10.5
+    },
+    "quality_badge": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 8
+    },
+    "download_size": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 8.5
     }
   }
 }

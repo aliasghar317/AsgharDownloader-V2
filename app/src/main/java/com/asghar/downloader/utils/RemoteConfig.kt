@@ -97,6 +97,13 @@ object RemoteConfig {
         return LiveTextStylePolicy.resolve(number("size_sp"), number("move_x_dp"), number("move_y_dp"))
     }
 
+    /** Styling for dynamic values such as file size; their text is not a fixed label. */
+    internal fun dynamicStyle(context: Context, key: String): LiveTextStylePolicy.Style {
+        val item = load(context).optJSONObject("dynamic_layouts")?.optJSONObject(key)
+        fun number(name: String): Float? = (item?.opt(name) as? Number)?.toFloat()
+        return LiveTextStylePolicy.resolve(number("size_sp"), number("move_x_dp"), number("move_y_dp"))
+    }
+
     // ------------------------------------------------------------------ the parts
 
     /** The text of a message, or null when there is no message for now. */

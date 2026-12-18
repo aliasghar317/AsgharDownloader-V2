@@ -174,15 +174,18 @@ class PlatformVideosActivity : AppCompatActivity() {
 
             // Line 3: Watch % with dynamic color coding (Red <= 10%, Orange <= 40%, Gold <= 70%, Green > 70%)
             val watched = task.watchedPercent.coerceIn(0, 100)
+            val notOpen = RemoteConfig.downloadsStatus(this@PlatformVideosActivity, "not_open") ?: "Not open"
+            val watchedLabel = RemoteConfig.downloadsStatus(this@PlatformVideosActivity, "watched") ?: "watched"
             val (watchColor, watchText) = when {
-                watched == 0 -> Pair(0xFFD4AF37.toInt(), "Not open")
-                watched <= 10 -> Pair(0xFFFF5252.toInt(), "$watched% watched")
-                watched <= 40 -> Pair(0xFFFF9800.toInt(), "$watched% watched")
-                watched <= 70 -> Pair(0xFFFFD700.toInt(), "$watched% watched")
-                else -> Pair(0xFF20E6A1.toInt(), "$watched% watched")
+                watched == 0 -> Pair(0xFFD4AF37.toInt(), notOpen)
+                watched <= 10 -> Pair(0xFFFF5252.toInt(), "$watched% $watchedLabel")
+                watched <= 40 -> Pair(0xFFFF9800.toInt(), "$watched% $watchedLabel")
+                watched <= 70 -> Pair(0xFFFFD700.toInt(), "$watched% $watchedLabel")
+                else -> Pair(0xFF20E6A1.toInt(), "$watched% $watchedLabel")
             }
             holder.status.typeface = boldFace
             holder.status.text = watchText
+            liveTextStyler.apply(holder.status, RemoteConfig.textStyle(this@PlatformVideosActivity, "download_status", if (watched == 0) "not_open" else "watched"))
             holder.status.setTextColor(watchColor)
 
             // Thumbnail watch line with matching color

@@ -38,8 +38,6 @@ internal object LiveMessageIds {
         "Built-in cookies cleared. Paste fresh cookies and tap Save to add them again." to "built_in_cookies_cleared",
         "All cookies" to "all_cookies",
         "Cookies: VPN only" to "cookies_vpn_only",
-        "Downloading…" to "downloading",
-        "Starting…" to "starting"
     )
     fun id(original: String): String? = ids[original]
 }

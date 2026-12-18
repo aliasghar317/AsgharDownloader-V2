@@ -42,3 +42,11 @@ for key in ('brand_first', 'brand_second', 'banner', 'greeting_prefix', 'greetin
     assert key in config['screens']['welcome_dialog'] and f'"{key}"' in welcome
 assert 'RemoteConfig.addSettingsListener(settingsListener)' in welcome
 assert 'RemoteConfig.removeSettingsListener(settingsListener)' in welcome
+
+# Dynamic counts and sizes are values, not duplicated static text.
+for key, item in config['dynamic_layouts'].items():
+    assert f'"{key}"' in adapter and 'dynamicStyle(' in adapter
+    assert item['size_sp'] is None and item['move_x_dp'] == item['move_y_dp'] == 0
+assert config['screens']['download_progress']['connecting_to_server']['text'] == 'Connecting to server, please wait…'
+assert '"connecting_to_server"' in adapter
+assert 'RemoteConfig.downloadsStatus(this@PlatformVideosActivity, "not_open")' in folder_items

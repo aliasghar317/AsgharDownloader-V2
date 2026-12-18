@@ -205,6 +205,7 @@ class DownloadsAdapter(
             holder.titleDownloading?.let { liveTextStyler.apply(it, RemoteConfig.textStyle(context, "folders", "downloading")) }
             holder.countDownloading?.typeface = boldFace
             holder.countDownloading?.text = item.actionText
+            holder.countDownloading?.let { liveTextStyler.apply(it, RemoteConfig.dynamicStyle(context, "downloading_count")) }
         } else {
             holder.downloadingContainer?.visibility = View.GONE
             holder.downloadedContainer?.visibility = View.VISIBLE
@@ -216,6 +217,7 @@ class DownloadsAdapter(
             val avail = if (parts.size > 1) parts.drop(1).joinToString(" ").uppercase() else word("available", "AVAILABLE").uppercase()
             holder.memoryDownloaded?.typeface = boldFace
             holder.memoryDownloaded?.text = mem
+            holder.memoryDownloaded?.let { liveTextStyler.apply(it, RemoteConfig.dynamicStyle(context, "available_storage")) }
             holder.availableDownloaded?.typeface = boldFace
             holder.availableDownloaded?.text = avail
             holder.availableDownloaded?.let { liveTextStyler.apply(it, RemoteConfig.textStyle(context, "folders", "available")) }
@@ -230,6 +232,7 @@ class DownloadsAdapter(
         val original = platformNames.firstOrNull { item.platform.startsWith("$it ") }
         val shown = original?.let { RemoteConfig.screenText(context, "platforms", it.lowercase(), it) }
         holder.name.text = if (original != null && shown != null) shown + item.platform.removePrefix(original) else item.platform
+        liveTextStyler.apply(holder.name, RemoteConfig.dynamicStyle(context, "folder_name"))
         holder.name.isSelected = true
 
         // Prefer stored totalBytes; if missing (older tasks), fall back to on-disk / published size.
@@ -244,6 +247,7 @@ class DownloadsAdapter(
         val sizePart = if (total > 0L) " · ${DownloadStore.formatBytes(total)}" else ""
         holder.meta.typeface = boldFace
         holder.meta.text = if (showMeta) "${item.tasks.size} $folderWord$sizePart" else ""
+        liveTextStyler.apply(holder.meta, RemoteConfig.dynamicStyle(context, "folder_count_and_size"))
 
         if (item.kind == "audios") {
             holder.iconType?.setImageResource(R.drawable.ic_sticker_audio)
@@ -265,6 +269,7 @@ class DownloadsAdapter(
         }
         holder.status.typeface = boldFace
         holder.status.text = watchText
+        liveTextStyler.apply(holder.status, RemoteConfig.textStyle(context, "download_status", if (watched == 0) "not_open" else "watched"))
         holder.status.setTextColor(watchColor)
         holder.iconEye?.imageTintList = android.content.res.ColorStateList.valueOf(watchColor)
 
@@ -325,6 +330,9 @@ class DownloadsAdapter(
         val title = DownloadStore.cleanTitle(task.title).ifBlank { word("starting", "Starting") }
         b.tvFileName.text = if (task.status == "failed" && DownloadStore.isPlaceholderTitle(task.title))
             word("failed", "Download failed") else title
+        liveTextStyler.apply(b.tvFileName, RemoteConfig.dynamicStyle(context, "download_title"))
+        liveTextStyler.apply(b.tvQualityBadge, RemoteConfig.dynamicStyle(context, "quality_badge"))
+        liveTextStyler.apply(b.tvMeta, RemoteConfig.dynamicStyle(context, "download_size"))
         b.tvFileName.isSelected = true
         b.tvFileName.typeface = android.graphics.Typeface.DEFAULT
         holder.itemView.setOnLongClickListener { showDeleteDialog(task); true }
@@ -353,6 +361,14 @@ class DownloadsAdapter(
                 "Trying YouTube without cookies…" -> "trying_without_cookies"
                 "Trying YouTube cookies…" -> "trying_with_cookies"
                 "Downloading directly…" -> "downloading_directly"
+                "Connecting to server, please wait…" -> "connecting_to_server"
+                "Connecting to the YouTube player API…" -> "youtube_player_api"
+                "Loading the YouTube webpage…" -> "youtube_webpage"
+                "Loading the YouTube player script…" -> "youtube_player_script"
+                "Solving the YouTube player challenge…" -> "youtube_challenge"
+                "Connecting to the video stream…" -> "video_stream"
+                "Connecting to YouTube…" -> "connecting_to_youtube"
+                "Waiting for YouTube to respond…" -> "waiting_for_youtube"
                 else -> null
             }
             val value = if (progressKey == null) DownloadStatusText.forRow(text) else
@@ -419,7 +435,7 @@ class DownloadsAdapter(
                 if (task.eta.isNotBlank()) live += task.eta
                 if (task.progress > 0) live += "${task.progress}%"
                 b.tvStatus.text = live.joinToString(" · ").ifBlank {
-                    if (hasBytes) RemoteConfig.uiText(context, "Downloading…") else RemoteConfig.uiText(context, "Starting…")
+                    if (hasBytes) stateWord("downloading_in_progress", "Downloading…") else stateWord("starting_in_progress", "Starting…")
                 }
                 b.tvStatus.setTextColor(0xFFE0C068.toInt())
                 if (!hasBytes && live.isEmpty()) statusStrip(task.error) else statusStrip("")
@@ -442,7 +458,7 @@ class DownloadsAdapter(
             "cancelled" -> "cancelled"
             "failed" -> "failed"
             "completed" -> if (task.watchedPercent > 0) "watched" else "finished"
-            else -> null
+            else -> if (task.totalBytes > 0L && task.downloadedBytes > 0L) "downloading_in_progress" else "starting_in_progress"
         }
         if (statusKey != null) liveTextStyler.apply(b.tvStatus, RemoteConfig.textStyle(context, "download_status", statusKey))
         else liveTextStyler.apply(b.tvStatus, LiveTextStylePolicy.resolve(null, null, null))

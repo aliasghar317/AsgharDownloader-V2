@@ -80,3 +80,15 @@ responsive formula where text is scaled from the dialog width rather than a
 fixed sp size; actual rendered size varies by device and fitting. Changes to
 these settings refresh an open dialog when the app receives new settings.
 Long text may not fit: check it on a physical device.
+
+## Downloads and platform folders
+
+`screens.download_progress` includes the connection messages from the
+Downloads card, including the generic server message and YouTube stages.
+`screens.download_status` includes Starting, Downloading, Not open and watched
+words. Platform folder names use `screens.platforms`, shared by all video and
+audio folders for that platform. `dynamic_layouts` controls only the style of
+numbers, sizes, file titles and quality labels; their values come from real
+downloads and cannot be edited like fixed wording. The video quality itself,
+actual storage space, counts and filenames remain factual. Folder and status
+styles are shared where a single view is reused for multiple platforms.

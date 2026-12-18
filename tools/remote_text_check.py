@@ -45,8 +45,11 @@ assert 'RemoteConfig.removeSettingsListener(settingsListener)' in welcome
 
 # Dynamic counts and sizes are values, not duplicated static text.
 for key, item in config['dynamic_layouts'].items():
-    assert f'"{key}"' in adapter and 'dynamicStyle(' in adapter
-    assert (item['size_sp'] is None or 5 <= item['size_sp'] <= 32) and -16 <= item['move_x_dp'] <= 16 and -16 <= item['move_y_dp'] <= 16
+    source = home if key == 'engine_date' or key.startswith('quality_dot_') else adapter
+    assert f'"{key}"' in source and 'dynamicStyle(' in source
+    size = item.get('size_sp')
+    assert (size is None or 5 <= size <= 32) and -16 <= item['move_x_dp'] <= 16 and -16 <= item['move_y_dp'] <= 16
+assert 'setQualityOffset(index, style.offsetXDp, style.offsetYDp)' in home
 assert config['screens']['download_progress']['connecting_to_server']['text'] == 'Connecting to server, please wait…'
 assert '"connecting_to_server"' in adapter
 assert 'RemoteConfig.downloadsStatus(this@PlatformVideosActivity, "not_open")' in folder_items

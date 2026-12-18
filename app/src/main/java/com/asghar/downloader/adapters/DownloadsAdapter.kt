@@ -432,9 +432,10 @@ class DownloadsAdapter(
                     b.progress.setIndeterminate(true)   // "Starting…": moving light inside the groove
                 }
                 val live = mutableListOf<String>()
+                // Percentage comes first so a long ETA or speed cannot hide it at the end.
+                if (hasBytes) live += "${task.progress}%"
                 if (task.speed.isNotBlank()) live += task.speed
                 if (task.eta.isNotBlank()) live += task.eta
-                if (hasBytes && task.progress > 0) live += "${task.progress}%"
                 b.tvStatus.text = live.joinToString(" · ").ifBlank {
                     if (hasBytes) stateWord("downloading_in_progress", "Downloading…") else stateWord("starting_in_progress", "Starting…")
                 }

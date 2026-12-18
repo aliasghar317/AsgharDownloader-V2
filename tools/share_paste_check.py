@@ -8,6 +8,8 @@ main = (root / 'app/src/main/java/com/asghar/downloader/MainActivity.kt').read_t
 manifest = ET.parse(root / 'app/src/main/AndroidManifest.xml').getroot()
 ns = '{http://schemas.android.com/apk/res/android}'
 activity = next(x for x in manifest.find('application').findall('activity') if x.get(ns + 'name') == '.MainActivity')
+assert activity.get(ns+'launchMode') == 'singleTask'
+assert activity.get(ns+'documentLaunchMode') == 'never'
 filters = activity.findall('intent-filter')
 assert any(any(a.get(ns+'name') == 'android.intent.action.SEND' for a in f.findall('action')) and any(d.get(ns+'mimeType') == 'text/plain' for d in f.findall('data')) for f in filters)
 assert 'startPendingShare' not in main and 'pendingSharedUrl' not in main
@@ -21,3 +23,7 @@ assert notice.tag == 'TextView' and notice.get(ns+'singleLine') == 'true'
 assert notice.get(ns+'text') == 'Download starting…'
 assert 'Track its progress in Downloads.' not in ET.tostring(layout, encoding='unicode')
 print('Share only pastes; download remains user initiated; confirmation is one line.')
+
+adapter = (root / 'app/src/main/java/com/asghar/downloader/adapters/DownloadsAdapter.kt').read_text()
+status = adapter[adapter.index('val live = mutableListOf<String>()'):adapter.index('b.tvStatus.text = live.joinToString')]
+assert status.index('task.progress') < status.index('task.speed') < status.index('task.eta')

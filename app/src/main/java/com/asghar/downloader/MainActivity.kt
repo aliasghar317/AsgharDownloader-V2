@@ -568,6 +568,17 @@ class MainActivity : AppCompatActivity() {
         binding.tvEngineStatus.visibility = View.GONE
 
         syncQualitySelection()
+        // Keep the date's actual text dynamic; only its view's layout is remotely adjustable.
+        liveTextStyler.apply(binding.tvYtDlpDate,
+            RemoteConfig.dynamicStyle(this, "engine_date", defaultSizeSp = 9f, defaultXDp = 1f))
+        val qualityDotKeys = listOf("quality_dot_4k", "quality_dot_1080p", "quality_dot_720p",
+            "quality_dot_480p", "quality_dot_360p", "quality_dot_240p", "quality_dot_mp3")
+        qualityDotKeys.forEachIndexed { index, key ->
+            val style = RemoteConfig.dynamicStyle(this, key,
+                defaultXDp = if (index == 0 || index == 1) 1f else 0f,
+                defaultYDp = if (index == 2 || index == 6) 1f else 0f)
+            binding.homeOverlay.setQualityOffset(index, style.offsetXDp, style.offsetYDp)
+        }
         val styled = listOf(
             "download" to binding.btnDownload, "quality" to binding.tvQualityLabel,
             "url_hint" to binding.etUrl,

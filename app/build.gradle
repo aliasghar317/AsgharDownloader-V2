@@ -108,3 +108,8 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
 }
+
+// Test the same live configuration file that will be published on GitHub.
+tasks.withType(Test).configureEach {
+    systemProperty 'liveSettingsFile', rootProject.file('live-settings-v1.json').absolutePath
+}

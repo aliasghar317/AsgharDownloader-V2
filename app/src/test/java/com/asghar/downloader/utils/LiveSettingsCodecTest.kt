@@ -30,4 +30,19 @@ class LiveSettingsCodecTest {
         assertFalse(id!!.contains(' '))
         assertNull(LiveMessageIds.id("user provided arbitrary link"))
     }
+    @Test fun repositoryConfigParsesAndAcceptsTextAndStyleChanges() {
+        val path = System.getProperty("liveSettingsFile") ?: error("Missing live settings test path")
+        val original = JSONObject(java.io.File(path).readText(Charsets.UTF_8))
+        val download = original.getJSONObject("screens").getJSONObject("home").getJSONObject("download")
+        download.put("text", "Test download")
+        download.put("size_sp", 19)
+        download.put("move_x_dp", -4)
+        download.put("move_y_dp", 3)
+        val parsed = LiveSettingsCodec.parse(original.toString())!!
+        assertEquals("Test download", parsed.getJSONObject("labels").getString("download"))
+        val style = parsed.getJSONObject("screen_styles").getJSONObject("home").getJSONObject("download")
+        assertEquals(19, style.getInt("size_sp"))
+        assertEquals(-4, style.getInt("move_x_dp"))
+        assertEquals(3, style.getInt("move_y_dp"))
+    }
 }

@@ -296,6 +296,8 @@ def main():
     check("all main screen groups exist", all(k in screens for k in ("home", "downloads", "download_status", "folders", "cookies", "dialogs", "player")))
     check("there is no old text map alongside the new one", "ui_text" not in data and "labels" not in data)
     check("the main branch address is present", "/main/live-settings-v1.json" in remote)
+    check("settings use the separate public repository", 'https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-Settings/main/live-settings-v1.json' in remote and
+          'https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/live-settings-v1.json' not in remote)
     check("the cookie source is not publicly configured", not data.get("cookies_url"))
     check("each home item has a single text value", all(isinstance(v, dict) and isinstance(v.get("text"), str) and v["text"].strip() for v in screens.get("home", {}).values()))
     for name in ("message", "popup"):

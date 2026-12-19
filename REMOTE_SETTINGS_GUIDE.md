@@ -1,6 +1,10 @@
 # Live text: build 49 and later
 
-The only live file for this build is `live-settings-v1.json` on `main`. It is a
+The only live file for this build is `live-settings-v1.json` on the `main`
+branch of the public `aliasghar317/AsgharDownloader-Settings` repository:
+https://github.com/aliasghar317/AsgharDownloader-Settings/blob/main/live-settings-v1.json
+The copy in this source repository is a reference/test fixture, not the live file.
+The public settings repo must remain public; do not put credentials in it. It is a
 fresh schema: the app requires `schema_version` **2**, and does not read the
 old `labels` or `ui_text` trees. The old cache is not reused. Do not change
 keys, rename groups or change the schema version.
@@ -43,7 +47,9 @@ private cookies, passwords or tokens in this public file.
 
 ## Publishing and testing
 
-A push to a feature branch is not live: merge the file to `main`. The app
+Edit the settings repository file on GitHub and commit it to its `main` branch.
+The legacy `tools/settings.sh` publisher is disabled; it must never send the old
+schema to V2. A push to a feature branch is not live: merge the file to `main`. The app
 checks asynchronously on opening and about once a minute while foregrounded.
 GitHub/CDN caching, offline devices and Android scheduling can delay changes;
 instant delivery cannot be guaranteed. Some screens apply updates only when

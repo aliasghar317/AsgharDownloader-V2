@@ -16,7 +16,8 @@ adapter = (base/'adapters/DownloadsAdapter.kt').read_text()
 folder_items = (base/'PlatformVideosActivity.kt').read_text()
 ids = (base/'utils/LiveMessageIds.kt').read_text()
 assert config['schema_version'] == 2 and 'source.opt("schema_version") != 2' in codec
-assert '/main/live-settings-v1.json' in remote
+assert 'https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-Settings/main/live-settings-v1.json' in remote
+assert 'https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/live-settings-v1.json' not in remote
 assert 'handler.postDelayed(this, 60_000L)' in app and 'if (started == 0) handler.removeCallbacks(check)' in app
 assert 'ui_text' not in config and 'labels' not in config
 for key in ('tagline', 'footer', 'engine_subtitle', 'cookies_subtitle'):

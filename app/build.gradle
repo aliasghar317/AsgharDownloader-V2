@@ -38,7 +38,7 @@ def uiMagic = [65, 68, 67, 49] as byte[]
 def uiCipher = javax.crypto.Cipher.getInstance('AES/GCM/NoPadding')
 uiCipher.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(uiKey, 'AES'))
 uiCipher.updateAAD(uiMagic)
-def uiEncrypted = uiMagic + uiCipher.iv + uiCipher.doFinal(groovy.json.JsonOutput.toJson(uiDefaultValues).getBytes('UTF-8'))
+def uiEncrypted = uiMagic + uiCipher.getIV() + uiCipher.doFinal(groovy.json.JsonOutput.toJson(uiDefaultValues).getBytes('UTF-8'))
 java.util.Arrays.fill(uiKey, (byte) 0)
 def uiDefaultsHex = uiEncrypted.encodeHex().toString()
 

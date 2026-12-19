@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Versioned, independent live settings. Invalid downloads never replace the last good copy. */
 object RemoteConfig {
     private const val TAG = "RemoteConfig"
-    private const val CONFIG_URL = "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/live-settings-v1.json"
+    private const val CONFIG_URL = "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-Settings/main/live-settings-v1.json"
     private const val CACHE_FILE = "live-settings-v2-cache.json"
     private const val MAX_BYTES = 131_072
     private const val KEY_LAST_CHECK = "last_check_v1"

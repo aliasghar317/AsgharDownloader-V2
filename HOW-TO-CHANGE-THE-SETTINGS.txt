@@ -2,51 +2,54 @@
   HOW TO CHANGE THE SETTINGS OF THE APP
 ================================================================
 
-The settings of the app are in one file:
+The settings of the app are in one file, in ONE repository:
 
-    remote-config.json
+    Repository:  https://github.com/aliasghar317/AsgharDownloader-Settings
+    File:        live-settings-v1.json
+    Branch:      main
+    Schema:      schema_version 2
 
-It is on the branch "config-live" of the repository, at:
+The app downloads that file itself:
 
-    https://github.com/aliasghar317/AsgharDownloader-V2/blob/config-live/remote-config.json
+    https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-Settings/main/live-settings-v1.json
 
-That branch holds only two things: this file and the fresh cookies.
-The code of the app is not on it, so the settings can be changed
-without touching the code and without a new build.
+That repository is PUBLIC on purpose - the installed app reads it
+without logging in. Because of this the app's own repository
+(AsgharDownloader-V2) can stay private and the app still gets its
+settings.
 
-The app reads that branch first, and the main branch after it, so the
-settings keep coming even if the branch is closed.
+The settings file is the ONLY thing that changes here. The code of the
+app is not touched, and no new APK is needed.
+
+The app reads this file when it opens and about once a minute while it
+is on the screen. Holding the app title on the home screen reads it
+right now.
 
 
 ----------------------------------------------------------------
-THE EASY WAY - THREE COMMANDS
+THE EASY WAY - FIVE COMMANDS
 ----------------------------------------------------------------
 
-Open the folder of the project in the terminal and run:
-
-    bash tools/settings.sh edit
-
-  The file opens in the editor. Change what you want and save it.
-
-    bash tools/settings.sh diff
-
-  It shows what was changed. Look at it before it goes up.
-
-    bash tools/settings.sh send
-
-  It puts the file on github.
-
-The app will have the change the next time it is opened. The button
-"Updates" on the home screen brings it right now.
-
-There are two more commands:
+Open the folder of the AsgharDownloader-V2 project in the terminal and
+run:
 
     bash tools/settings.sh show     see the file as it is now
+
+    bash tools/settings.sh edit     open it in the editor; change what
+                                    you want and save
+
+    bash tools/settings.sh diff     show what was changed; look at it
+                                    before it goes up
+
     bash tools/settings.sh check    make sure the file is still good
 
-The check looks at every name in the file and says when one is not a
-name the app knows. For example, if the quality "1080p" is spelled
-"1080P", or a part of the player is written as "lockking", it says so
+    bash tools/settings.sh send     put the file on github
+
+The check is the same validator that runs in the Settings repository
+CI (tools/validate.py there). It looks at the schema version, the
+value ranges and the names the app knows. For example, if a quality is
+spelled "1080P" (the app only knows 4k, 1080p, 720p, 480p, 360p, 240p,
+mp3), or a part of the player is written as "lockking", it says so
 before the file goes up. The send also checks the file.
 
 
@@ -56,7 +59,7 @@ THE OTHER WAY - ON THE GITHUB WEBSITE
 
   1. Open this address:
 
-       https://github.com/aliasghar317/AsgharDownloader-V2/blob/config-live/remote-config.json
+       https://github.com/aliasghar317/AsgharDownloader-Settings/blob/main/live-settings-v1.json
 
   2. Press the pencil at the top right.
 
@@ -71,129 +74,92 @@ The app will have the change the next time it is opened.
 WHAT IS IN THE FILE
 ----------------------------------------------------------------
 
-  message      a short line at the bottom of the home screen.
-                It has a name, so it is shown once. Put a new name
-                when you want it shown again.
+  schema_version   must stay 2. The app rejects any other version.
 
-  popup        a small window. It has a name too, so it is shown
-                once.
+  screens          the words on each screen. Every item looks like:
 
-  sections     the parts of the home screen, their order, and whether
-                they are shown at all. The parts are:
-                  url      the box of the link and the DOWNLOAD button
-                  quality  the list of the qualities
-                  ytdlp    the date of the engine and the Update button
-                  cookies  the box of the cookies
+                     "download": {
+                       "text": "DOWNLOAD",
+                       "size_sp": null,
+                       "move_x_dp": 0,
+                       "move_y_dp": 0,
+                       "built_in_size_sp": 24.0
+                     }
 
-  labels       the words on the home screen. The ones about the state
-               of the engine are:
-                 engine_latest   written after the date when the engine
-                                 on the phone is the newest one
-                 engine_newer   written after the date when a newer
-                                 engine is there. The number of the build
-                                 is written with it, so that it is clear
-                                 which one it is
+                   Edit ONLY the values:
+                     text            the wording (empty or longer than
+                                     240 characters is rejected)
+                     size_sp         5 to 32, or null to keep the
+                                     built-in responsive size
+                     move_x_dp       left / right, -16 to +16
+                     move_y_dp       up / down, -16 to +16
+                                     (negative = left/up)
+                     built_in_size_sp  describes the built-in design,
+                                     it is not a setting
 
-  qualities    the list of the qualities. Only these are known:
-                4k, 1080p, 720p, 480p, 360p, 240p, mp3
+                   Out-of-range numbers are ignored by the app.
+                   A field with just a plain string has wording only;
+                   it has no size or position control.
 
-  features     the switches:
-                  eq               the sound button of the player
-                  fast_youtube     the fast way to open YouTube
-                  remote_settings  reading this file at all
+                   The screen groups are: home, downloads,
+                   download_status, folders, cookies, dialogs, player,
+                   folder_items, platforms, download_progress,
+                   welcome_dialog, splash.
 
-  theme        dark, purple or light.
+  messages         the fixed messages, by their id. Edit the value,
+                   never the id. Dynamic text (file names, sizes,
+                   yt-dlp diagnostics, numbers) is not in this file.
 
-  player       the video player:
-                  parts         the buttons and the boxes. false hides
-                               them. The parts are lock, eq, speed,
-                               resize, rotate, pip and audio
-                  labels        the words on the buttons
-                  speeds        the speeds of the video
-                  resize_order  the order of the sizes of the picture,
-                               as the numbers that are shown on the
-                               screen: 1 is 16:9, 2 is 4:3, 3 is Fit,
-                               4 is Fill - crop, 5 is Zoom 100%,
-                               6 is Stretch
-                  default_resize
-                               the size of the picture when the video is
-                               opened. The same numbers: 3 is Fit, which
-                               means the whole video is visible. When it
-                               is not there, 1 (16:9) is used.
-                  eq_presets    the sound settings, by the names the
-                               phone gives them
+  cookie_instructions  the lines shown on the cookie screen.
 
-  downloads    the downloads screen:
-                  parts    the lines of the screen. false hides them.
-                           The parts are cookies, build, crash and empty
-                  labels   the words on the screen and on the buttons
-                  status   the words that say what state a download is in
-                  show     what is shown in the list
-                  extra_text
-                           a text that is put in the place of a line
-                           that is hidden, so that the person sees
-                           something instead of an empty space. The
-                           parts are cookies and build. When the line is
-                           not hidden, this text is not used. "{part}" in
-                           the text is put for the name of the part.
+  announcements    two entries, "message" and "popup". Each has
+                   "show" (true/false) and an "id". An announcement is
+                   shown ONCE per id - give a new id for every new
+                   announcement. A popup is not shown when the app was
+                   opened from a share.
 
-  folders     the names of the folders in the list of downloads:
-                 downloading, downloaded, available, videos, audios, other
+  links            the WhatsApp and Telegram buttons. Full https://
+                   addresses only.
 
-  cookies     the screen of the cookies:
-                 parts    the parts of the screen. false hides them.
-                          The parts are help, badge, sets, default, form
-                 labels   the words on the screen and on the buttons
-                 steps    the steps that say how the cookies are taken
+  app_options      the existing behaviour switches; avoid changing
+                   them without testing:
+                     home_sections      order and visibility of the
+                                        home parts (url, quality,
+                                        ytdlp, cookies)
+                     quality_choices    only 4k, 1080p, 720p, 480p,
+                                        360p, 240p, mp3
+                     theme              dark, purple or light
+                     downloads_parts    cookies, build, crash, empty
+                     player             parts (lock, eq, speed, resize,
+                                        rotate, pip, audio), speeds,
+                                        resize_order and default_resize
+                                        (1-6), eq_presets
+                     ytdlp              interval_minutes (5-1440),
+                                        show_build, auto_on_metered,
+                                        auto_on_vpn
+                     features           eq
 
-  dialogs     the small windows that are shown to the person:
-                 labels   the words on the buttons of the windows
-                 welcome  the window that is shown the first time the app
-                          is opened. The names are:
-                   title  the name of the app. It has its colour and
-                          its animation, and it stays in the middle of
-                          the window.
-                   body   the message under the name.
-                   note   the small line under the message. Leave it
-                          empty and the line is not shown at all.
-
-  links       the addresses of the buttons at the bottom of the home
-               screen:
-                 whatsapp, telegram
-
-  cookies_url  where the fresh cookies are taken from.
-
-  ytdlp        the engine of the app (yt-dlp):
-                  interval_minutes  how long is waited before the engine
-                                   is looked at again in the background.
-                                   A new build of yt-dlp comes out at
-                                   night, so a smaller number picks it
-                                   up the same night. The smallest is 5
-                                   minutes, the biggest a day.
-                  show_build        true shows the build number after
-                                   the date. Two builds of the same day
-                                   cannot be told apart by the date alone,
-                                   so it was not clear whether the
-                                   engine was the newest one.
-
-  settings     how the app reads this file:
-                  interval_minutes  how long is waited before this file
-                                   is read again. A smaller number means
-                                   a change is seen sooner. The smallest
-                                   is 5 minutes, the biggest a day.
-                  The title of the home screen can be pressed and held
-                  to read this file right now, whatever this number says.
+  dynamic_layouts  style only (size and offsets) for numbers, file
+                   sizes, titles and quality dots. Their values come
+                   from real downloads and cannot be edited here.
 
 
 ----------------------------------------------------------------
 WHAT CANNOT BE CHANGED THIS WAY
 ----------------------------------------------------------------
 
-  The places of the buttons, new buttons, new screens and new features
-  are code. They need a new APK, like every other app.
+  The places of the buttons, new buttons, new screens and new
+  features are code. They need a new APK, like every other app.
 
-  The numbers of the build and the sizes of the files are not changed,
-  so that it is always clear which build is on the phone.
+  The download engine (yt-dlp) itself is updated by the app from its
+  own source; this file only holds switches such as its interval.
+
+  The app's build number and the launcher icon or splash artwork are
+  part of the APK.
+
+  The app's own copy of live-settings-v1.json (in AsgharDownloader-V2)
+  is only used by the project's unit tests at build time. The file the
+  installed app reads is the one in AsgharDownloader-Settings.
 
 
 ----------------------------------------------------------------
@@ -201,8 +167,8 @@ IF SOMETHING GOES WRONG
 ----------------------------------------------------------------
 
   The app never stops because of this file. If the file cannot be
-  read, or the server does not answer, or the file has a mistake in it,
-  the settings that are already on the phone keep working.
+  read, or the server does not answer, or the file has a mistake in
+  it, the settings that are already on the phone keep working.
 
   To bring the file back as it was:
 
@@ -210,4 +176,7 @@ IF SOMETHING GOES WRONG
 
   and look at it against what is on github.
 
+  NEVER put cookies, passwords, tokens or private addresses in this
+  file. The repository is public and the validator rejects files that
+  look like a cookie export.
 ================================================================

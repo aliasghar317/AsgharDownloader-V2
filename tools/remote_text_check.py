@@ -82,3 +82,15 @@ assert 'titleStyles[b.tvFileName] = titleStyle' in adapter
 assert 'RemoteConfig.dynamicStyle(context, "download_title")' in adapter
 assert 'binding.rvMain.itemAnimator = null' in downloads
 print('Download title marquee refresh and remote style updates checked.')
+
+# Built-in defaults are obfuscated, but the existing remote JSON still wins.
+defaults = (base/'utils/UiTextDefaults.kt').read_text()
+codec_source = (base/'utils/LiveSettingsCodec.kt').read_text()
+assert 'UiTextDefaults.get("developer_credit")' in home
+assert 'android:text="Developed By Ali Asghar Jatoi"' not in splash_layout
+assert 'ResourceCodec.decrypt(bytes)' in defaults
+assert 'LiveSettingsCodec.screenText(load(context), screen, key, fallback)' in remote
+assert 'value?.takeIf { it.isNotBlank() && it.length <= 240 } ?: fallback' in codec_source
+for key in ('brand_first', 'brand_second', 'banner', 'greeting_prefix', 'greeting_first', 'greeting_second', 'message_line_1', 'message_line_2', 'button'):
+    assert f'UiTextDefaults.get("{key}")' in welcome, key
+print('Obfuscated defaults and remote override bindings checked.')

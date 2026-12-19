@@ -3,6 +3,13 @@ package com.asghar.downloader.utils
 import org.json.JSONObject
 
 internal object LiveSettingsCodec {
+    /** Remote text wins when present and valid; missing/invalid text uses the supplied default. */
+    fun screenText(settings: JSONObject, screen: String, key: String, fallback: String): String {
+        val raw = settings.optJSONObject("screen_styles")?.optJSONObject(screen)?.opt(key)
+        val value = if (raw is JSONObject) raw.opt("text") as? String else raw as? String
+        return value?.takeIf { it.isNotBlank() && it.length <= 240 } ?: fallback
+    }
+
     /** Translate only the new public schema to the existing private API used by screens. */
     fun parse(text: String): JSONObject? = runCatching {
         val source = JSONObject(text)

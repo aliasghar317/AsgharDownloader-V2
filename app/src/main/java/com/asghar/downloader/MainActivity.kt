@@ -21,6 +21,7 @@ import androidx.core.view.ViewCompat
 import com.asghar.downloader.databinding.ActivityMainBinding
 import com.asghar.downloader.views.BrandTypefaces
 import com.asghar.downloader.utils.RemoteConfig
+import com.asghar.downloader.utils.UiTextDefaults
 import com.asghar.downloader.services.DownloadService
 import com.asghar.downloader.utils.CookieStore
 import com.asghar.downloader.utils.EdgeToEdge
@@ -300,7 +301,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateStartupCredit() {
         val view = startupCredit ?: return
-        view.text = RemoteConfig.screenText(this, "splash", "developer_credit", "Developed By Ali Asghar Jatoi").replace(Regex("\\s+"), " ").trim()
+        view.text = RemoteConfig.screenText(this, "splash", "developer_credit", UiTextDefaults.get("developer_credit")).replace(Regex("\\s+"), " ").trim()
         liveTextStyler.apply(view, RemoteConfig.textStyle(this, "splash", "developer_credit"))
         startupOrnament?.let { ornament ->
             ornament.text = RemoteConfig.screenText(this, "splash", "credit_ornament", "────────── ✦ ──────────").replace(Regex("\\s+"), " ").trim()
@@ -1715,7 +1716,9 @@ class MainActivity : AppCompatActivity() {
             // The words come from the settings file, so that they can be
             // changed without a new APK.
             text = RemoteConfig.dialogText(this@MainActivity, "body")
-                ?: "Welcome to Asghar Downloader\n\nPaste a video link, choose your preferred quality, and tap Download."
+                ?: (UiTextDefaults.get("greeting_prefix") + " " + UiTextDefaults.get("greeting_first") + " " +
+                    UiTextDefaults.get("greeting_second") + "\n\n" + UiTextDefaults.get("message_line_1") + " " +
+                    UiTextDefaults.get("message_line_2"))
             setTextColor(0xFF20202A.toInt())
             textSize = 14f
             setTypeface(typeface, android.graphics.Typeface.BOLD)

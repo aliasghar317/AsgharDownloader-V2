@@ -86,9 +86,7 @@ object RemoteConfig {
     }
 
     internal fun screenText(context: Context, screen: String, key: String, fallback: String): String {
-        val raw = load(context).optJSONObject("screen_styles")?.optJSONObject(screen)?.opt(key)
-        val value = if (raw is JSONObject) raw.opt("text") as? String else raw as? String
-        return value?.takeIf { it.isNotBlank() && it.length <= 240 } ?: fallback
+        return LiveSettingsCodec.screenText(load(context), screen, key, fallback)
     }
 
     internal fun textStyle(context: Context, screen: String, key: String): LiveTextStylePolicy.Style {

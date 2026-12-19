@@ -4,7 +4,15 @@ The only live file for this build is `live-settings-v1.json` on the `main`
 branch of the public `aliasghar317/AsgharDownloader-Settings` repository:
 https://github.com/aliasghar317/AsgharDownloader-Settings/blob/main/live-settings-v1.json
 The copy in this source repository is a reference/test fixture, not the live file.
-The public settings repo must remain public; do not put credentials in it. It is a
+The public settings repo must remain public; do not put credentials in it. The
+JSON on GitHub is readable for editing. The local source copy is also readable;
+its welcome/credit fallback strings are obfuscated at build time. Downloaded
+settings are stored locally in an authenticated encrypted no-backup cache using
+an Android Keystore key. For upgrades, a valid old plaintext cache is deleted
+only after its encrypted replacement is saved. Keystore failure leaves the last
+good legacy copy in place, and new settings may apply only until app restart.
+The app must decode text while displaying it; neither APK obfuscation nor the
+cache protects against a modified app or privileged attacker. It is a
 fresh schema: the app requires `schema_version` **2**, and does not read the
 old `labels` or `ui_text` trees. The old cache is not reused. Do not change
 keys, rename groups or change the schema version.

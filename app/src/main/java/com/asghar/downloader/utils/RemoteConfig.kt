@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object RemoteConfig {
     private const val TAG = "RemoteConfig"
     private const val CONFIG_URL = "https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-Settings/main/live-settings-v1.json"
-    private const val CACHE_FILE = "live-settings-v2-cache.json"
+    private const val LEGACY_CACHE_FILE = "live-settings-v2-cache.json"
     private const val MAX_BYTES = 131_072
     private const val KEY_LAST_CHECK = "last_check_v1"
     private const val KEY_LAST_MESSAGE_ID = "message_id_v1"
@@ -21,8 +21,9 @@ object RemoteConfig {
     private val running = AtomicBoolean(false)
     @Volatile private var cached: JSONObject? = null
     @Volatile private var fromInternet = false
+    @Volatile private var encryptedCacheCurrent = false
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("live_settings_v2", Context.MODE_PRIVATE)
-    private fun cacheFile(context: Context) = File(context.applicationContext.filesDir, CACHE_FILE)
+    private fun legacyCacheFile(context: Context) = File(context.applicationContext.filesDir, LEGACY_CACHE_FILE)
 
     private fun parse(text: String): JSONObject? = LiveSettingsCodec.parse(text)
 
@@ -31,9 +32,24 @@ object RemoteConfig {
         cached?.let { return it }
         return synchronized(this) {
             cached ?: run {
-                val file = cacheFile(context)
-                val saved = if (file.isFile && file.length() in 1..MAX_BYTES.toLong())
-                    runCatching { parse(file.readText(Charsets.UTF_8)) }.getOrNull() else null
+                val encrypted = SecureSettingsCache.read(context)?.let { parse(it) }
+                val legacyFile = legacyCacheFile(context)
+                if (encrypted != null) {
+                    encryptedCacheCurrent = true
+                    // A prior encrypted write succeeded; remove any leftover old plaintext.
+                    if (legacyFile.isFile) legacyFile.delete()
+                }
+                val saved = encrypted ?: run {
+                    val text = if (legacyFile.isFile && legacyFile.length() in 1..MAX_BYTES.toLong())
+                        runCatching { legacyFile.readText(Charsets.UTF_8) }.getOrNull() else null
+                    val old = text?.let { parse(it) }
+                    // Never delete the old cache until its encrypted replacement is complete.
+                    if (old != null && text != null && SecureSettingsCache.write(context, text)) {
+                        encryptedCacheCurrent = true
+                        legacyFile.delete()
+                    }
+                    old
+                }
                 (saved ?: JSONObject()).also { cached = it }
             }
         }
@@ -69,11 +85,21 @@ object RemoteConfig {
                 val previous = load(app)
                 prefs(app).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
                 fromInternet = true
-                if (!force && previous.toString() == value.toString()) return@Thread
-                val file = cacheFile(app)
-                val temp = File(file.parentFile, "$CACHE_FILE.tmp")
-                temp.writeText(text, Charsets.UTF_8)
-                if (!temp.renameTo(file)) { temp.delete(); throw java.io.IOException("Could not persist settings") }
+                if (!force && previous.toString() == value.toString()) {
+                    if (!encryptedCacheCurrent && SecureSettingsCache.write(app, text)) {
+                        encryptedCacheCurrent = true
+                        legacyCacheFile(app).delete()
+                    }
+                    return@Thread
+                }
+                // If the Keystore is temporarily unavailable, apply valid settings in memory
+                // without ever writing a new plaintext cache. Retry persistence next refresh.
+                encryptedCacheCurrent = SecureSettingsCache.write(app, text)
+                if (encryptedCacheCurrent) {
+                    legacyCacheFile(app).delete()
+                } else {
+                    Log.w(TAG, "Could not persist encrypted settings; applying for this session")
+                }
                 synchronized(this) { cached = value }
                 tellSettingsChanged()
             } catch (e: Exception) {

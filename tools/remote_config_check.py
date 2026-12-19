@@ -68,7 +68,7 @@ def main():
           "live-settings-v1.json" in remote)
     check("the file is read in the background", "Thread {" in remote)
     check("the settings are kept on the phone",
-          "cacheFile" in remote and "filesDir" in remote)
+          "SecureSettingsCache" in remote and "legacyCacheFile" in remote)
     check("cached settings avoid repeated disk reads",
           "cached?.let { return it }" in remote)
     check("the app does not wait for the internet",
@@ -191,8 +191,17 @@ def main():
           downloads.count("hideDownloadPart(\"cookies\"") >= 2)
     check("the parts of the downloads are put right when the screen comes back",
           "applyRemoteDownloadsSettings()" in downloads)
-    check("a cached file is loaded at startup", "file.readText(Charsets.UTF_8)" in remote)
-    check("valid settings are written atomically", "temp.renameTo(file)" in remote)
+    secure_cache = read(os.path.join(UTILS, "SecureSettingsCache.kt"))
+    check("encrypted cache is loaded at startup with safe legacy migration", 'SecureSettingsCache.read(context)' in remote and
+          'legacyFile.readText(Charsets.UTF_8)' in remote and 'SecureSettingsCache.write(context, text)' in remote)
+    check("valid settings are written encrypted and atomically", 'SettingsEnvelope.encrypt(' in secure_cache and
+          'file.startWrite()' in secure_cache and 'file.finishWrite(stream)' in secure_cache and 'file.failWrite(stream)' in secure_cache)
+    check("local cache uses Android Keystore and no-backup storage", 'AndroidKeyStore' in secure_cache and
+          'KeyProperties.BLOCK_MODE_GCM' in secure_cache and 'noBackupFilesDir' in secure_cache)
+    check("legacy plaintext survives unless encryption succeeds", 'old != null && text != null && SecureSettingsCache.write(context, text)' in remote and
+          'legacyFile.delete()' in remote and 'temp.writeText(text' not in remote)
+    check("keystore failures still allow a valid in-memory update", 'applying for this session' in remote and
+          'synchronized(this) { cached = value }' in remote)
     # A text can be put in the place of a part that is hidden.
     check("a text can be put in the place of a hidden part",
           "fun downloadsExtraText(" in remote and

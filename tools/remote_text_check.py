@@ -88,7 +88,7 @@ defaults = (base/'utils/UiTextDefaults.kt').read_text()
 codec_source = (base/'utils/LiveSettingsCodec.kt').read_text()
 assert 'UiTextDefaults.get("developer_credit")' in home
 assert 'android:text="Developed By Ali Asghar Jatoi"' not in splash_layout
-assert 'ResourceCodec.decrypt(bytes)' in defaults
+assert 'ResourceCodec.decrypt(bytes)' in defaults and 'BuildConfig.UI_DEFAULTS_HEX' in defaults
 assert 'LiveSettingsCodec.screenText(load(context), screen, key, fallback)' in remote
 assert 'value?.takeIf { it.isNotBlank() && it.length <= 240 } ?: fallback' in codec_source
 for key in ('brand_first', 'brand_second', 'banner', 'greeting_prefix', 'greeting_first', 'greeting_second', 'message_line_1', 'message_line_2', 'button'):

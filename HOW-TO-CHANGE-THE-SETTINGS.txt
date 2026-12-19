@@ -1,22 +1,31 @@
-LIVE SETTINGS — VERSION 2
+APP KI LIVE SETTINGS BADALNE KA TAREEQA
+======================================
 
-The only live file for the new APK is:
-  https://github.com/aliasghar317/AsgharDownloader-Settings/blob/main/live-settings-v1.json
+Asal live JSON is public repository mein hai:
+https://github.com/aliasghar317/AsgharDownloader-Settings/blob/main/live-settings-v1.json
 
-Edit that file on GitHub, check the change, and commit it to the Settings
-repository's main branch. It must remain public and must never contain cookies,
-credentials or other private data. The copy in AsgharDownloader-V2 is a test
-fixture; changing it will not publish live settings.
+1. Upar wala link kholen aur apne GitHub account mein login karen.
+2. Pencil (Edit) button dabayen. Mobile par zaroorat ho to browser ka
+   "Desktop site" option on karen.
+3. Jis text ya setting ko badalna ho, uski value badlen. JSON ke key names,
+   quotes, commas aur brackets ko baghair zaroorat na badlen.
+4. "Commit changes" dabakar Settings repo ki main branch par save karen.
+5. Naye link wali app khol kar change check karen. App foreground mein takriban
+   har minute check karti hai. Internet aur GitHub cache se der ho sakti hai;
+   kuch screens ya opening credit dekhne ke liye app dobara kholni pad sakti hai.
 
-The app checks on opening and about every minute while foregrounded. Network,
-CDN caches and Android scheduling can delay updates. Some screens may need to be
-reopened. Invalid JSON or the wrong schema is rejected and the last good cached
-settings are kept. The controls must already be supported by the installed app;
-a completely new feature usually needs a new APK.
+Size, position, Welcome dialog aur opening credit ki tafseel ke liye isi V2
+repository ki REMOTE_SETTINGS_GUIDE.md file dekhen.
 
-Build 77 and earlier use the old V2 URL. Install and test a new APK pointing at
-the Settings repository before making V2 private. The APK signing key must
-match for an in-place update; back up data before any uninstall.
-
-The old config-live publishing script is disabled: it edits an obsolete schema
-and is not the live file. See REMOTE_SETTINGS_GUIDE.md for supported fields.
+ZAROORI:
+- Settings repo public rehni chahiye. Usmein cookies, passwords, tokens ya koi
+  private cheez na rakhen. JSON koi bhi padh sakta hai.
+- V2 repo ki live-settings-v1.json reference/test copy hai; use edit karne se
+  logon ki app ki live settings update nahin hoti.
+- Build 77 aur usse purani apps purana V2 link use karti hain. V2 private karne
+  se pehle naye link wala APK install karke live JSON change test karen.
+- Bilkul naya feature JSON se tabhi chalega jab installed APK mein uska support
+  pehle se ho; warna naya APK zaroori ho sakta hai.
+- Purana config-live wala tools/settings.sh publisher band hai; use istemal na karen.
+- APK update ke liye signing key match honi chahiye. Data backup ke baghair
+  purani app uninstall na karen.

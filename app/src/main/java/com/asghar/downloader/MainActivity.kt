@@ -28,6 +28,7 @@ import com.asghar.downloader.utils.EdgeToEdge
 import com.asghar.downloader.utils.LiveTextStyler
 import com.asghar.downloader.utils.LinkParser
 import com.asghar.downloader.utils.SharedLinkParser
+import com.asghar.downloader.utils.ClipboardVideoLinkParser
 import com.asghar.downloader.utils.YoutubeDLManager
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -218,6 +219,12 @@ class MainActivity : AppCompatActivity() {
                 binding.etUrl.setSelection(0)
                 binding.etUrl.scrollTo(0, 0)
             }
+        }
+
+        binding.btnPasteUrl.setOnClickListener {
+            // Clipboard is accessed only when the user taps the chain, never in background.
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            pasteClipboardVideoLink()
         }
 
         binding.btnClearUrl.setOnClickListener {
@@ -466,6 +473,11 @@ class MainActivity : AppCompatActivity() {
             HomeBgSpec.LINK_TEXT_R, HomeBgSpec.LINK_TEXT_CENTER_Y + 0.014f,
             alignEnd = false
         )
+
+        // A ripple-enabled hit area sits over the existing chain art. It ends at
+        // the text field's left edge so editing and the clear button stay usable.
+        placeView(binding.btnPasteUrl, HomeBgSpec.LINK_L + 0.005f, HomeBgSpec.LINK_T + 0.005f,
+            HomeBgSpec.LINK_TEXT_L, HomeBgSpec.LINK_B - 0.005f)
 
         // The round clear button on the right of the link field.
         placeView(
@@ -1234,6 +1246,7 @@ class MainActivity : AppCompatActivity() {
             binding.tvQualityLabel.letterSpacing = 0.06f
         }
         RemoteConfig.label(this, "url_hint")?.let { binding.etUrl.hint = it }
+        binding.btnPasteUrl.contentDescription = RemoteConfig.uiText(this, "Paste a video link")
         RemoteConfig.label(this, "whatsapp")?.let { binding.tvWhatsappLabel.text = it }
         RemoteConfig.label(this, "downloads")?.let { binding.tvDownloadsLabel.text = it }
         RemoteConfig.label(this, "telegram")?.let { binding.tvTelegramLabel.text = it }
@@ -1830,6 +1843,23 @@ class MainActivity : AppCompatActivity() {
             return
         }
         binding.etUrl.setText(url)
+    }
+
+    private fun pasteClipboardVideoLink() {
+        val url = runCatching {
+            val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = clipboard.primaryClip ?: return@runCatching null
+            (0 until minOf(clip.itemCount, 20)).firstNotNullOfOrNull { index ->
+                val item = clip.getItemAt(index)
+                ClipboardVideoLinkParser.extract(item.text ?: item.uri?.toString())
+            }
+        }.getOrNull()
+        if (url == null) {
+            // Leave any existing input untouched; this message already has a JSON binding.
+            Toast.makeText(this, RemoteConfig.uiText(this, "Paste a video link"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        binding.etUrl.setText(url) // paste only; quality and Download stay under user control
     }
 
     private fun startSelectedDownload() {

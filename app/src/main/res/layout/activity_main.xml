@@ -93,6 +93,16 @@
                 android:textCursorDrawable="@drawable/cursor_accent"
                 android:textSize="15sp" />
 
+            <!-- Transparent hit target over the chain already drawn in the artwork. -->
+            <View
+                android:id="@+id/btnPasteUrl"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_paste_link_feedback"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="Paste a video link" />
+
             <View
                 android:id="@+id/btnClearUrl"
                 android:layout_width="wrap_content"

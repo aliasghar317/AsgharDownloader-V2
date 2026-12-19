@@ -13,7 +13,7 @@ assert activity.get(ns+'documentLaunchMode') == 'never'
 filters = activity.findall('intent-filter')
 assert any(any(a.get(ns+'name') == 'android.intent.action.SEND' for a in f.findall('action')) and any(d.get(ns+'mimeType') == 'text/plain' for d in f.findall('data')) for f in filters)
 assert 'startPendingShare' not in main and 'pendingSharedUrl' not in main
-share = main[main.index('    override fun onNewIntent'):main.index('    private fun startSelectedDownload')]
+share = main[main.index('    override fun onNewIntent'):main.index('    private fun pasteClipboardVideoLink')]
 assert 'acceptSharedIntent(intent)' in share and 'binding.etUrl.setText(url)' in share
 assert not any(token in share for token in ('startSelectedDownload(', 'startService(', 'startActivity(', '"720p"'))
 assert 'binding.btnDownload.setOnClickListener { onDownloadTapped() }' in main
@@ -41,3 +41,19 @@ assert struct.unpack('>II', foreground[16:24]) == (864, 864)
 for folder, size in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
     data = (root / f'app/src/main/res/mipmap-{folder}/ic_launcher.png').read_bytes()
     assert data[:8] == b'\x89PNG\r\n\x1a\n' and struct.unpack('>II', data[16:24]) == (size, size)
+
+# The art remains untouched: a dedicated hit target reads clipboard only on tap.
+home_layout = ET.parse(root / 'app/src/main/res/layout/activity_main.xml').getroot()
+paste = next(x for x in home_layout.iter() if x.get(ns+'id') == '@+id/btnPasteUrl')
+assert paste.get(ns+'clickable') == 'true' and paste.get(ns+'focusable') == 'true'
+assert paste.get(ns+'background') == '@drawable/bg_paste_link_feedback'
+assert 'binding.btnPasteUrl.setOnClickListener' in main and 'pasteClipboardVideoLink()' in main
+assert 'HomeBgSpec.LINK_TEXT_L, HomeBgSpec.LINK_B - 0.005f' in main
+clipboard = main[main.index('    private fun pasteClipboardVideoLink'):main.index('    private fun startSelectedDownload')]
+assert 'ClipboardVideoLinkParser.extract' in clipboard and 'clipboard.primaryClip' in clipboard
+assert 'binding.etUrl.setText(url)' in clipboard and '"Paste a video link"' in clipboard
+assert not any(token in clipboard for token in ('startSelectedDownload(', 'startService(', 'rgQuality.check'))
+parser = (root / 'app/src/main/java/com/asghar/downloader/utils/ClipboardVideoLinkParser.kt').read_text()
+assert all(domain in parser for domain in ('youtube.com', 'facebook.com', 'tiktok.com', 'instagram.com'))
+assert 'uri.userInfo != null' in parser and 'text.take(32_768)' in parser
+print('Clipboard chain pastes supported video-shaped links on tap with visual feedback; no auto-download.')

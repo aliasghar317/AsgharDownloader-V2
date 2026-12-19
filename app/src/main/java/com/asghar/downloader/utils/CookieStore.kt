@@ -12,7 +12,7 @@ import java.io.File
 object CookieStore {
     private const val TAG = "CookieStore"
     private const val DEFAULT_COOKIES_FILE = "default_youtube_cookies.txt"
-    private const val DEFAULT_COOKIES_ASSET = "cookies/default_youtube_cookies.txt"
+    private const val DEFAULT_COOKIES_ASSET = "cookies/default_youtube_cookies.bin"
     private const val CUSTOM_DIR = "cookie_sets"
     private const val LEGACY_USER_COOKIES_FILE = "youtube_cookies.txt"
     private const val LEGACY_SET_NAME = "Previous cookies"
@@ -174,8 +174,8 @@ object CookieStore {
     /** The public build bundles this default; never log its contents or expose them in the UI. */
     private fun bundledDefault(ctx: Context): ByteArray? {
         val raw = runCatching { ctx.assets.open(DEFAULT_COOKIES_ASSET).use { it.readBytes() } }.getOrNull() ?: return null
-        if (raw.size > 2 * 1024 * 1024) return null
-        val validation = YoutubeCookieFormat.validate(raw.toString(Charsets.UTF_8))
+        val decrypted = ResourceCodec.decrypt(raw) ?: return null
+        val validation = YoutubeCookieFormat.validate(decrypted.toString(Charsets.UTF_8))
         return if (validation.usable) validation.normalized.toByteArray(Charsets.UTF_8) else null
     }
 

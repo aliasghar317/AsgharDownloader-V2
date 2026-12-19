@@ -3,6 +3,49 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// The editable source remains readable in live-settings-v1.json. Only the
+// small offline defaults are obfuscated when an APK is built. This is not a
+// secret-storage boundary: the APK must contain the decoding material.
+def uiSettingsFile = rootProject.file('live-settings-v1.json')
+def uiSettings = new groovy.json.JsonSlurper().parseText(uiSettingsFile.getText('UTF-8'))
+def welcomeDefaults = uiSettings.screens.welcome_dialog
+def uiDefaultNames = ['brand_first', 'brand_second', 'banner', 'greeting_prefix',
+    'greeting_first', 'greeting_second', 'message_line_1', 'message_line_2', 'button']
+def uiDefaultValues = [:]
+uiDefaultNames.each { name ->
+    def value = welcomeDefaults[name]?.text
+    if (!(value instanceof String) || value.trim().isEmpty()) throw new GradleException("Missing UI default: $name")
+    uiDefaultValues[name] = value
+}
+def creditDefault = uiSettings.screens.splash.developer_credit.text
+if (!(creditDefault instanceof String) || creditDefault.trim().isEmpty()) throw new GradleException('Missing credit default')
+uiDefaultValues.developer_credit = creditDefault
+// Match ResourceCodec without logging the decoding material. The nonce is fresh
+// for every configuration; the generated BuildConfig contains only ciphertext.
+def codecSource = file('src/main/java/com/asghar/downloader/utils/ResourceCodec.kt').getText('UTF-8')
+def readKeyPart = { name ->
+    def match = (codecSource =~ /private val ${name} = intArrayOf\(([^)]*)\)/)
+    if (!match.find()) throw new GradleException("Missing UI codec part: $name")
+    def values = match.group(1).split(',').collect { it.trim().toInteger() }
+    if (values.size() != 32) throw new GradleException('Unexpected UI codec key size')
+    values
+}
+def leftPart = readKeyPart('left')
+def rightPart = readKeyPart('right')
+def uiKey = new byte[32]
+for (int i = 0; i < 32; i++) uiKey[i] = (byte) (leftPart[i] ^ rightPart[i])
+def uiMagic = [65, 68, 67, 49] as byte[]
+def uiCipher = javax.crypto.Cipher.getInstance('AES/GCM/NoPadding')
+uiCipher.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(uiKey, 'AES'))
+uiCipher.updateAAD(uiMagic)
+def uiOutput = new java.io.ByteArrayOutputStream()
+uiOutput.write(uiMagic)
+uiOutput.write(uiCipher.getIV())
+uiOutput.write(uiCipher.doFinal(groovy.json.JsonOutput.toJson(uiDefaultValues).getBytes('UTF-8')))
+def uiEncrypted = uiOutput.toByteArray()
+java.util.Arrays.fill(uiKey, (byte) 0)
+def uiDefaultsHex = uiEncrypted.encodeHex().toString()
+
 // yt-dlp is supplied and updated by youtubedl-android. Do not bundle or
 // overwrite its private runtime with a generic upstream standalone zipapp.
 
@@ -27,7 +70,7 @@ android {
         applicationId "com.asghar.downloader"
         minSdk 24
         targetSdk 34
-        versionCode 75
+        versionCode 81
         versionName "0.05"
 
         // The commit of the build is shown in the app, so that it is easy to
@@ -44,6 +87,7 @@ android {
         } catch (Exception ignored) {
         }
         buildConfigField "String", "GIT_COMMIT", "\"${gitCommit}\""
+        buildConfigField "String", "UI_DEFAULTS_HEX", "\"${uiDefaultsHex}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters 'arm64-v8a' }
     }

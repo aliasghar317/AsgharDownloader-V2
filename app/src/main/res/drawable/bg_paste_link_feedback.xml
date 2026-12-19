@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The link icon is part of the background artwork; show a subtle glow only on touch. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#80D58CFF">
+    <item android:id="@android:id/mask">
+        <shape android:shape="oval">
+            <solid android:color="#FFFFFFFF" />
+        </shape>
+    </item>
+</ripple>

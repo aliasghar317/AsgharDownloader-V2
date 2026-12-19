@@ -50,7 +50,6 @@
             android:autoSizeMinTextSize="9sp"
             android:autoSizeMaxTextSize="16sp"
             android:autoSizeStepGranularity="1sp"
-            android:text="Developed By Ali Asghar Jatoi"
             android:textColor="#FFD65A"
             android:textSize="16sp"
             android:textStyle="bold" />

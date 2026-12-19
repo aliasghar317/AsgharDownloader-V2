@@ -16,7 +16,8 @@ adapter = (base/'adapters/DownloadsAdapter.kt').read_text()
 folder_items = (base/'PlatformVideosActivity.kt').read_text()
 ids = (base/'utils/LiveMessageIds.kt').read_text()
 assert config['schema_version'] == 2 and 'source.opt("schema_version") != 2' in codec
-assert '/main/live-settings-v1.json' in remote
+assert 'https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-Settings/main/live-settings-v1.json' in remote
+assert 'https://raw.githubusercontent.com/aliasghar317/AsgharDownloader-V2/main/live-settings-v1.json' not in remote
 assert 'handler.postDelayed(this, 60_000L)' in app and 'if (started == 0) handler.removeCallbacks(check)' in app
 assert 'ui_text' not in config and 'labels' not in config
 for key in ('tagline', 'footer', 'engine_subtitle', 'cookies_subtitle'):
@@ -81,3 +82,15 @@ assert 'titleStyles[b.tvFileName] = titleStyle' in adapter
 assert 'RemoteConfig.dynamicStyle(context, "download_title")' in adapter
 assert 'binding.rvMain.itemAnimator = null' in downloads
 print('Download title marquee refresh and remote style updates checked.')
+
+# Built-in defaults are obfuscated, but the existing remote JSON still wins.
+defaults = (base/'utils/UiTextDefaults.kt').read_text()
+codec_source = (base/'utils/LiveSettingsCodec.kt').read_text()
+assert 'UiTextDefaults.get("developer_credit")' in home
+assert 'android:text="Developed By Ali Asghar Jatoi"' not in splash_layout
+assert 'ResourceCodec.decrypt(bytes)' in defaults and 'BuildConfig.UI_DEFAULTS_HEX' in defaults
+assert 'LiveSettingsCodec.screenText(load(context), screen, key, fallback)' in remote
+assert 'value?.takeIf { it.isNotBlank() && it.length <= 240 } ?: fallback' in codec_source
+for key in ('brand_first', 'brand_second', 'banner', 'greeting_prefix', 'greeting_first', 'greeting_second', 'message_line_1', 'message_line_2', 'button'):
+    assert f'UiTextDefaults.get("{key}")' in welcome, key
+print('Obfuscated defaults and remote override bindings checked.')

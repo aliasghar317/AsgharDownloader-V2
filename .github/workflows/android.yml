@@ -101,6 +101,9 @@ jobs:
     - name: Check the settings that come from the internet
       run: python3 tools/remote_config_check.py
 
+    - name: Check the public settings URL and schema
+      run: python3 tools/check_live_settings_source.py
+
     - name: Check remote text bindings
       run: python3 tools/remote_text_check.py
 

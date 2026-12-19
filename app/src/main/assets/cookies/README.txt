@@ -1,11 +1,15 @@
-The public APK bundles default_youtube_cookies.txt as its default YouTube cookie set.
-The file is a Netscape export supplied for distribution with this app. It is not a
-password, but its session cookies can grant account access; anyone who receives the
-APK can extract them. Use a disposable account if sharing it, and replace or revoke
-this export when it is no longer intended to be shared.
+The APK bundles default_youtube_cookies.bin, an AES-GCM obfuscated cookie export.
+This prevents casual reading, not extraction: the app must contain the decryption
+material and an attacker can recover it. Treat bundled session cookies as exposed.
+The Git history and older APKs may still contain previous plaintext exports.
 
-Cookies are only used for YouTube when Android reports a connected VPN. VPN-off
-YouTube downloads remain anonymous. Users can import or paste their own Netscape
-cookies.txt export to replace the selected default on their own device. A newer
-APK can replace this bundled default without deleting named imports; explicitly
-removing the default in the current generation still disables it on that device.
+To replace the default with a fresh Netscape export, keep the input outside the
+repository and run from the repo root with JDK 17:
+
+  java tools/DefaultCookieAsset.java encrypt /secure/path/cookies.txt app/src/main/assets/cookies/default_youtube_cookies.bin
+  python3 tools/default_cookie_asset_check.py
+
+Never commit the plaintext export. The app uses an app-private plaintext cookie
+file while operating (and a temporary private file for yt-dlp); it is not protected
+from a rooted device, debugging, backups, or code running with the app's privileges.
+Custom cookie sets and VPN-off direct downloads keep their existing behavior.

@@ -24,6 +24,30 @@ class LiveSettingsCodecTest {
         assertNull(LiveSettingsCodec.parse("""{"schema_version":2,"screens":{"home":{"download":{"text":"go","size_sp":"huge"}}}}"""))
     }
 
+    @Test fun protectedDefaultsMatchExistingSettingsAndRemoteChangesWin() {
+        val path = System.getProperty("liveSettingsFile") ?: error("Missing live settings test path")
+        val source = JSONObject(java.io.File(path).readText(Charsets.UTF_8))
+        val screens = source.getJSONObject("screens")
+        val welcome = screens.getJSONObject("welcome_dialog")
+        val keys = listOf("brand_first", "brand_second", "banner", "greeting_prefix", "greeting_first",
+            "greeting_second", "message_line_1", "message_line_2", "button")
+        keys.forEach { key -> assertEquals(welcome.getJSONObject(key).getString("text"), UiTextDefaults.get(key)) }
+        val splash = screens.getJSONObject("splash")
+        assertEquals(splash.getJSONObject("developer_credit").getString("text"), UiTextDefaults.get("developer_credit"))
+        assertEquals("", UiTextDefaults.get("unknown"))
+
+        val noRemote = JSONObject()
+        val fallback = UiTextDefaults.get("developer_credit")
+        assertEquals(fallback, LiveSettingsCodec.screenText(noRemote, "splash", "developer_credit", fallback))
+        splash.getJSONObject("developer_credit").put("text", "Changed credit for test")
+        welcome.getJSONObject("message_line_1").put("text", "Changed welcome for test")
+        val parsed = LiveSettingsCodec.parse(source.toString())!!
+        assertEquals("Changed credit for test", LiveSettingsCodec.screenText(parsed, "splash", "developer_credit", fallback))
+        assertEquals("Changed welcome for test", LiveSettingsCodec.screenText(parsed, "welcome_dialog", "message_line_1", UiTextDefaults.get("message_line_1")))
+        splash.getJSONObject("developer_credit").put("text", " ")
+        assertNull(LiveSettingsCodec.parse(source.toString()))
+    }
+
     @Test fun stableMessageIdsUseReadableNames() {
         val id = LiveMessageIds.id("No valid video link was found in the share.")
         assertNotNull(id)

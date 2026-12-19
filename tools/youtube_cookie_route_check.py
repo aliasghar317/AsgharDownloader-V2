@@ -231,7 +231,7 @@ def main():
     check('a generation invalidates unversioned defaults and the previous public export', 'DEFAULT_GENERATION = 4' in store and 'KEY_DEFAULT_GENERATION' in store and
           'prefs.getInt(KEY_DEFAULT_GENERATION, 0) >= DEFAULT_GENERATION' in store)
     check('a bundled replacement is validated and atomically replaces an existing copy', 'bundledDefault(ctx)' in store and
-          'YoutubeCookieFormat.validate(raw.toString(Charsets.UTF_8))' in store and
+          'YoutubeCookieFormat.validate(decrypted.toString(Charsets.UTF_8))' in store and 'ResourceCodec.decrypt(raw)' in store and
           'if (current == null || !current.contentEquals(bundled))' in store and 'atomicReplace(target, bundled)' in store)
     check('old default failures are cleared only for the replacement', 'clearDefaultResult(ctx)' in store and
           'remove("$key.refresh")' in store and 'CookieSessionCheck.clearDead(ctx, defaultCookiesFile(ctx))' in store and
@@ -247,7 +247,7 @@ def main():
           'COOKIE_URLS_FALLBACK' not in remote and 'path.endsWith("/app/src/main/assets/cookies/default_youtube_cookies.txt")' in remote)
     config = json.loads((ROOT / 'live-settings-v1.json').read_text(encoding='utf-8'))
     check('public settings do not point at account cookies', not config.get('cookies_url'))
-    asset = 'app/src/main/assets/cookies/default_youtube_cookies.txt'
+    asset = 'app/src/main/assets/cookies/default_youtube_cookies.bin'
     check('the public default is not ignored by Git', asset not in (ROOT / '.gitignore').read_text(encoding='utf-8'))
     check('the public default is present for every build', (ROOT / asset).is_file())
 

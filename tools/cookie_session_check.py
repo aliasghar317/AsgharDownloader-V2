@@ -217,7 +217,7 @@ def main():
     print("6) the small release build is produced by CI")
     check("the release build is minified", "minifyEnabled true" in gradle)
     check("the resources are shrunk", "shrinkResources true" in gradle)
-    check("the release build is signed so it can be installed", "signingConfig signingConfigs.debug" in gradle)
+    check("release uses stable signing with explicit test-only fallback", all(x in gradle for x in ("signingConfig signingConfigs.stableRelease", "ASGHAR_TEST_SIGNING", "signingConfig signingConfigs.debug")))
     check("CI builds the release APK as well", "assembleRelease" in workflow)
     check("the release APK is uploaded", "app-release.apk" in workflow)
     check("the APK sizes are reported", "APK sizes" in workflow)
@@ -252,7 +252,7 @@ def main():
     check("the version is read out of the build file",
           "Read the version of the app" in wf)
     check("the release artifact carries the version",
-          "app-release-v${{ steps.version.outputs.name }}" in wf)
+          "app-release-v${{ steps.version.outputs.name }}" in wf and "ASGHAR_RELEASE_CERT_SHA256" in wf)
     check("the debug artifact carries the version",
           "app-debug-v${{ steps.version.outputs.name }}" in wf)
 

@@ -11,6 +11,10 @@ on:
         description: 'The pull request to write the reason of a failed build on'
         required: false
         default: ''
+      signed_release:
+        description: 'Use the owner-controlled persistent release key (requires signing secrets)'
+        required: false
+        default: 'false'
       transfer_apk:
         description: 'Export the public release APK as a temporary Git blob for workspace transfer'
         required: false
@@ -28,6 +32,8 @@ jobs:
       # The number of the pull request the reason of a failed build is
       # written on. It is empty when the build is started by itself.
       PR_NUMBER: ${{ github.event.inputs.pr_number }}
+      # PR and ordinary CI APKs are tests, never stable release artifacts.
+      ASGHAR_TEST_SIGNING: 'true'
 
     steps:
     - uses: actions/checkout@v4
@@ -167,6 +173,35 @@ jobs:
         echo "name=${name}-${code}" >> "$GITHUB_OUTPUT"
         echo "The app is version ${name} (${code})"
 
+    # Secrets are exposed only for an explicitly requested release build,
+    # never to pull-request builds. A missing/invalid key fails closed.
+    - name: Prepare persistent release signing
+      if: github.event_name == 'workflow_dispatch' && inputs.signed_release == 'true'
+      env:
+        KEYSTORE_BASE64: ${{ secrets.ASGHAR_KEYSTORE_BASE64 }}
+        STORE_PASSWORD: ${{ secrets.ASGHAR_STORE_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.ASGHAR_KEY_ALIAS }}
+        KEY_PASSWORD: ${{ secrets.ASGHAR_KEY_PASSWORD }}
+        CERT_SHA256: ${{ secrets.ASGHAR_RELEASE_CERT_SHA256 }}
+      run: |
+        set -euo pipefail
+        for name in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD CERT_SHA256; do
+          if [ -z "${!name}" ]; then echo "Missing required release signing secret: $name" >&2; exit 1; fi
+          if [[ "${!name}" == *$'\n'* || "${!name}" == *$'\r'* ]]; then
+            echo "Release signing secrets must be single-line values: $name" >&2; exit 1
+          fi
+        done
+        umask 077
+        printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/asghar-release.jks"
+        test -s "$RUNNER_TEMP/asghar-release.jks"
+        {
+          echo "ASGHAR_KEYSTORE_PATH=$RUNNER_TEMP/asghar-release.jks"
+          echo "ASGHAR_STORE_PASSWORD=$STORE_PASSWORD"
+          echo "ASGHAR_KEY_ALIAS=$KEY_ALIAS"
+          echo "ASGHAR_KEY_PASSWORD=$KEY_PASSWORD"
+          echo "ASGHAR_TEST_SIGNING=false"
+        } >> "$GITHUB_ENV"
+
     - name: Run unit tests and build with Gradle
       run: |
         set -o pipefail
@@ -198,6 +233,25 @@ jobs:
           done
         fi
         exit "$status"
+
+    - name: Verify the release certificate
+      if: github.event_name == 'workflow_dispatch' && inputs.signed_release == 'true'
+      env:
+        EXPECTED_CERT_SHA256: ${{ secrets.ASGHAR_RELEASE_CERT_SHA256 }}
+      run: |
+        set -euo pipefail
+        "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/asghar-cert.txt"
+        CERT_FILE="$RUNNER_TEMP/asghar-cert.txt" python3 - <<'PYVERIFY'
+        import os, re
+        def normalized(value):
+            return re.sub(r'[:\s]', '', value).lower()
+        text = open(os.environ['CERT_FILE'], encoding='utf-8').read()
+        digests = re.findall(r'^Signer #\d+ certificate SHA-256 digest: (.+)$', text, re.MULTILINE)
+        expected = normalized(os.environ['EXPECTED_CERT_SHA256'])
+        if len(digests) != 1 or not re.fullmatch(r'[0-9a-f]{64}', expected) or normalized(digests[0]) != expected:
+            raise SystemExit('Release signing certificate does not match the pinned fingerprint')
+        print('Release signature matches the pinned certificate.')
+        PYVERIFY
 
     - name: Verify the public default in both APKs
       run: python3 tools/default_cookie_asset_check.py --apk app/build/outputs/apk/debug/app-debug.apk --apk app/build/outputs/apk/release/app-release.apk
@@ -272,19 +326,24 @@ jobs:
         name: app-debug-v${{ steps.version.outputs.name }}
         path: app/build/outputs/apk/debug/app-debug.apk
 
-    # The release build is minified and resource-shrunk, so it is much smaller
-    # than the debug one. It is signed with the debug key, which means it can
-    # be installed straight from the phone without any extra step.
-    - name: Upload the small release APK
+    - name: Upload the production-signed release APK
+      if: github.event_name == 'workflow_dispatch' && inputs.signed_release == 'true'
       uses: actions/upload-artifact@v4
       with:
         name: app-release-v${{ steps.version.outputs.name }}
         path: app/build/outputs/apk/release/app-release.apk
 
+    - name: Upload test-only minified APK
+      if: github.event_name != 'workflow_dispatch' || inputs.signed_release != 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: app-test-only-v${{ steps.version.outputs.name }}
+        path: app/build/outputs/apk/release/app-release.apk
+
     # Optional transfer when the sandbox cannot access Actions artifact storage.
     # The public APK intentionally includes the bundled default; never print it.
     - name: Export public APK for workspace transfer
-      if: github.event_name == 'workflow_dispatch' && inputs.transfer_apk == 'true'
+      if: github.event_name == 'workflow_dispatch' && inputs.transfer_apk == 'true' && inputs.signed_release == 'true'
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
@@ -301,6 +360,10 @@ jobs:
         subprocess.run(['gh', 'api', '--method', 'POST', f'repos/{repo}/statuses/{os.environ["GITHUB_SHA"]}', '-f', 'state=success', '-f', 'context=arena-public-apk-blob', '-f', f'description={sha}'], check=True)
         print(f'Public APK blob: {sha}')
         PY
+
+    - name: Remove temporary release keystore
+      if: always()
+      run: rm -f "$RUNNER_TEMP/asghar-release.jks"
 
     # Write the APK sizes into the run summary, so it is easy to see how much
     # the release build saves.

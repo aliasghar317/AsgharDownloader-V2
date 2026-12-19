@@ -1,6 +1,9 @@
 # Live text: build 49 and later
 
-The only live file for this build is `live-settings-v1.json` on `main`. It is a
+The only live file for this build is `live-settings-v1.json` on `main` of
+`aliasghar317/AsgharDownloader-Settings` (a public repository, so the app's own
+repository can stay private). The app reads it from
+`raw.githubusercontent.com/aliasghar317/AsgharDownloader-Settings/main/`. It is a
 fresh schema: the app requires `schema_version` **2**, and does not read the
 old `labels` or `ui_text` trees. The old cache is not reused. Do not change
 keys, rename groups or change the schema version.

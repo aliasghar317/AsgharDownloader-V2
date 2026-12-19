@@ -79,6 +79,16 @@ liye `credit_ornament` ka alag entry hai. Text ek line mein fit karna hota hai.
 - `screens.platforms`: platform ke displayed naam; URL pehchan nahin badalti.
 - `dynamic_layouts`: kuch dynamic text ki size/position. Asal file size,
   counts, filename aur video resolution JSON se badal kar nahin dikhaye jaate.
+- `dynamic_layouts.home_cookie_status`: home screen par Cookies: VPN Only aur
+  isi jagah ke doosre cookie statuses ka size aur position. Text alag se
+  `screens.cookies.default_active` aur `messages.cookies_vpn_only` mein hai.
+- `dynamic_layouts.cookie_page_badge`, `cookie_page_default_state`,
+  `cookie_page_status`, `cookie_page_status_detail`: cookies screen ke dynamic
+  status ka layout; status ka sach ya health nahin badalta.
+- `dynamic_layouts.downloads_cookie_status`, `downloads_build_info`,
+  `downloads_crash_info`: Downloads screen ki dynamic lines ka layout.
+- `dynamic_layouts.platform_page_title`, `video_item_title`,
+  `video_item_quality`: platform screen aur video item ka layout.
 - `dynamic_layouts.engine_date`: engine date ka style, asal date nahin.
 - `dynamic_layouts.quality_dot_*`: quality indicator ki extra position.
 - `messages`: supported messages ke text. ID/key wahi rakhen, value badlen.
@@ -89,8 +99,16 @@ liye `credit_ornament` ka alag entry hai. Text ek line mein fit karna hota hai.
 - `app_options.ytdlp.auto_on_metered` aur `auto_on_vpn`: automatic engine
   update ki network settings. Manual Update button alag hai.
 
-Har screen ya naya feature remotely editable nahin hai. Agar support APK mein
-maujood nahin, pehle naya APK banana aur install karna padta hai.
+Naye `dynamic_layouts` controls Build 82 ya baad mein (jab ye code release ho)
+hi kaam karenge. Unhein Settings repo ki live JSON mein bhi copy karna hoga;
+purani apps unknown entries ignore karengi. Existing remote text entries ko
+mat hatayen ya do baar na likhen. Home ka cookie-status view move karne se uska
+click target bhi move ho sakta hai; chhoti tabdeeli ke baad phone par check karen.
+
+Artwork mein pehle se bani tasveer, system permission screens, OS ke dialogs,
+buttons ki asli functionality aur har third-party message JSON se independently
+control nahin hote. Har screen ya naya feature remotely editable nahin hai.
+Agar support APK mein maujood nahin, naya APK install karna padta hai.
 
 ## APK aur cache ki zaroori baat
 

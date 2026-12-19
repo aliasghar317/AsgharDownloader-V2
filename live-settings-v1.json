@@ -709,6 +709,72 @@
     }
   },
   "dynamic_layouts": {
+    "home_cookie_status": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 11
+    },
+    "cookie_page_badge": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 14
+    },
+    "cookie_page_default_state": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 11
+    },
+    "cookie_page_status": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 20
+    },
+    "cookie_page_status_detail": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 12
+    },
+    "downloads_cookie_status": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 11
+    },
+    "downloads_build_info": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 10
+    },
+    "downloads_crash_info": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 10
+    },
+    "platform_page_title": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 16.5
+    },
+    "video_item_title": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 9.5
+    },
+    "video_item_quality": {
+      "size_sp": null,
+      "move_x_dp": 0,
+      "move_y_dp": 0,
+      "built_in_size_sp": 8
+    },
     "downloading_count": {
       "size_sp": null,
       "move_x_dp": 0,

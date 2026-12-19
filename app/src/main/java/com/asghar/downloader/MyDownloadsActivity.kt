@@ -166,6 +166,9 @@ class MyDownloadsActivity : AppCompatActivity() {
         RemoteConfig.downloadsLabel(this, "empty")?.let { binding.tvEmpty.text = it }
         liveTextStyler.apply(binding.tvTitle, RemoteConfig.textStyle(this, "downloads", "title"))
         liveTextStyler.apply(binding.tvEmpty, RemoteConfig.textStyle(this, "downloads", "empty"))
+        liveTextStyler.apply(binding.tvCookieStatus, RemoteConfig.dynamicStyle(this, "downloads_cookie_status"))
+        liveTextStyler.apply(binding.tvAppBuild, RemoteConfig.dynamicStyle(this, "downloads_build_info"))
+        liveTextStyler.apply(binding.tvCrashReport, RemoteConfig.dynamicStyle(this, "downloads_crash_info"))
 
         // The parts that can be hidden.
         hideDownloadPart("cookies", binding.tvCookieStatus)

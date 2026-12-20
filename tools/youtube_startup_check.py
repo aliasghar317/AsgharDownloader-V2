@@ -151,7 +151,12 @@ def main():
     check('the plugin is enabled for YouTube, including safe manifest creation',
           'request.addOption("--plugin-dirs", pluginDir.absolutePath)' in request and
           'AsgharNoAdWait:when=pre_process$cacheArg' in request and
-          'if (resumeInfo == null) ";cache=${YoutubeResumeCache.infoFile(workDir).absolutePath}"' in request)
+          'if (pluginDir != null) {' in request and
+          'if (cookieFile == null && resumeInfo == null)' in request and
+          ';cache=${YoutubeResumeCache.infoFile(workDir).absolutePath}' in request)
+    check('cookie route retains format validation and V3 clients',
+          'if (cookieFile == null) request.addOption("--no-check-formats")' in request and
+          'YoutubeV3CookiePolicy.args(cookieSet)' in service)
     check('anonymous routes explicitly disable cookies', 'else request.addOption("--no-cookies")' in request)
     check('no extra format preflight requests delay transfer', 'request.addOption("--no-check-formats")' in request)
 

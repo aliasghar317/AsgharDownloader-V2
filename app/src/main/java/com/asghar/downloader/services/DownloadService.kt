@@ -1480,9 +1480,12 @@ class DownloadService : Service() {
             else request.addOption("--no-cookies")
             if (resumeInfo != null) request.addOption("--load-info-json", resumeInfo.absolutePath)
             val pluginDir = YoutubeDLManager.pluginDirectory(this)
-            if (pluginDir != null && cookieFile == null) {
+            if (pluginDir != null) {
                 request.addOption("--plugin-dirs", pluginDir.absolutePath)
-                val cacheArg = if (resumeInfo == null) ";cache=${YoutubeResumeCache.infoFile(workDir).absolutePath}" else ""
+                // Cookie routes need the same VOD startup guard, but must never write
+                // authenticated format URLs to the anonymous resume manifest.
+                val cacheArg = if (cookieFile == null && resumeInfo == null)
+                    ";cache=${YoutubeResumeCache.infoFile(workDir).absolutePath}" else ""
                 request.addOption("--use-postprocessor", "AsgharNoAdWait:when=pre_process$cacheArg")
             }
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")

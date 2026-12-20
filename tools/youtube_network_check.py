@@ -103,8 +103,8 @@ def main():
           request.index('request.addOption("--proxy=")') < request.index('YoutubeNetworkRoute.defaultProxy(this)') and
           'cookieFile, usePhysicalRoute)' in run_pass and 'usePhysicalRoute: Boolean = false' in service)
     check('stale routes cannot silently bypass the VPN', 'throw IllegalStateException("Cannot clear previous network route")' in run_pass)
-    check('a missing plugin is never a download failure', 'if (pluginDir != null && cookieFile == null)' in request and
-          'throw' not in between(request, 'if (pluginDir != null && cookieFile == null)', 'request.addOption("--add-header"'))
+    check('a missing plugin is never a download failure', 'if (pluginDir != null)' in request and
+          'throw' not in between(request, 'if (pluginDir != null)', 'request.addOption("--add-header"'))
     check('anonymous requests disable cookies and use Android proxy only on the default route',
           'else request.addOption("--no-cookies")' in request and
           'YoutubeNetworkRoute.defaultProxy(this)?.let { request.addOption("--proxy", it) }' in request and

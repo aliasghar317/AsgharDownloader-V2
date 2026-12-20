@@ -327,7 +327,11 @@ class DownloadService : Service() {
                 val retriever = MediaMetadataRetriever()
                 val actualHeight = try {
                     retriever.setDataSource(output.absolutePath)
-                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+                    val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+                    if (platform == "Facebook") {
+                        val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
+                        VideoQualityPolicy.facebookResolution(width, height)
+                    } else height
                 } catch (_: Exception) {
                     null
                 } finally {
@@ -1371,13 +1375,20 @@ class DownloadService : Service() {
                         request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                     }
                     "Facebook" -> {
-                        // One extraction: prefer the nearest known height at or below
-                        // the choice, regardless of HTTP vs DASH. Some Facebook formats
-                        // omit height; try those only after all known lower heights and
-                        // verify the finished file before publishing it.
-                        request.addOption("-f", "bv*[height<=$h]+ba/b[height<=$h]/bv*[height=?$h]+ba/b[height=?$h]")
+                        // The pre-selection plugin marks the real shorter dimension;
+                        // a portrait 720x1280 reel is 720p, not 1280p. Known lower
+                        // resolutions come before unknown ones, in a single extraction.
+                        val pluginDir = YoutubeDLManager.pluginDirectory(this)
+                        if (pluginDir != null) {
+                            request.addOption("--plugin-dirs", pluginDir.absolutePath)
+                            request.addOption("--use-postprocessor", "AsgharFacebookResolution:when=pre_process")
+                            request.addOption("-f", "bv*[quality<=$h]+ba/b[quality<=$h]/bv*[quality<=?$h]+ba/b[quality<=?$h]")
+                        } else {
+                            // Safe fallback if plugin installation fails: the actual file
+                            // is still verified before publishing or displaying a quality.
+                            request.addOption("-f", "bv*[height<=$h]+ba/b[height<=$h]/bv*[height=?$h]+ba/b[height=?$h]")
+                        }
                         request.addOption("-S", "res:$h,proto,ext:mp4:m4a,vcodec:h264,acodec:aac")
-                        // Facebook's source preference can otherwise outrank resolution.
                         request.addOption("--format-sort-force")
                     }
                     else -> {

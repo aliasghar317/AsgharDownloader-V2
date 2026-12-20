@@ -15,6 +15,10 @@ object VideoQualityPolicy {
         val maximum = height(quality) ?: return emptyList()
         return listOf(2160, 1080, 720, 480, 360, 240, 144).filter { it <= maximum }
     }
+    /** Facebook's portrait reels use the shorter edge as their quality. */
+    fun facebookResolution(width: Int?, height: Int?): Int? =
+        if (width != null && width > 0 && height != null && height > 0) minOf(width, height) else null
+
     fun acceptsFallback(quality: String, actualHeight: Int?): Boolean =
         actualHeight != null && actualHeight > 0 && height(quality)?.let { actualHeight <= it } == true
     fun matches(quality: String, reportedHeight: Int?): Boolean =

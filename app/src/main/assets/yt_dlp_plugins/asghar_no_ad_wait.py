@@ -359,3 +359,27 @@ class AsgharNoAdWaitPP(PostProcessor):
                     except OSError:
                         pass
         return [], info
+
+
+class AsgharFacebookResolutionPP(PostProcessor):
+    """Add a selection-only short-edge quality to Facebook video formats.
+
+    Reel dimensions are often portrait: 720x1280 is 720p, not 1280p. Never
+    modify width/height used by yt-dlp or infer a missing dimension. This runs
+    before selection in the Facebook video route only, without network calls.
+    """
+    def run(self, info):
+        extractor = str(info.get('extractor_key') or info.get('extractor') or '')
+        if not extractor.lower().startswith('facebook'):
+            return [], info
+        # Some extractors return one playable URL directly, without a formats list.
+        for fmt in (info.get('formats') or ([info] if info.get('url') else [])):
+            if not isinstance(fmt, dict) or fmt.get('vcodec') == 'none':
+                continue
+            width, height = fmt.get('width'), fmt.get('height')
+            valid = (isinstance(width, int) and not isinstance(width, bool) and width > 0 and
+                     isinstance(height, int) and not isinstance(height, bool) and height > 0)
+            # yt-dlp supports 'quality' as a numeric selector. Unknown stays
+            # unknown rather than guessing from an arbitrary extractor label.
+            fmt['quality'] = min(width, height) if valid else None
+        return [], info

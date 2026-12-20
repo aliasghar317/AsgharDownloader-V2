@@ -925,7 +925,7 @@ class DownloadService : Service() {
         val existingFiles = workDir.listFiles()?.toList().orEmpty()
         val tracker = com.asghar.downloader.utils.DownloadStreamTracker(seedDownloaded, existingFiles.filter { it.isFile }).apply {
             // Do not assume a single stream before YouTube reports selected formats.
-            isMultiStream = platform == "YouTube"
+            isMultiStream = platform == "YouTube" || platform == "Facebook"
         }
         var lastUiUpdate = 0L
         val transferStarted = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1033,6 +1033,7 @@ class DownloadService : Service() {
                 val text = line.orEmpty()
                 var titleFromLine: String? = null
                 var speedStr: String? = null
+                var facebookEta: String? = null
                 var interesting = false
 
                 if (text.isNotBlank()) {
@@ -1074,6 +1075,17 @@ class DownloadService : Service() {
                                 if (previous.isBlank() || youtubeDiagnosticRank(routeLine) <= youtubeDiagnosticRank(previous)) routeLine else previous
                             }
                         } else lastError.set(routeLine)
+                    }
+                    if (platform == "Facebook") {
+                        com.asghar.downloader.utils.FacebookProgressMetadata.parse(text)?.let { info ->
+                            tracker.isMultiStream = info.multi
+                            tracker.exactTotal = info.exactTotal
+                            tracker.estimatedTotal = info.estimatedTotal
+                            val clean = DownloadStore.cleanTitle(info.title)
+                                .takeUnless { it.equals("NA", true) || it.equals("None", true) }.orEmpty()
+                            updateTask(id, title = clean.takeIf { it.isNotBlank() && !DownloadStore.isPlaceholderTitle(it) },
+                                thumbnailUrl = smallThumbnail(info.thumbnail))
+                        }
                     }
                     INFO_RE.find(text)?.let { info ->
                         fun size(v: String) = v.trim().toDoubleOrNull()?.toLong() ?: 0L
@@ -1129,8 +1141,12 @@ class DownloadService : Service() {
                         if (parts.isNotEmpty()) {
                             val downloaded = parts[0].trim().toDoubleOrNull()?.toLong() ?: 0L
                             val streamTotal = parts.getOrNull(1)?.trim()?.toDoubleOrNull()?.toLong() ?: 0L
-                            val total = streamTotal // An estimate is not an exact full-file size.
+                            val total = streamTotal // Exact bytes, never silently substitute an estimate.
+                            val estimate = if (platform == "Facebook") parts.getOrNull(2)?.trim()?.toDoubleOrNull()?.toLong() ?: 0L else 0L
                             val rate = parts.getOrNull(3)?.trim()?.toDoubleOrNull() ?: 0.0
+                            val seconds = parts.getOrNull(4)?.trim()?.toDoubleOrNull()?.toInt()
+                            if (platform == "Facebook" && !tracker.isMultiStream && seconds != null && seconds > 0)
+                                facebookEta = "~" + com.asghar.downloader.utils.FacebookProgressMetadata.formatEta(seconds)
                             val fileName = if (parts.size >= 6) {
                                 parts.subList(5, parts.size).joinToString("|").trim().takeIf { it.isNotBlank() && it != "NA" }?.let { File(it).name }
                             } else null
@@ -1140,7 +1156,7 @@ class DownloadService : Service() {
                                 rememberWorkingRoute()
                             }
                             if (downloaded > 0L) {
-                                tracker.update(fileName, downloaded, total)
+                                tracker.update(fileName, downloaded, total, estimate)
                                 speedStr = if (rate > 0.0) "${DownloadStore.formatBytes(rate.toLong())}/s" else ""
                                 interesting = true
                             }
@@ -1174,15 +1190,22 @@ class DownloadService : Service() {
                 if (cur.status == "paused" || cur.status == "cancelled") return@executeOutput
 
                 val downloaded = tracker.downloaded
-                val total = if (downloaded > 0L) tracker.total else 0L
+                val exactTotal = if (downloaded > 0L) tracker.total else 0L
+                val approximate = if (platform == "Facebook" && downloaded > 0L && exactTotal <= 0L) tracker.estimate else 0L
+                val total = if (exactTotal > 0L) exactTotal else approximate
                 val speed = speedStr ?: cur.speed
                 // Progress is derived from real bytes (the library's own percentage is not
                 // reliable with a custom progress template and restarts for every stream).
                 val pct = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 99) else 0
                 val eta = if (total > downloaded && speed.isNotBlank()) {
                     val bytesPerSec = speedToBytes(speed)
-                    if (bytesPerSec > 0) DownloadStore.formatEta(((total - downloaded) / bytesPerSec).toInt()) else ""
-                } else ""
+                    if (bytesPerSec > 0) {
+                        val seconds = ((total - downloaded) / bytesPerSec).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                        if (platform == "Facebook" && seconds > 0)
+                            "~" + com.asghar.downloader.utils.FacebookProgressMetadata.formatEta(seconds)
+                        else DownloadStore.formatEta(seconds)
+                    } else ""
+                } else facebookEta.orEmpty()
                 updateTask(
                     id,
                     title = titleFromLine?.takeIf { DownloadStore.isPlaceholderTitle(cur.title) },
@@ -1192,7 +1215,7 @@ class DownloadService : Service() {
                     totalBytes = total,
                     speed = speed,
                     eta = eta,
-                    sizeLabel = if (total > 0) DownloadStore.formatBytes(total) else "",
+                    sizeLabel = if (total > 0) (if (approximate > 0L) "~" else "") + DownloadStore.formatBytes(total) else "",
                     error = if (transferStarted.get()) "" else null
                 )
             }
@@ -1475,7 +1498,10 @@ class DownloadService : Service() {
         request.addOption("--no-quiet")
         request.addOption(
             "--print",
-            "before_dl:ASGHAR_INFO:%(filesize,filesize_approx)s|%(requested_formats.0.filesize,requested_formats.0.filesize_approx)s|%(requested_formats.1.filesize,requested_formats.1.filesize_approx)s|%(duration)s|%(tbr)s|%(requested_formats.0.tbr)s|%(requested_formats.1.tbr)s|%(requested_formats.1.filesize_approx)s|%(thumbnail)s|%(title)s"
+            if (platform == "Facebook")
+                "before_dl:ASGHAR_FB_INFO:%(filesize)s|%(filesize_approx)s|%(requested_formats.0.filesize)s|%(requested_formats.0.filesize_approx)s|%(requested_formats.1.filesize)s|%(requested_formats.1.filesize_approx)s|%(requested_formats.1.format_id)s|%(thumbnail)s|%(title)s"
+            else
+                "before_dl:ASGHAR_INFO:%(filesize,filesize_approx)s|%(requested_formats.0.filesize,requested_formats.0.filesize_approx)s|%(requested_formats.1.filesize,requested_formats.1.filesize_approx)s|%(duration)s|%(tbr)s|%(requested_formats.0.tbr)s|%(requested_formats.1.tbr)s|%(requested_formats.1.filesize_approx)s|%(thumbnail)s|%(title)s"
         )
         // Emit exact byte counters so the UI never fabricates MB values from %.
         request.addOption(

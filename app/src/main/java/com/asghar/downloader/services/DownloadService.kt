@@ -1146,7 +1146,7 @@ class DownloadService : Service() {
                             val rate = parts.getOrNull(3)?.trim()?.toDoubleOrNull() ?: 0.0
                             val seconds = parts.getOrNull(4)?.trim()?.toDoubleOrNull()?.toInt()
                             if (platform == "Facebook" && !tracker.isMultiStream && seconds != null && seconds > 0)
-                                facebookEta = "~" + com.asghar.downloader.utils.FacebookProgressMetadata.formatEta(seconds)
+                                facebookEta = "~" + DownloadStore.formatEta(seconds)
                             val fileName = if (parts.size >= 6) {
                                 parts.subList(5, parts.size).joinToString("|").trim().takeIf { it.isNotBlank() && it != "NA" }?.let { File(it).name }
                             } else null
@@ -1202,7 +1202,7 @@ class DownloadService : Service() {
                     if (bytesPerSec > 0) {
                         val seconds = ((total - downloaded) / bytesPerSec).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                         if (platform == "Facebook" && seconds > 0)
-                            "~" + com.asghar.downloader.utils.FacebookProgressMetadata.formatEta(seconds)
+                            "~" + DownloadStore.formatEta(seconds)
                         else DownloadStore.formatEta(seconds)
                     } else ""
                 } else facebookEta.orEmpty()
@@ -1499,7 +1499,7 @@ class DownloadService : Service() {
         request.addOption(
             "--print",
             if (platform == "Facebook")
-                "before_dl:ASGHAR_FB_INFO:%(filesize)s|%(filesize_approx)s|%(requested_formats.0.filesize)s|%(requested_formats.0.filesize_approx)s|%(requested_formats.1.filesize)s|%(requested_formats.1.filesize_approx)s|%(requested_formats.1.format_id)s|%(thumbnail)s|%(title)s"
+                "before_dl:ASGHAR_FB_INFO:%(filesize)s|%(filesize_approx)s|%(requested_formats.0.filesize)s|%(requested_formats.0.filesize_approx)s|%(requested_formats.1.filesize)s|%(requested_formats.1.filesize_approx)s|%(requested_formats.1.format_id)s|%(duration)s|%(tbr)s|%(requested_formats.0.tbr)s|%(requested_formats.1.tbr)s|%(thumbnail)s|%(title)s"
             else
                 "before_dl:ASGHAR_INFO:%(filesize,filesize_approx)s|%(requested_formats.0.filesize,requested_formats.0.filesize_approx)s|%(requested_formats.1.filesize,requested_formats.1.filesize_approx)s|%(duration)s|%(tbr)s|%(requested_formats.0.tbr)s|%(requested_formats.1.tbr)s|%(requested_formats.1.filesize_approx)s|%(thumbnail)s|%(title)s"
         )

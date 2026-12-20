@@ -62,14 +62,14 @@ def selector_from_source(source, height):
     return match.group(1) if match else ""
 
 
-def bundled_selection(selector, formats, sort):
+def bundled_selection(selector, formats, sort, force=False):
     """Run the bundled yt-dlp selector offline against synthetic formats."""
     archive = os.path.join(REPO_ROOT, "app", "src", "main", "res", "raw", "ytdlp")
     if archive not in sys.path:
         sys.path.insert(0, archive)
     from yt_dlp import YoutubeDL
 
-    with YoutubeDL({"quiet": True, "no_warnings": True, "format_sort": sort}) as ydl:
+    with YoutubeDL({"quiet": True, "no_warnings": True, "format_sort": sort, "format_sort_force": force}) as ydl:
         info = {"formats": formats}
         ydl.sort_formats(info)
         return ydl._select_formats(info["formats"], ydl.build_format_selector(selector))
@@ -525,18 +525,40 @@ def main():
         check("adaptive streams are merged as MP4 with MKV fallback", '--merge-output-format", "mp4/mkv"' in request)
         check("MP3 keeps its real-audio selector and conversion", "ba[acodec!=none][ext=m4a]/ba[acodec!=none]/b[acodec!=none]/ba/b" in request and
               '"-x"' in request and '"--audio-format", "mp3"' in request)
-        check("Facebook filters the chosen height before preferring direct HTTP", 'best[height=$h][protocol^=http]/bestvideo[height=$h]+bestaudio/best[height=$h]' in request)
-        check("Facebook passes the requested no-DASH extractor option", '"facebook:no_dash=1"' in request)
-        check("Facebook protocol sorting prioritizes direct formats", '"proto,quality,res:$h,ext:mp4:m4a,vcodec:h264,acodec:aac"' in request)
-        facebook_sort = ["proto", "quality", "res:720", "ext:mp4:m4a", "vcodec:h264", "acodec:aac"]
-        direct = synthetic_format("direct", 720, "avc1", "mp4a", quality=-3)
-        dash = synthetic_format("dash", 720, "avc1", "mp4a", "http_dash_segments", quality=0)
-        selected_fb = bundled_selection("best[height=720][protocol^=http]/bestvideo[height=720]+bestaudio/best[height=720]", [dash, direct], facebook_sort)
-        check("Facebook selects direct HTTPS before a combined DASH format", len(selected_fb) == 1 and
-              selected_fb[0].get("format_id") == "direct", selected_fb)
-        dash_only = bundled_selection("best[height=720][protocol^=http]/bestvideo[height=720]+bestaudio/best[height=720]", [dash], facebook_sort)
-        check("Facebook can still fall back to DASH when it is the only format", len(dash_only) == 1 and
-              dash_only[0].get("format_id") == "dash", dash_only)
+        facebook_selector = "bv*[height<=720]+ba/b[height<=720]/bv*[height=?720]+ba/b[height=?720]"
+        facebook_sort = ["res:720", "proto", "ext:mp4:m4a", "vcodec:h264", "acodec:aac"]
+        check("Facebook selects nearest known lower height before unknown metadata",
+              'bv*[height<=$h]+ba/b[height<=$h]/bv*[height=?$h]+ba/b[height=?$h]' in request and
+              '"res:$h,proto,ext:mp4:m4a,vcodec:h264,acodec:aac"' in request)
+        fb_high = synthetic_format("exact", 720, "avc1", "mp4a")
+        fb_low = synthetic_format("lower", 480, "avc1", "mp4a")
+        fb_high["preference"], fb_low["preference"] = -3, 5
+        forced = bundled_selection(facebook_selector, [fb_high, fb_low], facebook_sort, force=True)
+        check("Facebook resolution sorting overrides extractor source preference",
+              'request.addOption("--format-sort-force")' in request and
+              len(forced) == 1 and forced[0].get("height") == 720, forced)
+        fb_lower = bundled_selection(facebook_selector, [synthetic_format("360", 360, "avc1", "mp4a"),
+            synthetic_format("480", 480, "avc1", "mp4a"), synthetic_format("unknown", None, "avc1", "mp4a")], facebook_sort)
+        check("Facebook chooses 480p over 360p and unknown when 720p requested",
+              len(fb_lower) == 1 and fb_lower[0].get("height") == 480, fb_lower)
+        fb_adaptive = bundled_selection(facebook_selector, [synthetic_format("direct480", 480, "avc1", "mp4a"),
+            synthetic_format("dash720", 720, "avc1", "none", "http_dash_segments"),
+            synthetic_format("audio", None, "none", "mp4a")], facebook_sort)
+        check("Facebook chooses a closer DASH quality over lower direct HTTP",
+              len(fb_adaptive) == 1 and fb_adaptive[0].get("height") == 720 and
+              len(fb_adaptive[0].get("requested_formats", [])) == 2, fb_adaptive)
+        fb_unknown = bundled_selection(facebook_selector, [synthetic_format("unknown", None, "avc1", "mp4a")], facebook_sort)
+        check("Facebook unknown metadata can be downloaded for real-file verification",
+              len(fb_unknown) == 1 and fb_unknown[0].get("format_id") == "unknown", fb_unknown)
+        fb_above = bundled_selection(facebook_selector, [synthetic_format("high", 1080, "avc1", "mp4a")], facebook_sort)
+        check("Facebook never picks known 1080p for 720p", not fb_above, fb_above)
+        check("Facebook video allows DASH while MP3 keeps its old extractor route",
+              'platform == "Facebook" && quality == "mp3"' in request and '"facebook:no_dash=1"' in request)
+        check("Facebook resolution is verified and actual quality stored before publication",
+              '(youtube || platform == "Facebook") && quality != "mp3"' in execute and
+              'VideoQualityPolicy.acceptsFallback(quality, actualHeight)' in execute and
+              execute.index('VideoQualityPolicy.acceptsFallback(quality, actualHeight)') < execute.index('DownloadStorage.publishDownloadedFile') and
+              'quality = actualQuality' in execute)
         check("playlist extraction stays disabled", 'request.addOption("--no-playlist")' in request)
         check("social sites retain the 15 second socket timeout", 'if (platform != "YouTube")' in request and
               'request.addOption("--socket-timeout", "15")' in request)

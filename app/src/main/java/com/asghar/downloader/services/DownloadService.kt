@@ -320,10 +320,10 @@ class DownloadService : Service() {
             }.orEmpty()
             val output = files.maxByOrNull { it.length() }
                 ?: throw IllegalStateException("No downloaded file was produced")
-            // Verify and display the real resolution for YouTube, including direct downloads.
-            // Unknown extractor metadata is allowed only if the finished file can be checked.
+            // YouTube and Facebook can fall back to a lower or initially unknown
+            // resolution. Verify the actual file before publishing or labelling it.
             var actualQuality: String? = null
-            if (youtube && quality != "mp3") {
+            if ((youtube || platform == "Facebook") && quality != "mp3") {
                 val retriever = MediaMetadataRetriever()
                 val actualHeight = try {
                     retriever.setDataSource(output.absolutePath)
@@ -1371,9 +1371,14 @@ class DownloadService : Service() {
                         request.addOption("-S", "res:$h,vcodec:h264,acodec:aac,ext:mp4:m4a")
                     }
                     "Facebook" -> {
-                        // Prefer HTTP progressive, but only at the selected resolution.
-                        request.addOption("-f", "best[height=$h][protocol^=http]/bestvideo[height=$h]+bestaudio/best[height=$h]")
-                        request.addOption("-S", "proto,quality,res:$h,ext:mp4:m4a,vcodec:h264,acodec:aac")
+                        // One extraction: prefer the nearest known height at or below
+                        // the choice, regardless of HTTP vs DASH. Some Facebook formats
+                        // omit height; try those only after all known lower heights and
+                        // verify the finished file before publishing it.
+                        request.addOption("-f", "bv*[height<=$h]+ba/b[height<=$h]/bv*[height=?$h]+ba/b[height=?$h]")
+                        request.addOption("-S", "res:$h,proto,ext:mp4:m4a,vcodec:h264,acodec:aac")
+                        // Facebook's source preference can otherwise outrank resolution.
+                        request.addOption("--format-sort-force")
                     }
                     else -> {
                         // Other platforms must also match the selected resolution.
@@ -1450,7 +1455,9 @@ class DownloadService : Service() {
             if (cookieFile == null) request.addOption("--no-check-certificates")
             // youtubedl-android already appends --js-runtimes quickjs:<path-to-libqjs.so>.
             // Do not add it again here: duplicate options slow down the runtime.
-        } else if (platform == "Facebook") {
+        } else if (platform == "Facebook" && quality == "mp3") {
+            // Keep the existing MP3 route unchanged; video needs DASH enabled so
+            // a closer selected/lower quality isn't hidden by no_dash.
             request.addOption("--extractor-args", "facebook:no_dash=1")
         }
         // Real sizes are announced once, before any data is downloaded (stable total, title, thumbnail).

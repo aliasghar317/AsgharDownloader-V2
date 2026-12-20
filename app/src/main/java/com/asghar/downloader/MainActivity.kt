@@ -635,6 +635,9 @@ class MainActivity : AppCompatActivity() {
         binding.tvEngineStatus.visibility = View.GONE
 
         syncQualitySelection()
+        // Status text changes with VPN/cookie state; one layout control styles all states.
+        liveTextStyler.apply(binding.btnOpenCookies,
+            RemoteConfig.dynamicStyle(this, "home_cookie_status"))
         // Keep the date's actual text dynamic; only its view's layout is remotely adjustable.
         liveTextStyler.apply(binding.tvYtDlpDate,
             RemoteConfig.dynamicStyle(this, "engine_date", defaultSizeSp = 9f, defaultXDp = 1f))

@@ -46,11 +46,24 @@ assert 'RemoteConfig.removeSettingsListener(settingsListener)' in welcome
 
 # Dynamic counts and sizes are values, not duplicated static text.
 for key, item in config['dynamic_layouts'].items():
-    source = home if key == 'engine_date' or key.startswith('quality_dot_') else adapter
+    if key in ('engine_date', 'home_cookie_status') or key.startswith('quality_dot_'):
+        source = home
+    elif key.startswith('cookie_page_'):
+        source = cookies
+    elif key in ('downloads_cookie_status', 'downloads_build_info', 'downloads_crash_info'):
+        source = downloads
+    elif key in ('platform_page_title', 'video_item_title', 'video_item_quality'):
+        source = folder_items
+    else:
+        source = adapter
     assert f'"{key}"' in source and 'dynamicStyle(' in source
     size = item.get('size_sp')
     assert (size is None or 5 <= size <= 32) and -16 <= item['move_x_dp'] <= 16 and -16 <= item['move_y_dp'] <= 16
 assert 'setQualityOffset(index, style.offsetXDp, style.offsetYDp)' in home
+assert 'dynamicStyle(this, "home_cookie_status")' in home
+assert 'liveTextStyler.apply(binding.btnOpenCookies' in home
+assert 'RemoteConfig.dynamicStyle(this, "cookie_page_status")' in cookies
+assert 'RemoteConfig.dynamicStyle(this@PlatformVideosActivity, "video_item_quality")' in folder_items
 assert config['screens']['download_progress']['connecting_to_server']['text'] == 'Connecting to server, please wait…'
 assert '"connecting_to_server"' in adapter
 assert 'RemoteConfig.downloadsStatus(this@PlatformVideosActivity, "not_open")' in folder_items

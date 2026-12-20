@@ -70,7 +70,16 @@ android {
         applicationId "com.asghar.downloader"
         minSdk 24
         targetSdk 34
-        versionCode 81
+        versionCode 82
+        // Trusted CI provides a unique increasing code for signed releases.
+        // Local builders must choose a code newer than the installed release.
+        def releaseVersionCode = System.getenv('ASGHAR_VERSION_CODE')
+        if (releaseVersionCode != null && !releaseVersionCode.isEmpty()) {
+            if (!(releaseVersionCode ==~ /[0-9]+/)) throw new GradleException('Invalid ASGHAR_VERSION_CODE')
+            def candidate = releaseVersionCode.toLong()
+            if (candidate <= 82 || candidate > 2100000000L) throw new GradleException('Release version code out of range')
+            versionCode candidate.toInteger()
+        }
         versionName "0.05"
 
         // The commit of the build is shown in the app, so that it is easy to
@@ -92,6 +101,18 @@ android {
         ndk { abiFilters 'arm64-v8a' }
     }
 
+    // A real release must use the owner's persistent signing key. The debug
+    // key is permitted only for explicitly marked CI/local test builds.
+    signingConfigs {
+        stableRelease {
+            def path = System.getenv('ASGHAR_KEYSTORE_PATH')
+            if (path) storeFile file(path)
+            storePassword System.getenv('ASGHAR_STORE_PASSWORD')
+            keyAlias System.getenv('ASGHAR_KEY_ALIAS')
+            keyPassword System.getenv('ASGHAR_KEY_PASSWORD')
+        }
+    }
+
     buildTypes {
         debug {
             minifyEnabled false
@@ -100,10 +121,13 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            // The release build is signed with the debug key so it can be
-            // installed from CI without a private keystore. It is still fully
-            // minified and resource-shrunk, which is what makes it small.
-            signingConfig signingConfigs.debug
+            // Missing production credentials never silently fall back to a
+            // fresh debug key. Test signing requires an explicit opt-in.
+            if (System.getenv('ASGHAR_TEST_SIGNING') == 'true') {
+                signingConfig signingConfigs.debug
+            } else {
+                signingConfig signingConfigs.stableRelease
+            }
         }
     }
 

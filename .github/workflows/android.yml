@@ -11,6 +11,10 @@ on:
         description: 'The pull request to write the reason of a failed build on'
         required: false
         default: ''
+      signed_release:
+        description: 'Sign a release with the owner key; false is test-only'
+        required: false
+        default: 'true'
       transfer_apk:
         description: 'Export the public release APK as a temporary Git blob for workspace transfer'
         required: false
@@ -28,6 +32,8 @@ jobs:
       # The number of the pull request the reason of a failed build is
       # written on. It is empty when the build is started by itself.
       PR_NUMBER: ${{ github.event.inputs.pr_number }}
+      # PR and ordinary CI APKs are tests, never stable release artifacts.
+      ASGHAR_TEST_SIGNING: 'true'
 
     steps:
     - uses: actions/checkout@v4
@@ -110,6 +116,9 @@ jobs:
     - name: Check the Kotlin files
       run: python3 tools/kotlin_imports_check.py
 
+    - name: Check automatic release version and signing gates
+      run: python3 tools/release_version_check.py
+
     # The FFmpeg of the youtubedl-android library is 34 MB big and contains
     # every video encoder there is, but the app never encodes a video: it only
     # merges the two streams of a download (a remux, nothing is decoded),
@@ -156,6 +165,16 @@ jobs:
         fi
         echo "the big FFmpeg is not in the APK"
 
+    # Fresh Build workflow runs have increasing run numbers. An old rerun must
+    # never produce a release that looks newer than a later run.
+    - name: Assign automatic release version
+      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false')
+      run: |
+        set -euo pipefail
+        code=$(python3 tools/release_version.py)
+        echo "ASGHAR_VERSION_CODE=$code" >> "$GITHUB_ENV"
+        echo "Automatic signed release version: $code"
+
     # The version of the app is read out of the build file, so that the
     # name of the artifact carries it. The downloads screen of the app shows
     # the same number, and so it is at once clear which APK is on the phone.
@@ -163,9 +182,38 @@ jobs:
       id: version
       run: |
         name=$(grep -E 'versionName' app/build.gradle | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
-        code=$(grep -E '^\s*versionCode\s+' app/build.gradle | head -1 | tr -cd '0-9')
+        code=${ASGHAR_VERSION_CODE:-$(grep -E '^\s*versionCode\s+' app/build.gradle | head -1 | tr -cd '0-9')}
         echo "name=${name}-${code}" >> "$GITHUB_OUTPUT"
         echo "The app is version ${name} (${code})"
+
+    # Secrets are used only for trusted main pushes or requested release runs,
+    # never for pull requests. A missing/invalid key fails closed.
+    - name: Prepare persistent release signing
+      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false')
+      env:
+        KEYSTORE_BASE64: ${{ secrets.ASGHAR_KEYSTORE_BASE64 }}
+        STORE_PASSWORD: ${{ secrets.ASGHAR_STORE_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.ASGHAR_KEY_ALIAS }}
+        KEY_PASSWORD: ${{ secrets.ASGHAR_KEY_PASSWORD }}
+        CERT_SHA256: ${{ secrets.ASGHAR_RELEASE_CERT_SHA256 }}
+      run: |
+        set -euo pipefail
+        for name in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD CERT_SHA256; do
+          if [ -z "${!name}" ]; then echo "Missing required release signing secret: $name" >&2; exit 1; fi
+          if [[ "${!name}" == *$'\n'* || "${!name}" == *$'\r'* ]]; then
+            echo "Release signing secrets must be single-line values: $name" >&2; exit 1
+          fi
+        done
+        umask 077
+        printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/asghar-release.jks"
+        test -s "$RUNNER_TEMP/asghar-release.jks"
+        {
+          echo "ASGHAR_KEYSTORE_PATH=$RUNNER_TEMP/asghar-release.jks"
+          echo "ASGHAR_STORE_PASSWORD=$STORE_PASSWORD"
+          echo "ASGHAR_KEY_ALIAS=$KEY_ALIAS"
+          echo "ASGHAR_KEY_PASSWORD=$KEY_PASSWORD"
+          echo "ASGHAR_TEST_SIGNING=false"
+        } >> "$GITHUB_ENV"
 
     - name: Run unit tests and build with Gradle
       run: |
@@ -198,6 +246,39 @@ jobs:
           done
         fi
         exit "$status"
+
+    - name: Verify the release certificate
+      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false')
+      env:
+        EXPECTED_CERT_SHA256: ${{ secrets.ASGHAR_RELEASE_CERT_SHA256 }}
+      run: |
+        set -euo pipefail
+        "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/asghar-cert.txt"
+        CERT_FILE="$RUNNER_TEMP/asghar-cert.txt" python3 - <<'PYVERIFY'
+        import os, re
+        def normalized(value):
+            return re.sub(r'[:\s]', '', value).lower()
+        text = open(os.environ['CERT_FILE'], encoding='utf-8').read()
+        digests = re.findall(r'^Signer #\d+ certificate SHA-256 digest: (.+)$', text, re.MULTILINE)
+        expected = normalized(os.environ['EXPECTED_CERT_SHA256'])
+        if len(digests) != 1 or not re.fullmatch(r'[0-9a-f]{64}', expected) or normalized(digests[0]) != expected:
+            raise SystemExit('Release signing certificate does not match the pinned fingerprint')
+        print('Release signature matches the pinned certificate.')
+        PYVERIFY
+
+    - name: Verify release package and version
+      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false')
+      run: |
+        set -euo pipefail
+        "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt" dump badging app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/asghar-badging.txt"
+        python3 - <<'PYCHECK'
+        import os, pathlib, re
+        text = pathlib.Path(os.environ['RUNNER_TEMP'], 'asghar-badging.txt').read_text(encoding='utf-8')
+        package = re.search(r"^package: name='([^']+)' versionCode='([0-9]+)'", text, re.MULTILINE)
+        if not package or package.group(1) != 'com.asghar.downloader' or package.group(2) != os.environ['ASGHAR_VERSION_CODE']:
+            raise SystemExit('Release package name or version code does not match the expected values')
+        print('Release package and automatic version code verified.')
+        PYCHECK
 
     - name: Verify the public default in both APKs
       run: python3 tools/default_cookie_asset_check.py --apk app/build/outputs/apk/debug/app-debug.apk --apk app/build/outputs/apk/release/app-release.apk
@@ -272,19 +353,24 @@ jobs:
         name: app-debug-v${{ steps.version.outputs.name }}
         path: app/build/outputs/apk/debug/app-debug.apk
 
-    # The release build is minified and resource-shrunk, so it is much smaller
-    # than the debug one. It is signed with the debug key, which means it can
-    # be installed straight from the phone without any extra step.
-    - name: Upload the small release APK
+    - name: Upload the production-signed release APK
+      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false')
       uses: actions/upload-artifact@v4
       with:
         name: app-release-v${{ steps.version.outputs.name }}
         path: app/build/outputs/apk/release/app-release.apk
 
+    - name: Upload test-only minified APK
+      if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.signed_release == 'false')
+      uses: actions/upload-artifact@v4
+      with:
+        name: app-test-only-v${{ steps.version.outputs.name }}
+        path: app/build/outputs/apk/release/app-release.apk
+
     # Optional transfer when the sandbox cannot access Actions artifact storage.
     # The public APK intentionally includes the bundled default; never print it.
     - name: Export public APK for workspace transfer
-      if: github.event_name == 'workflow_dispatch' && inputs.transfer_apk == 'true'
+      if: github.event_name == 'workflow_dispatch' && inputs.transfer_apk == 'true' && inputs.signed_release != 'false'
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
@@ -301,6 +387,10 @@ jobs:
         subprocess.run(['gh', 'api', '--method', 'POST', f'repos/{repo}/statuses/{os.environ["GITHUB_SHA"]}', '-f', 'state=success', '-f', 'context=arena-public-apk-blob', '-f', f'description={sha}'], check=True)
         print(f'Public APK blob: {sha}')
         PY
+
+    - name: Remove temporary release keystore
+      if: always()
+      run: rm -f "$RUNNER_TEMP/asghar-release.jks"
 
     # Write the APK sizes into the run summary, so it is easy to see how much
     # the release build saves.

@@ -76,6 +76,7 @@ class PlatformVideosActivity : AppCompatActivity() {
         tvTitle.typeface = BrandTypefaces.bold(this)
         tvTitle.text = displayPlatformName(platform)
         tvTitle.isSelected = true
+        liveTextStyler.apply(tvTitle, RemoteConfig.dynamicStyle(this, "platform_page_title"))
 
         val ids = intent.getStringArrayListExtra("TASK_IDS") ?: arrayListOf()
         val recycler = findViewById<RecyclerView>(R.id.rvVideos)
@@ -96,6 +97,7 @@ class PlatformVideosActivity : AppCompatActivity() {
         runOnUiThread {
             if (!isFinishing && !isDestroyed) {
                 intent.getStringExtra("PLATFORM")?.let { findViewById<TextView>(R.id.tvTitle).text = displayPlatformName(it) }
+                liveTextStyler.apply(findViewById(R.id.tvTitle), RemoteConfig.dynamicStyle(this, "platform_page_title"))
                 findViewById<RecyclerView>(R.id.rvVideos).adapter?.notifyDataSetChanged()
             }
         }
@@ -146,6 +148,8 @@ class PlatformVideosActivity : AppCompatActivity() {
             holder.title.typeface = boldFace
             holder.title.text = displayTitle(task, position)
             holder.title.isSelected = true
+            liveTextStyler.apply(holder.title, RemoteConfig.dynamicStyle(this@PlatformVideosActivity, "video_item_title"))
+            liveTextStyler.apply(holder.qualityBadge, RemoteConfig.dynamicStyle(this@PlatformVideosActivity, "video_item_quality"))
 
             // Line 2: File Size with "File Size/" prefix in gold
             val rawBytes = when {

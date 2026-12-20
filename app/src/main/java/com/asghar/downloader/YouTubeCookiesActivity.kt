@@ -383,6 +383,11 @@ class YouTubeCookiesActivity : AppCompatActivity() {
             "save" to btnSave, "import" to btnImport, "paste" to btnPaste, "clear" to btnClear
         )
         for ((key, view) in styled) liveTextStyler.apply(view, RemoteConfig.textStyle(this, "cookies", key))
+        // These texts depend on actual cookie health; remote settings change only their layout.
+        liveTextStyler.apply(tvCookieBadge, RemoteConfig.dynamicStyle(this, "cookie_page_badge"))
+        liveTextStyler.apply(tvDefaultState, RemoteConfig.dynamicStyle(this, "cookie_page_default_state"))
+        liveTextStyler.apply(tvCookieStatus, RemoteConfig.dynamicStyle(this, "cookie_page_status"))
+        liveTextStyler.apply(tvCookieStatusSub, RemoteConfig.dynamicStyle(this, "cookie_page_status_detail"))
 
         hideCookiePart("help", findViewById(R.id.tvHelp))
         hideCookiePart("badge", tvCookieBadge)

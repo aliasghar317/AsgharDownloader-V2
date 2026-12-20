@@ -27,16 +27,32 @@ ko update nahin karegi. Backup ke baghair purani app uninstall na karen.
 
    In values ko kabhi chat mein na bhejen. Secrets repository ke trusted admins
    hi set karen. Apne original keystore ka backup sirf GitHub par na chhoren.
-4. **Actions > Build > Run workflow** mein sirf trusted code/branch chunen,
-   `signed_release` ko `true` karen. Agar workspace transfer chahiye to
-   `transfer_apk` bhi `true` karen. Verify step fingerprint match na hone par
-   release fail karega. Download se pehle verify karen ke workflow kamyab hai.
-   `signed_release=false` wale APK sirf test hain; users ko distribute na karen.
-5. Har agle release mein yahi keystore aur key rakhen aur `versionCode` barhayen.
-   Key ya certificate pin baghair sochay na badlen. Fingerprint pin galti se
-   wrong key lagne ka check hai, trusted admins se security boundary nahin.
+4. Trusted `main` branch par push ke baad GitHub Actions khud signed release
+   build karega. Manually banana ho to **Actions > Build > Run workflow** mein
+   trusted branch chunen: `signed_release` ab default `true` hai. Workspace
+   transfer ke liye `transfer_apk` bhi `true` kar sakte hain. Certificate,
+   package name aur version verify honay ke baad hi release artifact banta hai.
+   Pull-request aur `signed_release=false` builds test-only hain: distribute na
+   karen. Sirf wahi branch run karen jis ke code par aap bharosa karte hain.
+5. Fresh GitHub Build workflow ka run number use karke release ka version code
+   automatic banta hai (run number + 1000), isliye Build 82 se bada hoga. Fail
+   hone par purana run rerun karne ke bajaye **naya workflow run** shuru karen.
+   Purani release ko nayi samajh kar install na karen; Android downgrade roke ga.
+6. Automatic numbering sirf isi repository ke isi GitHub workflow ke liye hai.
+   Termux, Android Studio, doosri repository ya naya workflow use karen to woh
+   is counter se coordinate nahin karte. Unmein wahi key aur package rakhein,
+   aur `ASGHAR_VERSION_CODE` ko installed release se bada integer set karen;
+   kisi doosri jagah bani build se pehle version check karna zaroori hai.
+   Workflow delete/recreate karne par run-number counter reset ho sakta hai;
+   aisa karne se pehle numbering manually theek karni hogi. Apna same key,
+   alias aur certificate pin kabhi baghair sochay na badlen.
 
-GitHub Actions ka runner temporary hai. Keystore sirf explicitly requested signed
-release ke waqt runner par banta hai aur job ke end par delete hota hai. Sirf
-trusted branch se workflow run karen: us branch ka code secrets access kar sakta
-hai. Pull request aur normal builds mein release secrets expose nahin hote.
+GitHub Actions ka runner temporary hai. Keystore sirf signed release ke waqt
+runner par banta hai aur job ke end par delete hota hai. Pull requests mein
+release secrets expose nahin hote. GitHub Secrets repository ke trusted code
+se istemal hote hain, isliye sirf trusted changes `main` mein merge karen ya
+trusted branch se manual release run karen. Key aur passwords ka secure offline
+backup rakhen; certificate pin trusted admins ke khilaf security boundary nahin.
+
+Ye changes branch par test hone ke baad `main` mein merge hone par hi `main` ke
+push par automatic chalenge. Phone par actual update test alag se karna hoga.

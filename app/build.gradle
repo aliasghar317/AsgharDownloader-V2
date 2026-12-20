@@ -71,6 +71,15 @@ android {
         minSdk 24
         targetSdk 34
         versionCode 82
+        // Trusted CI provides a unique increasing code for signed releases.
+        // Local builders must choose a code newer than the installed release.
+        def releaseVersionCode = System.getenv('ASGHAR_VERSION_CODE')
+        if (releaseVersionCode != null && !releaseVersionCode.isEmpty()) {
+            if (!(releaseVersionCode ==~ /[0-9]+/)) throw new GradleException('Invalid ASGHAR_VERSION_CODE')
+            def candidate = releaseVersionCode.toLong()
+            if (candidate <= 82 || candidate > 2100000000L) throw new GradleException('Release version code out of range')
+            versionCode candidate.toInteger()
+        }
         versionName "0.05"
 
         // The commit of the build is shown in the app, so that it is easy to

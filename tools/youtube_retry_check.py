@@ -116,7 +116,9 @@ def main():
           'if (finished.get() || transferStarted.get() || !current()) return' in run_pass and
           'timeoutMs ?: YoutubeDownloadPolicy.DIRECT_TIMEOUT_MS' in run_pass and
           'DIRECT_TIMEOUT_MS = 30_000L' in download_policy)
-    check("the UI size is not announced before bytes", 'val total = if (downloaded > 0L) tracker.total else 0L' in run_pass)
+    check("the UI size is not announced before bytes",
+          'val exactTotal = if (downloaded > 0L) tracker.total else 0L' in run_pass and
+          'platform == "Facebook" && downloaded > 0L && exactTotal <= 0L' in run_pass)
 
     print("3) previews do not block YouTube extraction or Facebook")
     check("a standard thumbnail is stored when the task is created",

@@ -289,7 +289,7 @@ object YoutubeDLManager {
         }
         reader.join(1_000L)
         val exit = runCatching { process.exitValue() }.getOrDefault(-1)
-        if (exit == 0 && output.isFile && output.length() > 0L) {
+        return if (exit == 0 && output.isFile && output.length() > 0L) {
             Log.i(TAG, "Remuxed ${input.name} to ${output.name} (${output.length()} bytes)")
             output
         } else {

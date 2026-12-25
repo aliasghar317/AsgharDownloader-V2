@@ -36,6 +36,27 @@ class DownloadStreamTrackerTest {
         assertEquals(0L, tracker.total)
     }
 
+    @Test fun estimatesAreSeparateAndMultiStreamWaitsForBothSizes() {
+        val tracker = DownloadStreamTracker(0, emptyList()).apply { isMultiStream = true }
+        tracker.update("video.part", 100, 0, 1000)
+        assertEquals(0L, tracker.total)
+        assertEquals(0L, tracker.estimate)
+        tracker.update("audio.part", 20, 300, 0)
+        assertEquals(0L, tracker.total)
+        assertEquals(1300L, tracker.estimate)
+        tracker.update("video.part", 100, 900, 1000)
+        assertEquals(1200L, tracker.total)
+    }
+
+    @Test fun invalidOrExceededEstimateIsNotShown() {
+        val tracker = DownloadStreamTracker(0, emptyList())
+        tracker.estimatedTotal = 100
+        tracker.update("video.part", 110, 0, 100)
+        assertEquals(0L, tracker.estimate)
+        tracker.estimatedTotal = 200
+        assertEquals(200L, tracker.estimate)
+    }
+
     @Test fun resumeDoesNotCountPartialFileTwice() {
         val file = File.createTempFile("progress", ".part")
         try {

@@ -64,6 +64,7 @@ class PlatformVideosActivity : AppCompatActivity() {
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
 
+
         val platform = intent.getStringExtra("PLATFORM")
             ?: (com.asghar.downloader.utils.RemoteConfig.downloadsLabel(this, "videos_title") ?: "Videos")
 
@@ -355,6 +356,7 @@ class PlatformVideosActivity : AppCompatActivity() {
                 view.setImageBitmap(cached)
                 return
             }
+            view.setImageDrawable(null)
             executor.execute {
                 val bmp = if (remote.isNotBlank()) ThumbnailCache.loadRemote(this@PlatformVideosActivity, remote) else null
                     ?: ThumbnailCache.loadLocal(this@PlatformVideosActivity, local)

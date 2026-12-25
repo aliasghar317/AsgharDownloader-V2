@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import pathlib
 import shlex
 import subprocess
@@ -279,7 +280,7 @@ FORMAT_FIELDS = (
     'source_preference', 'language', 'language_preference', 'audio_channels', 'container',
     'dynamic_range', 'preference', 'has_drm', 'manifest_url', 'fragment_base_url',
 )
-FRAGMENT_FIELDS = ('url', 'duration')
+FRAGMENT_FIELDS = ('url', 'duration', 'byte_range', 'range')
 
 
 def safe_headers(headers):
@@ -337,7 +338,12 @@ class AsgharNoAdWaitPP(PostProcessor):
         self.cache = cache
 
     def run(self, info):
-        if not is_youtube_vod(info):
+        extractor = str(info.get('extractor_key') or info.get('extractor') or '').lower()
+        is_facebook = extractor.startswith('facebook')
+        if is_facebook and (info.get('is_live') or info.get('live_status') in {'is_live', 'is_upcoming', 'post_live'}):
+            # A live stream's formats change constantly; never cache them.
+            is_facebook = False
+        if not is_youtube_vod(info) and not is_facebook:
             return [], info
 
         # yt-dlp's YouTube extractor sets this from preroll ad placements. Its downloader
@@ -358,4 +364,221 @@ class AsgharNoAdWaitPP(PostProcessor):
                         os.remove(temporary)
                     except OSError:
                         pass
+        return [], info
+
+
+FB_CRAWLER_UA = 'facebookexternalhit/1.1'
+
+
+def fb_meta_pairs(webpage):
+    """Yield (property, content) for every meta tag, whatever the attribute order."""
+    for tag in re.findall(r'<meta\b[^>]*>', webpage or '', re.IGNORECASE):
+        attrs = {}
+        for match in re.finditer(r'([\w:-]+)\s*=\s*["\']([^"\']*)["\']', tag):
+            attrs[match.group(1).lower()] = match.group(2)
+        prop = attrs.get('property') or attrs.get('name')
+        if prop and attrs.get('content'):
+            yield prop.lower(), attrs['content']
+
+
+FB_RESCUE_MARKERS = (
+    'no video found', 'login required', 'log in to', 'must log in',
+    'requires authentication', 'age-restricted', 'age restricted',
+    'video unavailable', 'is not available', 'unavailable',
+    'video is private', 'this post is private',
+)
+
+
+def fb_rescue_worthy(message):
+    """True when Facebook refused the page in a way the crawler may bypass."""
+    text = (message or '').lower()
+    return any(marker in text for marker in FB_RESCUE_MARKERS)
+
+
+def fb_rescue_urls(url, video_id):
+    """Page addresses worth asking Facebook's crawler for, best first."""
+    urls = []
+    primary = url.replace('://m.facebook.com/', '://www.facebook.com/')
+    urls.append(primary)
+    mbasic = re.sub(r'://(?:www|m)\.facebook\.com/', '://mbasic.facebook.com/', url)
+    if mbasic not in urls:
+        urls.append(mbasic)
+    if video_id and str(video_id).isdigit():
+        watch = 'https://www.facebook.com/watch/?v=%s' % video_id
+        if watch not in urls:
+            urls.append(watch)
+    return urls
+
+
+def _fb_info_from_page(webpage, url, video_id):
+    streams = []
+    seen = set()
+    pending_quality = None
+    meta = {}
+    for prop, content in fb_meta_pairs(webpage):
+        meta.setdefault(prop, content)
+        if prop == 'og:video:quality':
+            pending_quality = content.strip().lower()
+        elif prop in ('og:video', 'og:video:url', 'og:video:secure_url', 'twitter:player:stream'):
+            stream_url = content.strip()
+            quality = pending_quality
+            pending_quality = None
+            path = stream_url.split('?', 1)[0].lower()
+            if not stream_url.startswith(('http://', 'https://')) or '.mp4' not in path:
+                continue
+            if stream_url in seen:
+                continue
+            seen.add(stream_url)
+            streams.append((quality, stream_url))
+    if not streams:
+        return None
+    streams.sort(key=lambda item: 0 if item[0] == 'hd' else 1)
+    quality, stream_url = streams[0]
+    title = re.sub(r'\s*\|\s*Facebook\s*$', '', meta.get('og:title') or meta.get('twitter:title') or '')
+    thumbnail = meta.get('og:image') or meta.get('twitter:image')
+    if thumbnail and not re.search(r'\.(?:jpg|png)', thumbnail):
+        thumbnail = None
+    duration = None
+    raw_duration = meta.get('og:video:duration')
+    if raw_duration:
+        try:
+            duration = float(raw_duration)
+        except ValueError:
+            duration = None
+    print('ASGHAR_FB_RESCUE:og_video', flush=True)
+    return {
+        'id': video_id,
+        'title': title.strip() or f'Facebook video #{video_id}',
+        'ext': 'mp4',
+        'webpage_url': url,
+        'duration': duration,
+        'thumbnail': thumbnail,
+        'formats': [{
+            'format_id': 'og_hd' if quality == 'hd' else 'og_sd',
+            'url': stream_url,
+            'ext': 'mp4',
+            'protocol': 'https',
+            'quality': 1 if quality == 'hd' else 0,
+        }],
+    }
+
+
+def fb_crawler_info(extractor, url, video_id):
+    """Last resort for posts where Facebook sends no playable data to browsers.
+
+    Facebook's own crawler page still carries og:video stream URLs even when
+    the logged-out browser page contains no VideoConfig at all. The mbasic
+    page and the clean watch address are tried as well: for many public
+    posts one of them still carries the stream while the others are walled.
+    A progressive MP4 from there is far better than failing a public video.
+    """
+    for variant in fb_rescue_urls(url, video_id):
+        try:
+            webpage = extractor._download_webpage(
+                variant, video_id, headers={'User-Agent': FB_CRAWLER_UA})
+        except Exception:
+            continue
+        info = _fb_info_from_page(webpage, url, video_id)
+        if info:
+            return info
+    return None
+
+
+def install_facebook_rescue():
+    """Retry an empty Facebook extraction as Facebook's crawler, then via og:video.
+
+    yt-dlp's Facebook extractor first parses the logged-out page and then a
+    second 'tahoe' endpoint. For some public posts both come back without any
+    playable data and it raises 'No video found...' even though the video is
+    reachable. This wrapper only changes behaviour for those failures;
+    every other result passes through unchanged, and when the crawler also
+    finds nothing the original error is raised again.
+    """
+    try:
+        from yt_dlp.extractor.facebook import FacebookIE
+        from yt_dlp.utils import ExtractorError
+    except Exception:
+        return
+    original = getattr(FacebookIE, '_extract_from_url', None)
+    if not original or getattr(original, '_asghar_fb_rescue', False):
+        return
+    original_create = FacebookIE._create_request
+
+    def _create_request(self, url_or_request, data=None, headers=None, query=None, extensions=None):
+        if getattr(self, '_asghar_crawler_ua', False):
+            headers = dict(headers or {})
+            headers['User-Agent'] = FB_CRAWLER_UA
+        return original_create(
+            self, url_or_request, data=data, headers=headers,
+            query=query, extensions=extensions)
+
+    def _extract_from_url(self, url, video_id):
+        try:
+            return original(self, url, video_id)
+        except ExtractorError as error:
+            first_error = error
+            if not fb_rescue_worthy(str(error)):
+                raise
+        print('ASGHAR_FB_RESCUE:crawler_retry', flush=True)
+        self._asghar_crawler_ua = True
+        try:
+            return original(self, url, video_id)
+        except ExtractorError as error:
+            if not fb_rescue_worthy(str(error)):
+                raise
+        finally:
+            self._asghar_crawler_ua = False
+        try:
+            info = fb_crawler_info(self, url, video_id)
+        except Exception:
+            info = None
+        if info:
+            return info
+        raise first_error
+
+    _extract_from_url._asghar_fb_rescue = True
+    FacebookIE._create_request = _create_request
+    FacebookIE._extract_from_url = _extract_from_url
+
+
+try:
+    install_facebook_rescue()
+except Exception:
+    pass
+
+
+class AsgharFacebookResolutionPP(PostProcessor):
+    """Add a selection-only short-edge quality to Facebook video formats.
+
+    Reel dimensions are often portrait: 720x1280 is 720p, not 1280p. Never
+    modify width/height used by yt-dlp or infer a missing dimension. This runs
+    before selection in the Facebook video route only, without network calls.
+    """
+    def run(self, info):
+        extractor = str(info.get('extractor_key') or info.get('extractor') or '')
+        if not extractor.lower().startswith('facebook'):
+            return [], info
+        # Page posts often arrive titled "<page name> - <real title>". The
+        # page name is metadata, not part of the title the user picked.
+        creator = (info.get('uploader') or info.get('creator') or info.get('channel') or '').strip()
+        title = info.get('title')
+        if creator and isinstance(title, str) and title.strip():
+            lowered = title.lower()
+            for separator in (' - ', ' | ', ' · ', ' • ', ' – ', ': '):
+                prefix = (creator + separator).lower()
+                if lowered.startswith(prefix):
+                    remainder = title[len(prefix):].strip()
+                    if remainder:
+                        info['title'] = remainder
+                    break
+        # Some extractors return one playable URL directly, without a formats list.
+        for fmt in (info.get('formats') or ([info] if info.get('url') else [])):
+            if not isinstance(fmt, dict) or fmt.get('vcodec') == 'none':
+                continue
+            width, height = fmt.get('width'), fmt.get('height')
+            valid = (isinstance(width, int) and not isinstance(width, bool) and width > 0 and
+                     isinstance(height, int) and not isinstance(height, bool) and height > 0)
+            # yt-dlp supports 'quality' as a numeric selector. Unknown stays
+            # unknown rather than guessing from an arbitrary extractor label.
+            fmt['quality'] = min(width, height) if valid else None
         return [], info

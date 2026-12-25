@@ -95,6 +95,12 @@ jobs:
     - name: Check YouTube VPN detection and default routing
       run: python3 tools/youtube_network_check.py
 
+    - name: Check Facebook portrait and quality selection
+      run: python3 tools/facebook_video_quality_check.py
+
+    - name: Check Facebook no-video rescue, fast start and thumbnails
+      run: python3 tools/facebook_rescue_check.py
+
     - name: Check share-to-paste and download confirmation
       run: python3 tools/share_paste_check.py
 
@@ -167,11 +173,20 @@ jobs:
 
     # Fresh Build workflow runs have increasing run numbers. An old rerun must
     # never produce a release that looks newer than a later run.
+    # Every build gets the increasing code (1000 + run number), including pull
+    # request builds: with the baseline code a new APK is a downgrade and
+    # Android refuses to install it over the app that is already installed.
     - name: Assign automatic release version
-      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false')
       run: |
         set -euo pipefail
-        code=$(python3 tools/release_version.py)
+        if [ "$GITHUB_RUN_ATTEMPT" = "1" ]; then
+          code=$(python3 tools/release_version.py)
+        else
+          # A rerun keeps the same run number; reuse its code (same signature
+          # reinstalls over the same version are allowed by Android).
+          code=$((1000 + GITHUB_RUN_NUMBER))
+          echo "::warning::Rerun attempt $GITHUB_RUN_ATTEMPT reuses version code $code"
+        fi
         echo "ASGHAR_VERSION_CODE=$code" >> "$GITHUB_ENV"
         echo "Automatic signed release version: $code"
 
@@ -186,10 +201,12 @@ jobs:
         echo "name=${name}-${code}" >> "$GITHUB_OUTPUT"
         echo "The app is version ${name} (${code})"
 
-    # Secrets are used only for trusted main pushes or requested release runs,
-    # never for pull requests. A missing/invalid key fails closed.
+    # The persistent key signs main releases, requested release runs and pull
+    # request builds from this repository, so a new APK always installs over
+    # the installed app as an update instead of being refused for a different
+    # signature. A missing/invalid key fails closed.
     - name: Prepare persistent release signing
-      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false')
+      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false') || github.event_name == 'pull_request'
       env:
         KEYSTORE_BASE64: ${{ secrets.ASGHAR_KEYSTORE_BASE64 }}
         STORE_PASSWORD: ${{ secrets.ASGHAR_STORE_PASSWORD }}
@@ -248,7 +265,7 @@ jobs:
         exit "$status"
 
     - name: Verify the release certificate
-      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false')
+      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false') || github.event_name == 'pull_request'
       env:
         EXPECTED_CERT_SHA256: ${{ secrets.ASGHAR_RELEASE_CERT_SHA256 }}
       run: |
@@ -267,7 +284,7 @@ jobs:
         PYVERIFY
 
     - name: Verify release package and version
-      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false')
+      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false') || github.event_name == 'pull_request'
       run: |
         set -euo pipefail
         "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt" dump badging app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/asghar-badging.txt"
@@ -354,14 +371,14 @@ jobs:
         path: app/build/outputs/apk/debug/app-debug.apk
 
     - name: Upload the production-signed release APK
-      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false')
+      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signed_release != 'false') || github.event_name == 'pull_request'
       uses: actions/upload-artifact@v4
       with:
         name: app-release-v${{ steps.version.outputs.name }}
         path: app/build/outputs/apk/release/app-release.apk
 
     - name: Upload test-only minified APK
-      if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.signed_release == 'false')
+      if: github.event_name == 'workflow_dispatch' && inputs.signed_release == 'false'
       uses: actions/upload-artifact@v4
       with:
         name: app-test-only-v${{ steps.version.outputs.name }}

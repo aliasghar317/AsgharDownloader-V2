@@ -348,7 +348,8 @@ class DownloadsAdapter(
 
         val totalFormatted = when {
             task.totalBytes > 0L -> DownloadStore.formatBytes(task.totalBytes)
-            task.sizeLabel.isNotBlank() -> task.sizeLabel
+            // Older stored labels may still carry a "~" prefix; never show it.
+            task.sizeLabel.isNotBlank() -> task.sizeLabel.removePrefix("~")
             else -> ""
         }
         b.tvMeta.text = when {
@@ -444,7 +445,7 @@ class DownloadsAdapter(
                 // Percentage comes first so a long ETA or speed cannot hide it at the end.
                 if (hasBytes) live += "${task.progress}%"
                 if (task.speed.isNotBlank()) live += task.speed
-                if (task.eta.isNotBlank()) live += task.eta
+                if (task.eta.isNotBlank()) live += task.eta.removePrefix("~")
                 b.tvStatus.text = live.joinToString(" · ").ifBlank {
                     if (hasBytes) stateWord("downloading_in_progress", "Downloading…") else stateWord("starting_in_progress", "Starting…")
                 }
@@ -514,6 +515,9 @@ class DownloadsAdapter(
             view.setImageBitmap(cached)
             return
         }
+        // Recycled rows must not keep showing the previous video's picture
+        // (or an old black frame) while this one loads.
+        view.setImageDrawable(null)
         val youtube = ThumbnailCache.isYoutubeThumbnail(remote)
         if (!youtube) {
             thumbExecutor.execute {

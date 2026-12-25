@@ -47,11 +47,21 @@ object ThumbnailCache {
         if (!f.isFile || f.length() == 0L) return null
         runCatching { f.setLastModified(System.currentTimeMillis()) }
         val raw = runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull() ?: return null
-        return cropBlackBorders(raw)
+        val bmp = cropBlackBorders(raw)
+        // Self-heal: an old mostly-black frame may already be cached for this
+        // video (many Facebook videos fade in from black). Drop it so the
+        // caller grabs a real frame instead of showing black forever.
+        if (isMostlyBlack(bmp)) {
+            runCatching { f.delete() }
+            return null
+        }
+        return bmp
     }
 
     fun put(context: Context, key: String, bitmap: Bitmap) {
         if (key.isBlank()) return
+        // Never store a black frame: it would be shown for this video forever.
+        if (isMostlyBlack(bitmap)) return
         val f = file(context, key)
         runCatching {
             FileOutputStream(f).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 82, it) }
@@ -145,12 +155,30 @@ object ThumbnailCache {
             Uri.fromFile(File(path))
         }
         r.setDataSource(context, uri)
-        val times = longArrayOf(1_000_000L, 2_500_000L, 5_000_000L, 8_000_000L)
+        // Probe the opening and several points through the video. Facebook
+        // videos very often fade in from black (or stay black while audio
+        // starts), so the first seconds alone are not enough the way they
+        // are for most YouTube downloads. Take the first frame that really
+        // shows something; if every probed frame is dark, keep the brightest.
+        val durationUs = (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            ?.toLongOrNull() ?: 0L) * 1_000L
+        val times = mutableListOf(1_000_000L)
+        if (durationUs > 2_000_000L) {
+            for (fraction in doubleArrayOf(0.08, 0.2, 0.35, 0.5)) {
+                val t = (durationUs * fraction).toLong()
+                if (t > 1_500_000L && times.none { kotlin.math.abs(it - t) < 1_000_000L }) times.add(t)
+            }
+        }
         var best: Bitmap? = null
+        var bestLuminance = -1
         for (time in times) {
             val b = r.getFrameAtTime(time, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
-            best = b
-            if (!isMostlyBlack(b)) break
+            val luminance = averageLuminance(b)
+            if (luminance > bestLuminance) {
+                bestLuminance = luminance
+                best = b
+            }
+            if (luminance >= 35) break
         }
         r.release()
         best?.let { cropBlackBorders(scale(it)) }
@@ -261,19 +289,30 @@ object ThumbnailCache {
         return s
     }
 
-    private fun isMostlyBlack(bitmap: Bitmap): Boolean {
-        val w = bitmap.width.coerceAtMost(32)
-        val h = bitmap.height.coerceAtMost(32)
-        if (w <= 0 || h <= 0) return true
+    /**
+     * Average brightness (0-255) of the WHOLE frame. The old version only
+     * sampled the top-left 32x32 corner, which misjudged dark corners and
+     * missed real content elsewhere in the picture.
+     */
+    private fun averageLuminance(bitmap: Bitmap): Int {
+        if (bitmap.width <= 0 || bitmap.height <= 0) return 0
+        val small = if (bitmap.width <= 48 && bitmap.height <= 48) bitmap else runCatching {
+            val h = (bitmap.height.toFloat() * 48f / bitmap.width).toInt().coerceIn(1, 48)
+            Bitmap.createScaledBitmap(bitmap, 48, h, true)
+        }.getOrDefault(bitmap)
         var sum = 0L
-        var count = 0
-        for (x in 0 until w) for (y in 0 until h) {
-            val px = bitmap.getPixel(x, y)
-            sum += ((px shr 16) and 255) + ((px shr 8) and 255) + (px and 255)
-            count++
+        var count = 0L
+        for (x in 0 until small.width) {
+            for (y in 0 until small.height) {
+                val px = small.getPixel(x, y)
+                sum += ((px shr 16) and 255) + ((px shr 8) and 255) + (px and 255)
+                count++
+            }
         }
-        return count > 0 && sum / count < 35
+        return if (count == 0L) 0 else (sum / count / 3L).toInt().coerceIn(0, 255)
     }
+
+    private fun isMostlyBlack(bitmap: Bitmap): Boolean = averageLuminance(bitmap) < 35
 
     private fun trim(context: Context) {
         val files = File(context.filesDir, DIR).listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() } ?: return

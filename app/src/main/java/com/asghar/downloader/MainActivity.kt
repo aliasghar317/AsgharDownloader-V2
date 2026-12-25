@@ -29,6 +29,7 @@ import com.asghar.downloader.utils.LiveTextStyler
 import com.asghar.downloader.utils.LinkParser
 import com.asghar.downloader.utils.SharedLinkParser
 import com.asghar.downloader.utils.ClipboardVideoLinkParser
+import com.asghar.downloader.utils.GalleryThumbnailFixer
 import com.asghar.downloader.utils.YoutubeDLManager
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -156,7 +157,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvWhatsappLabel.setOnClickListener { binding.btnWhatsapp.performClick() }
 
         binding.btnTelegram.setOnClickListener {
-            openUrl(RemoteConfig.linkUrl(this, "telegram") ?: "https://t.me/FsOfFullMargin")
+            openUrl("https://t.me/AsFullMarginClub")
         }
         binding.tvTelegramLabel.setOnClickListener { binding.btnTelegram.performClick() }
 
@@ -241,6 +242,7 @@ class MainActivity : AppCompatActivity() {
         if (incomingShare) acceptSharedIntent(intent)
         if (!suppressSharePopups && startupSplash == null) showWelcomeDialog()
         prepareEngine()
+        runCatching { GalleryThumbnailFixer.repairExistingVideos(this) }
         refreshCookieHint()
         refreshEngineDate()
 
@@ -1902,7 +1904,9 @@ class MainActivity : AppCompatActivity() {
             putExtra("VPN_ACTIVE", vpnActive)
         }
         try {
-            checkNotNull(startService(intent))
+            // Foreground service: the download keeps running while another
+            // app (Facebook, browser, ...) is in front of this one.
+            checkNotNull(ContextCompat.startForegroundService(this, intent))
         } catch (_: Exception) {
             Toast.makeText(this, RemoteConfig.uiText(this, "Could not start the download. Please try again."), Toast.LENGTH_LONG).show()
             return

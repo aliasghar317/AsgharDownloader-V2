@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.asghar.downloader.adapters.DownloadsAdapter
 import com.asghar.downloader.databinding.ActivityMyDownloadsBinding
@@ -88,7 +89,7 @@ class MyDownloadsActivity : AppCompatActivity() {
                 putExtra("TASK_ID", task.id)
                 putExtra("VPN_ACTIVE", vpnActive)
             }
-            startService(intent)
+            ContextCompat.startForegroundService(this, intent)
         }
 
         mainAdapter = DownloadsAdapter(this, action)
@@ -334,6 +335,10 @@ class MyDownloadsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // A download whose process was killed while away is still stored as
+        // "downloading"; mark it failed so Retry can resume it from the
+        // partial file instead of it looking alive forever.
+        DownloadService.repairStaleTasks(this)
         // The parts that can be hidden are put right every time the screen
         // comes back, so that a change in the settings file is seen at once.
         applyRemoteDownloadsSettings()

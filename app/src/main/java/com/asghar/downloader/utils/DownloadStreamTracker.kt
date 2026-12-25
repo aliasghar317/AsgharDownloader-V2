@@ -16,7 +16,8 @@ internal class DownloadStreamTracker(seedDownloaded: Long, existingFiles: List<F
             k = k.substringBeforeLast(".")
         return k.ifBlank { "stream" }
     }
-    private fun slot(name: String) = streams.getOrPut(normalizeKey(name)) { LongArray(2) }
+    // downloaded, exact total, estimated total (last is used only for Facebook).
+    private fun slot(name: String) = streams.getOrPut(normalizeKey(name)) { LongArray(3) }
     fun startStream(name: String) { currentKey = normalizeKey(name); slot(currentKey) }
     fun markComplete(name: String, size: Long) {
         if (size <= 0) return
@@ -24,11 +25,12 @@ internal class DownloadStreamTracker(seedDownloaded: Long, existingFiles: List<F
         val s = slot(currentKey)
         s[0] = maxOf(s[0], size); s[1] = maxOf(s[1], size)
     }
-    fun update(name: String?, downloaded: Long, total: Long) {
+    fun update(name: String?, downloaded: Long, total: Long, estimate: Long = 0L) {
         currentKey = name?.let { normalizeKey(it) }?.takeIf { it.isNotBlank() } ?: currentKey
         val s = slot(currentKey)
         if (downloaded > s[0]) s[0] = downloaded
         if (total > 0) s[1] = total
+        if (estimate > 0) s[2] = estimate
     }
     fun setStreamTotal(total: Long) { if (total > 0) slot(currentKey)[1] = total }
     fun hasNewBytes(name: String?, downloaded: Long): Boolean {
@@ -37,11 +39,21 @@ internal class DownloadStreamTracker(seedDownloaded: Long, existingFiles: List<F
         return downloaded > initial
     }
     var exactTotal: Long = 0L
+    var estimatedTotal: Long = 0L
     var isMultiStream: Boolean = false
     val hasData get() = streams.values.any { it[0] > 0 || it[1] > 0 }
     val downloaded: Long get() {
         bestDownloaded = maxOf(bestDownloaded, streams.values.sumOf { it[0] })
         return bestDownloaded
+    }
+    /** Approximate aggregate only when every selected stream has a known/estimated size. */
+    val estimate: Long get() {
+        val fromStreams = if (streams.isNotEmpty() && (!isMultiStream || streams.size >= 2) &&
+            streams.values.all { it[1] > 0 || it[2] > 0 }) {
+            streams.values.sumOf { if (it[1] > 0) it[1] else it[2] }
+        } else 0L
+        val candidate = if (estimatedTotal > 0) estimatedTotal else fromStreams
+        return if (candidate > 0 && candidate >= downloaded) candidate else 0L
     }
     val total: Long get() {
         val known = when {

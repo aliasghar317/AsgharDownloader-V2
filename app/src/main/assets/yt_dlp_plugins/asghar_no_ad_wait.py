@@ -280,7 +280,7 @@ FORMAT_FIELDS = (
     'source_preference', 'language', 'language_preference', 'audio_channels', 'container',
     'dynamic_range', 'preference', 'has_drm', 'manifest_url', 'fragment_base_url',
 )
-FRAGMENT_FIELDS = ('url', 'duration')
+FRAGMENT_FIELDS = ('url', 'duration', 'byte_range', 'range')
 
 
 def safe_headers(headers):
@@ -338,7 +338,12 @@ class AsgharNoAdWaitPP(PostProcessor):
         self.cache = cache
 
     def run(self, info):
-        if not is_youtube_vod(info):
+        extractor = str(info.get('extractor_key') or info.get('extractor') or '').lower()
+        is_facebook = extractor.startswith('facebook')
+        if is_facebook and (info.get('is_live') or info.get('live_status') in {'is_live', 'is_upcoming', 'post_live'}):
+            # A live stream's formats change constantly; never cache them.
+            is_facebook = False
+        if not is_youtube_vod(info) and not is_facebook:
             return [], info
 
         # yt-dlp's YouTube extractor sets this from preroll ad placements. Its downloader

@@ -153,6 +153,9 @@ class DownloadService : Service() {
         private const val VPN_CHANGED_MARK = "ASGHAR_VPN_CHANGED"
         private const val COOKIE_HANDOFF_MARK = "ASGHAR_COOKIE_HANDOFF"
         private const val MODE_FILE = ".asghar_mode"
+        // Facebook extraction result cached by the plugin in the work dir, so
+        // a retry/resume loads it directly instead of extracting again.
+        private const val FB_INFO_FILE = ".asghar_fb_info.json"
 
         /** UI compatibility; YouTube downloads detect immediately and watch briefly for a late VPN. */
         fun isVpnConnected(ctx: Context): Boolean = isVpnActive(ctx)
@@ -488,6 +491,21 @@ class DownloadService : Service() {
                 }
                 if (target.absolutePath != output.absolutePath && output.renameTo(target)) fileToPublish = target
             }
+            var publishSize = finalSize
+            if (quality != "mp3" && fileToPublish.extension.lowercase() in setOf("mkv", "webm")) {
+                // MKV/WebM files play fine but many gallery apps cannot read
+                // a frame from them, so the video sits there with a black
+                // thumbnail in the gallery. A stream-copy remux to MP4
+                // (faststart) fixes the gallery without touching quality;
+                // on any failure the original file is published as-is.
+                YoutubeDLManager.remuxToMp4(this, fileToPublish)?.let { remuxed ->
+                    if (remuxed.absolutePath != fileToPublish.absolutePath) {
+                        fileToPublish.delete()
+                        fileToPublish = remuxed
+                        publishSize = remuxed.length()
+                    }
+                }
+            }
             val published = DownloadStorage.publishDownloadedFile(this, fileToPublish)
             if (platform != "YouTube" && quality != "mp3") {
                 // Make the list thumbnail now, from a real frame of the file.
@@ -517,8 +535,8 @@ class DownloadService : Service() {
             updateTask(
                 id, title = title, progress = 100, status = "completed", quality = actualQuality,
                 outputPath = published?.toString() ?: "",
-                downloadedBytes = finalSize, totalBytes = finalSize,
-                sizeLabel = DownloadStore.formatBytes(finalSize), speed = "", eta = "", error = note
+                downloadedBytes = publishSize, totalBytes = publishSize,
+                sizeLabel = DownloadStore.formatBytes(publishSize), speed = "", eta = "", error = note
             )
             if (youtube) {
                 youtubeSucceeded = true
@@ -1014,13 +1032,18 @@ class DownloadService : Service() {
         var midTransferRetries = 0
         var lastFailure: PassFailure? = null
         var variantIndex = 0
+        val fbInfoFile = File(workDir, FB_INFO_FILE)
         while (variantIndex < variants.size) {
             if (!current() || paused()) return false
             val crawler = variants[variantIndex]
             val seed = DownloadStore.get(this, id)
+            // A previous attempt of this same task already extracted Facebook
+            // successfully: load that result instead of paying for the page
+            // round-trips again. This is what makes Retry start fast.
+            val resumeInfo = if (isFacebook && fbInfoFile.isFile && fbInfoFile.length() > 0) fbInfoFile else null
             try {
                 runPass(id, url, quality, workDir, processId, mode, seed?.downloadedBytes ?: 0L,
-                    seed?.totalBytes ?: 0L, current, NO_COOKIES,
+                    seed?.totalBytes ?: 0L, current, NO_COOKIES, resumeInfo = resumeInfo,
                     timeoutMs = if (isFacebook) FACEBOOK_START_TIMEOUT_MS else null,
                     facebookCrawler = crawler)
                 return true
@@ -1036,7 +1059,7 @@ class DownloadService : Service() {
                     YoutubeDLManager.forceRestoreBundled(this)
                     try {
                         runPass(id, url, quality, workDir, processId, mode, seed?.downloadedBytes ?: 0L,
-                            seed?.totalBytes ?: 0L, current, NO_COOKIES,
+                            seed?.totalBytes ?: 0L, current, NO_COOKIES, resumeInfo = resumeInfo,
                             timeoutMs = if (isFacebook) FACEBOOK_START_TIMEOUT_MS else null,
                             facebookCrawler = crawler)
                         return true
@@ -1070,6 +1093,12 @@ class DownloadService : Service() {
                     }
                     break
                 }
+                if (resumeInfo != null) {
+                    // The cached signed URLs most likely expired; drop the
+                    // cache so the next variant extracts fresh instead of
+                    // failing on the same dead addresses again.
+                    runCatching { fbInfoFile.delete() }
+                }
                 cleanupFailedPass(workDir, isResume)
                 // Only failures before the first byte can be fixed by trying
                 // another request shape. Definitive transfer errors stop here.
@@ -1085,7 +1114,7 @@ class DownloadService : Service() {
     private fun cleanupFailedPass(workDir: File, isResume: Boolean) {
         if (isResume) return
         workDir.listFiles()?.forEach {
-            if (it.name != MODE_FILE && it.name != YoutubeResumeCache.ROUTE_FILE && it.name != YoutubeNetworkRoute.FILE) it.deleteRecursively()
+            if (it.name != MODE_FILE && it.name != FB_INFO_FILE && it.name != YoutubeResumeCache.ROUTE_FILE && it.name != YoutubeNetworkRoute.FILE) it.deleteRecursively()
         }
     }
 
@@ -1637,6 +1666,13 @@ class DownloadService : Service() {
                         if (pluginDir != null) {
                             request.addOption("--plugin-dirs", pluginDir.absolutePath)
                             request.addOption("--use-postprocessor", "AsgharFacebookResolution:when=pre_process")
+                            if (resumeInfo == null) {
+                                // Cache this extraction in the work dir: a later
+                                // retry/resume loads it directly and starts in
+                                // seconds instead of extracting Facebook again.
+                                request.addOption("--use-postprocessor",
+                                    "AsgharNoAdWait:when=pre_process;cache=${File(workDir, FB_INFO_FILE).absolutePath}")
+                            }
                             request.addOption("-f", "bv*[quality<=$h]+ba/b[quality<=$h]/bv*[quality<=?$h]+ba/b[quality<=?$h]")
                         } else {
                             // Safe fallback if plugin installation fails: the actual file
@@ -1742,8 +1778,20 @@ class DownloadService : Service() {
             // a closer selected/lower quality isn't hidden by no_dash.
             // The plugin directory is loaded here too so the Facebook rescue
             // in the plugin is installed for audio downloads as well.
-            YoutubeDLManager.pluginDirectory(this)?.let { request.addOption("--plugin-dirs", it.absolutePath) }
+            YoutubeDLManager.pluginDirectory(this)?.let { dir ->
+                request.addOption("--plugin-dirs", dir.absolutePath)
+                if (resumeInfo == null) {
+                    request.addOption("--use-postprocessor",
+                        "AsgharNoAdWait:when=pre_process;cache=${File(workDir, FB_INFO_FILE).absolutePath}")
+                }
+            }
             request.addOption("--extractor-args", "facebook:no_dash=1")
+        }
+        if (platform == "Facebook" && resumeInfo != null) {
+            // Retry/resume from the cached extraction: no Facebook page
+            // round-trips, the transfer starts almost immediately and the
+            // partial file keeps matching the same fragment URLs.
+            request.addOption("--load-info-json", resumeInfo.absolutePath)
         }
         // Real sizes are announced once, before any data is downloaded (stable total, title, thumbnail).
         request.addOption("--no-quiet")

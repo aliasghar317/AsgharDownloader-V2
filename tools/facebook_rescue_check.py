@@ -182,4 +182,52 @@ assert 'ContextCompat.startForegroundService(this, intent)' in downloads_file.re
 assert 'DownloadService.repairStaleTasks(this)' in downloads_file.read_text(encoding='utf-8')
 print('Foreground service, auto-resume, stale repair and tilde removal OK')
 
+# Retry speed: the plugin caches a successful Facebook extraction (with the
+# DASH byte ranges intact) so a retry/resume can load it directly.
+import json as _json
+import tempfile as _tempfile
+
+_fb_info = {
+    'id': '123', 'title': 'Cached Video', 'extractor': 'facebook',
+    'extractor_key': 'Facebook', 'webpage_url': 'https://www.facebook.com/watch/?v=123',
+    'formats': [{
+        'format_id': 'dash_720', 'url': 'https://video.xx.fbcdn.net/v/720.mp4?oh=1',
+        'ext': 'mp4', 'protocol': 'http_dash_segments',
+        'fragment_base_url': 'https://video.xx.fbcdn.net/v/',
+        'vcodec': 'avc1.640028', 'acodec': 'none', 'width': 720, 'height': 1280,
+        'fragments': [
+            {'url': 'https://video.xx.fbcdn.net/v/720.mp4?oh=1', 'byte_range': {'start': 0, 'end': 999}},
+            {'url': 'https://video.xx.fbcdn.net/v/720.mp4?oh=1', 'byte_range': {'start': 1000, 'end': 1999}},
+        ],
+    }],
+}
+with _tempfile.TemporaryDirectory() as _tmp:
+    _cache = str(Path(_tmp) / 'fb_info.json')
+    _pp = module.AsgharNoAdWaitPP(cache=_cache)
+    _pp.run(dict(_fb_info))
+    _dumped = _json.loads(Path(_cache).read_text(encoding='utf-8'))
+    _frag = _dumped['formats'][0]['fragments']
+    assert _frag[1]['byte_range'] == {'start': 1000, 'end': 1999}, _frag
+    assert _dumped['formats'][0]['fragment_base_url'].startswith('https://'), _dumped
+    # Live Facebook streams are never cached.
+    _live_cache = str(Path(_tmp) / 'live.json')
+    module.AsgharNoAdWaitPP(cache=_live_cache).run(
+        dict(_fb_info, live_status='is_live', is_live=True))
+    assert not Path(_live_cache).exists()
+print('Facebook extraction cache (with byte ranges, no live) OK')
+
+for needle in (
+    'FB_INFO_FILE = ".asghar_fb_info.json"',
+    '--load-info-json',
+    'resumeInfo = resumeInfo',
+    'remuxToMp4(this, fileToPublish)',
+):
+    assert needle in service, f'missing in DownloadService: {needle}'
+manager_file = root / 'app/src/main/java/com/asghar/downloader/utils/YoutubeDLManager.kt'
+manager = manager_file.read_text(encoding='utf-8')
+for needle in ('fun remuxToMp4(', '"-c", "copy", "-movflags", "+faststart"'):
+    assert needle in manager, f'missing in YoutubeDLManager: {needle}'
+assert "'byte_range'" in plugin_file.read_text(encoding='utf-8')
+print('FB info-cache resume + MKV remux wiring OK')
+
 print('Facebook rescue, fast start and thumbnail fixes checked offline.')

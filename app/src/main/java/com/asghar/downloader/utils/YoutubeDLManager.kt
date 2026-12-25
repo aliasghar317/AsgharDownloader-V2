@@ -224,6 +224,81 @@ object YoutubeDLManager {
         }
     }
 
+    /**
+     * Stream-copy remux of a downloaded video into an MP4 container (with the
+     * moov atom at the front). Some merged downloads (typically Facebook HD
+     * VP9/Opus pairs) land in MKV, and many gallery apps cannot read a frame
+     * from MKV at all — the video then shows as a black thumbnail in the
+     * gallery even though it plays. Remuxing changes no pixels and no
+     * timestamps; it only changes the container. Returns null on any failure
+     * so the caller can simply keep the original file.
+     */
+    fun remuxToMp4(context: Context, input: File): File? {
+        if (!input.isFile || input.length() <= 0L) return null
+        if (input.extension.equals("mp4", ignoreCase = true)) return input
+        val app = context.applicationContext
+        val direct = File(app.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+        val nested = File(File(app.applicationInfo.nativeLibraryDir, "lib"), "libffmpeg.so")
+        val binary = listOf(direct, nested).firstOrNull { it.isFile && it.length() >= 1_000_000L }
+            ?: return null
+        val output = File(input.parentFile, input.nameWithoutExtension + ".mp4")
+        runCatching { if (output.exists()) output.delete() }
+        val env = mapOf(
+            "PATH" to (System.getenv("PATH") ?: "") + ":" + app.applicationInfo.nativeLibraryDir,
+            "LD_LIBRARY_PATH" to ffmpegLibraryPath(app),
+            "TMPDIR" to app.cacheDir.absolutePath
+        )
+        val process = try {
+            ProcessBuilder(
+                binary.absolutePath, "-hide_banner", "-loglevel", "error", "-y",
+                "-i", input.absolutePath,
+                "-c", "copy", "-movflags", "+faststart",
+                output.absolutePath
+            ).redirectErrorStream(true).apply { environment().putAll(env) }.start()
+        } catch (e: Throwable) {
+            Log.w(TAG, "Remux could not start: ${e.message}")
+            return null
+        }
+        // Stream-copy is I/O bound: roughly a second per few MB on eMMC.
+        val timeoutMs = (30_000L + input.length() / 1_000_000L * 1_500L).coerceIn(30_000L, 600_000L)
+        val outputText = StringBuilder()
+        val reader = Thread {
+            runCatching {
+                process.inputStream.bufferedReader().use { reader ->
+                    val buf = CharArray(4096)
+                    while (true) {
+                        val read = reader.read(buf)
+                        if (read < 0) break
+                        synchronized(outputText) { outputText.append(buf, 0, read) }
+                    }
+                }
+            }
+        }.apply { isDaemon = true; name = "ffmpeg-remux"; start() }
+        val waiter = Thread { runCatching { process.waitFor() } }.apply {
+            isDaemon = true
+            name = "ffmpeg-remux-wait"
+            start()
+        }
+        waiter.join(timeoutMs)
+        if (waiter.isAlive) {
+            process.destroy()
+            waiter.join(2_000L)
+            runCatching { if (output.exists()) output.delete() }
+            Log.w(TAG, "Remux timed out (${input.name})")
+            return null
+        }
+        reader.join(1_000L)
+        val exit = runCatching { process.exitValue() }.getOrDefault(-1)
+        if (exit == 0 && output.isFile && output.length() > 0L) {
+            Log.i(TAG, "Remuxed ${input.name} to ${output.name} (${output.length()} bytes)")
+            output
+        } else {
+            Log.w(TAG, "Remux failed for ${input.name} (exit $exit): ${synchronized(outputText) { outputText.toString().take(300) }}")
+            runCatching { if (output.exists()) output.delete() }
+            null
+        }
+    }
+
     /** The folders the shared libraries of the runtime live in. */
     private fun ffmpegLibraryPath(app: Context): String {
         val packages = File(File(app.noBackupFilesDir, "youtubedl-android"), "packages")

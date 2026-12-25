@@ -153,4 +153,33 @@ for needle in (
     assert needle in thumbnail, f'missing in ThumbnailCache: {needle}'
 print('ThumbnailCache black-frame guards OK')
 
+# Background downloads + tilde removal (same download path as the FB fixes).
+adapter_file = root / 'app/src/main/java/com/asghar/downloader/adapters/DownloadsAdapter.kt'
+manifest_file = root / 'app/src/main/AndroidManifest.xml'
+main_file = root / 'app/src/main/java/com/asghar/downloader/MainActivity.kt'
+downloads_file = root / 'app/src/main/java/com/asghar/downloader/MyDownloadsActivity.kt'
+for needle in (
+    'startForeground(NOTIFICATION_ID',
+    'FOREGROUND_SERVICE_TYPE_DATA_SYNC',
+    'repairStaleTasks',
+    'isTransferRetryable',
+    'midTransferRetries',
+    'Transfer interrupted; resuming download',
+    'PARTIAL_WAKE_LOCK',
+    'STOP_FOREGROUND_REMOVE',
+):
+    assert needle in service, f'missing in DownloadService: {needle}'
+assert '"~" +' not in service, 'tilde must not be generated for ETA'
+assert 'if (approximate > 0L) "~"' not in service, 'tilde must not prefix the size label'
+adapter = adapter_file.read_text(encoding='utf-8')
+assert 'startsWith("~")) "~"' not in adapter, 'tilde must not prefix the percent'
+assert 'removePrefix("~")' in adapter, 'legacy stored tildes are stripped for display'
+manifest = manifest_file.read_text(encoding='utf-8')
+for needle in ('FOREGROUND_SERVICE_DATA_SYNC', 'android:foregroundServiceType="dataSync"', 'WAKE_LOCK'):
+    assert needle in manifest, f'missing in AndroidManifest: {needle}'
+assert 'ContextCompat.startForegroundService(this, intent)' in main_file.read_text(encoding='utf-8')
+assert 'ContextCompat.startForegroundService(this, intent)' in downloads_file.read_text(encoding='utf-8')
+assert 'DownloadService.repairStaleTasks(this)' in downloads_file.read_text(encoding='utf-8')
+print('Foreground service, auto-resume, stale repair and tilde removal OK')
+
 print('Facebook rescue, fast start and thumbnail fixes checked offline.')

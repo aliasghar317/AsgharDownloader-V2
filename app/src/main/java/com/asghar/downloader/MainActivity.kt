@@ -1902,7 +1902,9 @@ class MainActivity : AppCompatActivity() {
             putExtra("VPN_ACTIVE", vpnActive)
         }
         try {
-            checkNotNull(startService(intent))
+            // Foreground service: the download keeps running while another
+            // app (Facebook, browser, ...) is in front of this one.
+            checkNotNull(ContextCompat.startForegroundService(this, intent))
         } catch (_: Exception) {
             Toast.makeText(this, RemoteConfig.uiText(this, "Could not start the download. Please try again."), Toast.LENGTH_LONG).show()
             return

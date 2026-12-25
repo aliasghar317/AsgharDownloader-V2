@@ -1,11 +1,17 @@
 package com.asghar.downloader.services
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
+import androidx.core.app.NotificationCompat
 
 import com.asghar.downloader.utils.CookieProvider
 import com.asghar.downloader.utils.CookieState
@@ -112,6 +118,38 @@ class DownloadService : Service() {
         // healthy extractions on mobile data. 60s gives them room while
         // still failing a truly stuck request.
         private const val FACEBOOK_START_TIMEOUT_MS = 60_000L
+        private const val NOTIFICATION_CHANNEL_ID = "downloads"
+        private const val NOTIFICATION_ID = 1001
+        // Tasks this process is really working on. When the process was
+        // killed in the background the set is empty after a restart, which
+        // is how the downloads screen tells a stopped download (shown as
+        // still "downloading") from a live one.
+        private val liveTasks = ConcurrentHashMap.newKeySet<String>()
+
+        fun isTaskLive(id: String): Boolean = liveTasks.contains(id)
+
+        /**
+         * Tasks left in "downloading"/"queued" by a killed process can never
+         * finish on their own. Mark them failed (keeping their partial file)
+         * so the person sees Retry and the download resumes where it stopped.
+         */
+        fun repairStaleTasks(context: Context) {
+            val stale = DownloadStore.all(context).filter {
+                (it.status == "downloading" || it.status == "queued") && it.id !in liveTasks
+            }
+            stale.forEach { task ->
+                DownloadStore.upsert(
+                    context,
+                    task.copy(
+                        status = "failed", speed = "", eta = "",
+                        error = "Download stopped. Tap Retry to resume from where it stopped."
+                    )
+                )
+            }
+            if (stale.isNotEmpty()) {
+                Log.i(TAG, "Marked ${stale.size} stopped download(s) as failed so they can be resumed")
+            }
+        }
         private const val VPN_CHANGED_MARK = "ASGHAR_VPN_CHANGED"
         private const val COOKIE_HANDOFF_MARK = "ASGHAR_COOKIE_HANDOFF"
         private const val MODE_FILE = ".asghar_mode"
@@ -153,7 +191,79 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /**
+     * Downloads must keep running while another app is in front. As a plain
+     * background service the system freezes/kills this process (the download
+     * then stops where it was, e.g. after opening Facebook). A foreground
+     * service with a quiet progress notification keeps full priority.
+     */
+    private fun goForeground() {
+        ensureNotificationChannel()
+        val notification = buildDownloadNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (manager.getNotificationChannel(NOTIFICATION_CHANNEL_ID) != null) return
+        manager.createNotificationChannel(
+            NotificationChannel(NOTIFICATION_CHANNEL_ID, "Downloads", NotificationManager.IMPORTANCE_LOW)
+                .apply { description = "Shows while a video is downloading" }
+        )
+    }
+
+    private fun buildDownloadNotification(): android.app.Notification {
+        val active = DownloadStore.all(this).filter { it.status == "downloading" || it.status == "queued" }
+        val first = active.firstOrNull()
+        val title = first?.let { task ->
+            DownloadStore.cleanTitle(task.title)
+                .takeUnless { DownloadStore.isPlaceholderTitle(it) }
+                ?.take(60)
+        } ?: "Asghar Downloader"
+        val text = when {
+            active.isEmpty() -> "Downloading…"
+            active.size > 1 -> "Downloading ${active.size} videos…"
+            first != null && first.progress > 0 -> "Downloading · ${first.progress}%"
+            else -> "Downloading…"
+        }
+        return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .apply {
+                val p = first?.progress ?: 0
+                if (active.size == 1 && p > 0) setProgress(100, p.coerceIn(0, 100), false)
+            }
+            .build()
+    }
+
+    @Volatile
+    private var lastNotificationAt = 0L
+
+    private fun refreshForegroundNotification(force: Boolean = false) {
+        if (running.isEmpty()) return
+        val now = System.currentTimeMillis()
+        if (!force && now - lastNotificationAt < 800L) return
+        lastNotificationAt = now
+        runCatching {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            manager.notify(NOTIFICATION_ID, buildDownloadNotification())
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Must happen immediately for startForegroundService callers.
+        runCatching { goForeground() }
         val vpnHint = intent?.getBooleanExtra("VPN_ACTIVE", false) ?: false
         when (intent?.getStringExtra("ACTION")) {
             "PAUSE" -> pause(intent.getStringExtra("TASK_ID").orEmpty())
@@ -171,6 +281,7 @@ class DownloadService : Service() {
         // Register before the worker starts so a queued task can be paused immediately.
         val processId = "dl-$id"
         running[id] = processId
+        liveTasks.add(id)
         val workDir = DownloadStorage.createWorkDirectory(this, id)
 
         val thumbnail = if (LinkParser.detectPlatform(url) == "YouTube") LinkMetadataFetcher.youtubeThumbnail(url) else ""
@@ -190,6 +301,7 @@ class DownloadService : Service() {
         // from removing the resumed process from its map when it finishes exiting.
         val processId = "dl-$id-${System.nanoTime()}"
         running[id] = processId
+        liveTasks.add(id)
         DownloadStore.upsert(
             this,
             task.copy(
@@ -245,6 +357,16 @@ class DownloadService : Service() {
         // The real Android VPN state, never an intent hint or saved selection, decides the first
         // YouTube request. Selecting cookies is local; a connected VPN must not start anonymously.
         val vpnAtClick = if (youtube) isVpnActive(this) else false
+        // Keep the CPU awake while bytes are moving; with the screen off a
+        // sleeping phone otherwise stalls the transfer for minutes at a time.
+        val wakeLock = runCatching {
+            (getSystemService(Context.POWER_SERVICE) as? PowerManager)
+                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AsgharDownloader:download:$id")
+                ?.apply {
+                    setReferenceCounted(false)
+                    acquire(6L * 60L * 60L * 1000L)
+                }
+        }.getOrNull()
         var vpn = if (youtube) vpnAtClick else vpnHint || isVpnActive(this)
         val initialSelection = if (youtube && vpnAtClick) CookieProvider.forVpn(this, true) else CookieProvider.none()
         var youtubeSource = YoutubeCookieSource.NONE
@@ -446,7 +568,12 @@ class DownloadService : Service() {
                 running.remove(id, processId)
                 destroyTaskProcess(id, processId)
             }
-            if (running.isEmpty()) stopSelf()
+            liveTasks.remove(id)
+            runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
+            if (running.isEmpty()) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
     }
 
@@ -884,9 +1011,12 @@ class DownloadService : Service() {
         if (isFacebook && quality != "mp3") variants += true
         if (isFacebook) variants += false
         var restoredRuntime = false
+        var midTransferRetries = 0
         var lastFailure: PassFailure? = null
-        for (crawler in variants) {
+        var variantIndex = 0
+        while (variantIndex < variants.size) {
             if (!current() || paused()) return false
+            val crawler = variants[variantIndex]
             val seed = DownloadStore.get(this, id)
             try {
                 runPass(id, url, quality, workDir, processId, mode, seed?.downloadedBytes ?: 0L,
@@ -913,18 +1043,38 @@ class DownloadService : Service() {
                     } catch (retry: PassFailure) {
                         if (!current() || paused()) return false
                         lastFailure = retry
-                        if (retry.transferStarted || (seed?.downloadedBytes ?: 0L) > 0L) break
+                        if (retry.transferStarted || (seed?.downloadedBytes ?: 0L) > 0L) {
+                            if (isTransferRetryable(retry.message.orEmpty().lowercase()) && midTransferRetries < 2) {
+                                midTransferRetries++
+                                Log.w(TAG, "Transfer interrupted; resuming download (${midTransferRetries}/2)")
+                                runCatching { Thread.sleep(1_000L) }
+                                continue
+                            }
+                            break
+                        }
                         cleanupFailedPass(workDir, isResume)
                         continue
                     }
                 }
-                // A transfer that already started must never be restarted with
-                // a different request shape; resume stays with the user.
-                if (f.transferStarted || (seed?.downloadedBytes ?: 0L) > 0L) break
+                if (f.transferStarted || (seed?.downloadedBytes ?: 0L) > 0L) {
+                    // The connection dropped mid-transfer (another app took
+                    // the network, the server closed a slow download, ...).
+                    // yt-dlp already retried internally, so resume the same
+                    // file here (--continue keeps the .part) instead of
+                    // leaving the task failed exactly where it stopped.
+                    if (isTransferRetryable(msg) && midTransferRetries < 2) {
+                        midTransferRetries++
+                        Log.w(TAG, "Transfer interrupted; resuming download (${midTransferRetries}/2)")
+                        runCatching { Thread.sleep(1_000L) }
+                        continue
+                    }
+                    break
+                }
                 cleanupFailedPass(workDir, isResume)
                 // Only failures before the first byte can be fixed by trying
                 // another request shape. Definitive transfer errors stop here.
                 if (!isFacebookRetryable(msg)) break
+                variantIndex++
             }
         }
         val failure = lastFailure ?: return false
@@ -938,6 +1088,15 @@ class DownloadService : Service() {
             if (it.name != MODE_FILE && it.name != YoutubeResumeCache.ROUTE_FILE && it.name != YoutubeNetworkRoute.FILE) it.deleteRecursively()
         }
     }
+
+    /** True when a started transfer died from a dropped connection and a resumed pass can continue it. */
+    private fun isTransferRetryable(msg: String): Boolean =
+        msg.contains("connection abort") || msg.contains("connection reset") ||
+            msg.contains("connection closed") || msg.contains("timed out") ||
+            msg.contains("urlopen error") || msg.contains("unable to download") ||
+            msg.contains("network is unreachable") || msg.contains("name resolution") ||
+            msg.contains("unable to resolve host") || msg.contains("http error 502") ||
+            msg.contains("http error 503") || msg.contains("http error 504")
 
     /**
      * True when a Facebook failure happened during extraction (nothing was
@@ -1220,7 +1379,7 @@ class DownloadService : Service() {
                             val rate = parts.getOrNull(3)?.trim()?.toDoubleOrNull() ?: 0.0
                             val seconds = parts.getOrNull(4)?.trim()?.toDoubleOrNull()?.toInt()
                             if (platform == "Facebook" && !tracker.isMultiStream && seconds != null && seconds > 0)
-                                facebookEta = "~" + DownloadStore.formatEta(seconds)
+                                facebookEta = DownloadStore.formatEta(seconds)
                             val fileName = if (parts.size >= 6) {
                                 parts.subList(5, parts.size).joinToString("|").trim().takeIf { it.isNotBlank() && it != "NA" }?.let { File(it).name }
                             } else null
@@ -1275,9 +1434,7 @@ class DownloadService : Service() {
                     val bytesPerSec = speedToBytes(speed)
                     if (bytesPerSec > 0) {
                         val seconds = ((total - downloaded) / bytesPerSec).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                        if (platform == "Facebook" && seconds > 0)
-                            "~" + DownloadStore.formatEta(seconds)
-                        else DownloadStore.formatEta(seconds)
+                        DownloadStore.formatEta(seconds)
                     } else ""
                 } else facebookEta.orEmpty()
                 updateTask(
@@ -1289,7 +1446,7 @@ class DownloadService : Service() {
                     totalBytes = total,
                     speed = speed,
                     eta = eta,
-                    sizeLabel = if (total > 0) (if (approximate > 0L) "~" else "") + DownloadStore.formatBytes(total) else "",
+                    sizeLabel = if (total > 0) DownloadStore.formatBytes(total) else "",
                     error = if (transferStarted.get()) "" else null
                 )
             }
@@ -1750,5 +1907,7 @@ class DownloadService : Service() {
             thumbnailUrl = thumbnailUrl ?: old.thumbnailUrl,
             error = error ?: old.error
         ))
+        // Keep the foreground notification in step with the list (throttled inside).
+        refreshForegroundNotification(force = status != null && status != "downloading")
     }
 }

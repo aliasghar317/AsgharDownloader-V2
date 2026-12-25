@@ -206,7 +206,7 @@ def main():
     start_block = home_src[home_src.find("private fun startSelectedDownload"):]
     start_block = start_block[:start_block.find("\n    }")]
     check("the download screen is opened after the download starts",
-          "startService(intent)" in start_block and
+          "ContextCompat.startForegroundService(this, intent)" in start_block and
           "MyDownloadsActivity" in start_block, start_block[-300:])
 
     print("5e) the update button is on the home screen and starts the update at once")

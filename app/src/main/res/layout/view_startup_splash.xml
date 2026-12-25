@@ -8,23 +8,12 @@
     android:clickable="true"
     android:focusable="true">
 
-    <androidx.constraintlayout.widget.Guideline
-        android:id="@+id/logoCenter"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.47" />
-
     <ImageView
-        android:layout_width="180dp"
-        android:layout_height="180dp"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
         android:contentDescription="Asghar Downloader"
-        android:scaleType="fitCenter"
-        android:src="@drawable/splash_logo"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="@id/logoCenter"
-        app:layout_constraintBottom_toBottomOf="@id/logoCenter" />
+        android:scaleType="centerCrop"
+        android:src="@drawable/splash_logo" />
 
     <LinearLayout
         android:layout_width="0dp"

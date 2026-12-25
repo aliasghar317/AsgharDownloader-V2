@@ -558,6 +558,19 @@ class AsgharFacebookResolutionPP(PostProcessor):
         extractor = str(info.get('extractor_key') or info.get('extractor') or '')
         if not extractor.lower().startswith('facebook'):
             return [], info
+        # Page posts often arrive titled "<page name> - <real title>". The
+        # page name is metadata, not part of the title the user picked.
+        creator = (info.get('uploader') or info.get('creator') or info.get('channel') or '').strip()
+        title = info.get('title')
+        if creator and isinstance(title, str) and title.strip():
+            lowered = title.lower()
+            for separator in (' - ', ' | ', ' · ', ' • ', ' – ', ': '):
+                prefix = (creator + separator).lower()
+                if lowered.startswith(prefix):
+                    remainder = title[len(prefix):].strip()
+                    if remainder:
+                        info['title'] = remainder
+                    break
         # Some extractors return one playable URL directly, without a formats list.
         for fmt in (info.get('formats') or ([info] if info.get('url') else [])):
             if not isinstance(fmt, dict) or fmt.get('vcodec') == 'none':

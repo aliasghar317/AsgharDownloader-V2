@@ -318,4 +318,29 @@ assert 'GalleryThumbnailFixer.repairExistingVideos(this, force = true)' in activ
 layout_src = (root / 'app/src/main/res/layout/activity_platform_videos.xml').read_text(encoding='utf-8')
 assert 'btnRepairThumbs' in layout_src
 print('Codec-normalising repair + manual repair button OK')
+# Facebook page posts arrive titled "<page> - <real title>": the plugin
+# strips the uploader part using the extractor's own metadata.
+_pp = module.AsgharFacebookResolutionPP()
+_fb_info = {
+    'extractor_key': 'Facebook', 'uploader': 'My Page',
+    'title': 'My Page - Real Title Here', 'formats': [],
+}
+_pp.run(_fb_info)
+assert _fb_info['title'] == 'Real Title Here', _fb_info
+_fb_info2 = {
+    'extractor_key': 'Facebook', 'uploader': 'My Page',
+    'title': 'A Title Without Prefix', 'formats': [],
+}
+_pp.run(_fb_info2)
+assert _fb_info2['title'] == 'A Title Without Prefix', _fb_info2
+_other = {'extractor_key': 'Youtube', 'uploader': 'Chan', 'title': 'Chan - Song', 'formats': []}
+_pp.run(_other)
+assert _other['title'] == 'Chan - Song', _other
+print('Facebook title page-prefix stripping OK')
+
+splash_layout = (root / 'app/src/main/res/layout/view_startup_splash.xml').read_text(encoding='utf-8')
+assert 'scaleType="centerCrop"' in splash_layout and 'splash_logo' in splash_layout
+assert (root / 'app/src/main/res/drawable-nodpi/splash_logo.png').is_file()
+assert 'gold_open_btn_bg' in layout_src
+print('Full-screen splash photo + gold repair button OK')
 print('Facebook rescue, fast start and thumbnail fixes checked offline.')

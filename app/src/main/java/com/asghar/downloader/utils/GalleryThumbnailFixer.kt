@@ -235,14 +235,9 @@ object GalleryThumbnailFixer {
             val createdMuxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             muxer = createdMuxer
             runCatching {
-                val retriever = MediaMetadataRetriever()
-                try {
-                    retriever.setDataSource(context, uri)
-                    val rotation = retriever.extractMetadata("rotation")
-                        ?.toIntOrNull() ?: 0
+                if (sourceFormat.containsKey("rotation")) {
+                    val rotation = sourceFormat.getInteger("rotation")
                     if (rotation != 0) createdMuxer.setOrientationHint(rotation)
-                } finally {
-                    runCatching { retriever.release() }
                 }
             }
             videoExtractor.selectTrack(videoTrack)

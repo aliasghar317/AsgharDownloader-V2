@@ -41,12 +41,15 @@ object GalleryThumbnailFixer {
     private const val PREFS = "asghar_gallery_fixer"
     private const val KEY_LAST_REPAIR = "last_repair"
     private const val KEY_FAILED = "failed_uris"
+    private const val KEY_REPUBLISHED = "republished_files"
+    private const val MAX_CODEC_TRANSCODE_US = 90L * 60L * 1_000_000L
     // Mirrors DownloadStorage's published folders.
     private const val ROOT = "AsgharDownloader"
     private const val VIDEO_DIR = "Video"
     private val repairRunning = AtomicBoolean(false)
     private val audioExtensions = setOf("mp3", "m4a", "aac", "opus", "ogg", "flac", "wav")
     private val videoExtensions = setOf("mp4", "mkv", "webm", "mov", "3gp", "avi", "mpg", "mpeg", "ts", "m4v")
+    private val goodVideoMimes = setOf("video/avc", "video/hevc")
 
     private class Probe(val firstLuminance: Double, val firstBrightUs: Long?, val durationUs: Long)
 
@@ -175,7 +178,7 @@ object GalleryThumbnailFixer {
      * frame before [dropUntilUs] (the first bright frame), and copies the
      * audio from the same point. Returns false on any failure.
      */
-    private fun transcodeDroppingDarkIntro(context: Context, uri: Uri, dropUntilUs: Long, output: File): Boolean {
+    private fun transcodeDroppingDarkIntro(context: Context, uri: Uri, dropUntilUs: Long, output: File, wallClockMs: Long = 10L * 60L * 1000L): Boolean {
         var decoder: MediaCodec? = null
         var encoder: MediaCodec? = null
         var extractor: MediaExtractor? = null
@@ -265,7 +268,7 @@ object GalleryThumbnailFixer {
             val decoderInfo = MediaCodec.BufferInfo()
             val encoderInfo = MediaCodec.BufferInfo()
             val audioBuffer = ByteBuffer.allocate(1024 * 1024)
-            val deadlineMs = System.currentTimeMillis() + 10L * 60L * 1000L
+            val deadlineMs = System.currentTimeMillis() + wallClockMs
             while (!encoderEos) {
                 if (System.currentTimeMillis() > deadlineMs) {
                     Log.w(TAG, "Transcode timed out for ${output.name}")
@@ -368,28 +371,95 @@ object GalleryThumbnailFixer {
         return success
     }
 
+    /** MIME type of the first video track, or null when it cannot be read. */
+    private fun videoMime(context: Context, uri: Uri): String? {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, uri, null)
+            var mime: String? = null
+            for (i in 0 until extractor.trackCount) {
+                val candidate = extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue
+                if (candidate.startsWith("video/")) {
+                    mime = candidate
+                    break
+                }
+            }
+            mime
+        } catch (e: Throwable) {
+            null
+        } finally {
+            runCatching { extractor.release() }
+        }
+    }
+
+    private fun copyUriToFile(context: Context, uri: Uri, target: File): Boolean {
+        return try {
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { out -> input.copyTo(out) }
+            } ?: 0L
+            copied > 0L && target.isFile && target.length() > 0L
+        } catch (e: Throwable) {
+            Log.w(TAG, "Copy failed for $uri: ${e.message}")
+            false
+        }
+    }
+
     /**
-     * One background pass over the already-downloaded videos: every file
-     * whose first frame is dark gets the same fix and is published again,
-     * so the gallery rebuilds its thumbnail from the bright first frame.
-     * Runs at most once every [REPAIR_INTERVAL_MS] and only while the
-     * engine is idle.
+     * Re-encodes a video whose codec gallery thumbnailers often cannot read
+     * (VP9/AV1/...) to H.264 MP4, dropping the dark opening when there is one.
      */
-    fun repairExistingVideos(context: Context) {
+    private fun transcodeToAvc(context: Context, input: File, probe: Probe): File? {
+        if (probe.durationUs > MAX_CODEC_TRANSCODE_US) return null
+        val dropUntil = if (probe.firstLuminance >= BRIGHT_LUMINANCE) 0L else (probe.firstBrightUs ?: 0L)
+        val parent = input.parentFile ?: context.cacheDir
+        val output = File(parent, input.nameWithoutExtension + ".gfix.mp4")
+        val wallClockMs = (probe.durationUs / 1_000_000L * 1_500L)
+            .coerceIn(10L * 60L * 1000L, 60L * 60L * 1000L)
+        return if (transcodeDroppingDarkIntro(context, Uri.fromFile(input), dropUntil, output, wallClockMs)) output else null
+    }
+
+    /**
+     * Background pass over the already-downloaded videos: dark first frames
+     * are cut, codecs gallery thumbnailers cannot read are re-encoded to
+     * H.264, and the rest are re-published once so the gallery drops its
+     * cached black thumbnail and builds a new one. Throttled unless forced.
+     */
+    fun repairExistingVideos(context: Context, force: Boolean = false, onDone: ((String) -> Unit)? = null) {
         val app = context.applicationContext
-        if (!repairRunning.compareAndSet(false, true)) return
+        if (!repairRunning.compareAndSet(false, true)) {
+            onDone?.invoke("Thumbnail repair is already running")
+            return
+        }
         Thread {
+            var summary = "Thumbnail repair finished"
+            var ranPass = false
             try {
                 val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 val now = System.currentTimeMillis()
-                if (now - prefs.getLong(KEY_LAST_REPAIR, 0L) < REPAIR_INTERVAL_MS) return@Thread
-                if (!waitForEngineIdle(5L * 60L * 1000L)) return@Thread
-                repairLibrary(app, prefs)
-                prefs.edit().putLong(KEY_LAST_REPAIR, System.currentTimeMillis()).apply()
+                if (!force && now - prefs.getLong(KEY_LAST_REPAIR, 0L) < REPAIR_INTERVAL_MS) {
+                    summary = "Thumbnail repair already done recently"
+                    return@Thread
+                }
+                if (!waitForEngineIdle(5L * 60L * 1000L)) {
+                    summary = "Thumbnail repair postponed: a download is running"
+                    return@Thread
+                }
+                summary = repairLibrary(app, prefs, force)
+                ranPass = true
             } catch (e: Throwable) {
                 Log.w(TAG, "Library thumbnail repair failed", e)
+                summary = "Thumbnail repair failed: ${e.message ?: "unknown error"}"
             } finally {
+                if (ranPass) {
+                    runCatching {
+                        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                            .edit().putLong(KEY_LAST_REPAIR, System.currentTimeMillis()).apply()
+                    }
+                }
                 repairRunning.set(false)
+                if (onDone != null) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post { onDone(summary) }
+                }
             }
         }.apply { isDaemon = true; name = "gallery-repair" }.start()
     }
@@ -403,32 +473,41 @@ object GalleryThumbnailFixer {
         return true
     }
 
-    private fun repairLibrary(app: Context, prefs: SharedPreferences) {
+    private fun repairLibrary(app: Context, prefs: SharedPreferences, force: Boolean): String {
         publishPending(app)
         val failed = (prefs.getStringSet(KEY_FAILED, emptySet()) ?: emptySet()).toMutableSet()
+        val republished = (prefs.getStringSet(KEY_REPUBLISHED, emptySet()) ?: emptySet()).toMutableSet()
+        if (force) failed.clear()
         val resolver = app.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val relativePath = "${android.os.Environment.DIRECTORY_DOWNLOADS}/$ROOT/$VIDEO_DIR"
-        val rows = mutableListOf<Pair<Uri, String>>()
+        val rows = mutableListOf<Triple<Uri, String, Long>>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME)
+            val projection = arrayOf(
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE
+            )
             resolver.query(
                 collection, projection,
                 "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("$relativePath/%"), null
             )?.use { cursor ->
                 val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                 val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
                 while (cursor.moveToNext()) {
                     val name = cursor.getString(nameColumn) ?: continue
                     if (File(name).extension.lowercase() !in videoExtensions) continue
-                    rows.add(ContentUris.withAppendedId(collection, cursor.getLong(idColumn)) to name)
+                    val size = if (cursor.isNull(sizeColumn)) 0L else cursor.getLong(sizeColumn)
+                    rows.add(Triple(ContentUris.withAppendedId(collection, cursor.getLong(idColumn)), name, size))
                 }
             }
         } else {
             val projection = arrayOf(
                 MediaStore.MediaColumns._ID,
                 MediaStore.MediaColumns.DISPLAY_NAME,
-                MediaStore.MediaColumns.DATA
+                MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.SIZE
             )
             resolver.query(
                 collection, projection,
@@ -436,64 +515,104 @@ object GalleryThumbnailFixer {
             )?.use { cursor ->
                 val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                 val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
                 while (cursor.moveToNext()) {
                     val name = cursor.getString(nameColumn) ?: continue
                     if (File(name).extension.lowercase() !in videoExtensions) continue
-                    rows.add(ContentUris.withAppendedId(collection, cursor.getLong(idColumn)) to name)
+                    val size = if (cursor.isNull(sizeColumn)) 0L else cursor.getLong(sizeColumn)
+                    rows.add(Triple(ContentUris.withAppendedId(collection, cursor.getLong(idColumn)), name, size))
                 }
             }
         }
-        Log.i(TAG, "Checking ${rows.size} published videos for dark first frames")
+        var fixedCount = 0
+        var refreshedCount = 0
+        var okCount = 0
+        var failedCount = 0
+        Log.i(TAG, "Checking ${rows.size} published videos for gallery thumbnails")
         val dir = File(app.cacheDir, "galleryfix").apply { mkdirs() }
         dir.listFiles()?.forEach { existing -> if (existing.isFile) existing.delete() }
-        for ((uri, name) in rows) {
+        for ((uri, name, size) in rows) {
             try {
-                if (failed.contains(uri.toString())) continue
-                if (!waitForEngineIdle(2L * 60L * 1000L)) break
-                if (firstFrameLuminance(app, uri) >= BRIGHT_LUMINANCE) continue
-                Log.i(TAG, "Repairing $name: its first frame is dark")
-                val temp = File(dir, name)
-                val copied = resolver.openInputStream(uri)?.use { input ->
-                    temp.outputStream().use { out -> input.copyTo(out) }
-                } ?: 0L
-                if (copied <= 0L || !temp.isFile) {
-                    temp.delete()
-                    failed.add(uri.toString())
+                val mime = videoMime(app, uri)
+                val needsCodec = mime != null && mime !in goodVideoMimes
+                val dark = firstFrameLuminance(app, uri) < BRIGHT_LUMINANCE
+                if (!needsCodec && !dark) {
+                    val marker = "$name|$size"
+                    if (republished.contains(marker)) {
+                        okCount++
+                        continue
+                    }
+                    // Codec and first frame are fine, so a black gallery tile
+                    // can only be the gallery's cached thumbnail: publish the
+                    // same bytes again under a fresh MediaStore entry.
+                    if (failed.contains(uri.toString()) && !force) { failedCount++; continue }
+                    val temp = File(dir, name)
+                    if (!copyUriToFile(app, uri, temp)) {
+                        temp.delete(); failed.add(uri.toString()); failedCount++; continue
+                    }
+                    val tempSize = temp.length()
+                    val newUri = runCatching { DownloadStorage.publishDownloadedFile(app, temp) }.getOrNull()
+                    if (newUri != null) {
+                        runCatching { resolver.delete(uri, null, null) }
+                        val newName = DownloadStorage.displayName(app, newUri.toString()).ifBlank { publishName(temp) }
+                        republished.add("$newName|$tempSize")
+                        refreshedCount++
+                    } else {
+                        temp.delete(); failed.add(uri.toString()); failedCount++
+                    }
                     continue
                 }
-                val fixed = ensureBrightFirstFrame(app, temp)
-                if (fixed.absolutePath == temp.absolutePath) {
-                    failed.add(uri.toString())
-                    temp.delete()
-                    continue
+                if (failed.contains(uri.toString()) && !force) { failedCount++; continue }
+                if (!waitForEngineIdle(2L * 60L * 1000L)) break
+                Log.i(TAG, "Repairing $name: codec=$mime dark=$dark")
+                val temp = File(dir, name)
+                if (!copyUriToFile(app, uri, temp)) {
+                    temp.delete(); failed.add(uri.toString()); failedCount++; continue
+                }
+                val fixed: File? = if (needsCodec) {
+                    transcodeToAvc(app, temp, probe(app, Uri.fromFile(temp)))
+                } else {
+                    ensureBrightFirstFrame(app, temp).takeIf { it.absolutePath != temp.absolutePath }
+                }
+                if (fixed == null) {
+                    failed.add(uri.toString()); failedCount++; temp.delete(); continue
                 }
                 val clean = File(dir, File(name).nameWithoutExtension + ".mp4")
                 val publishFile = if (fixed.absolutePath != clean.absolutePath) {
                     if (clean.exists()) clean.delete()
                     if (fixed.renameTo(clean) && clean.exists()) clean else fixed
                 } else fixed
+                val publishSize = publishFile.length()
                 val newUri = runCatching { DownloadStorage.publishDownloadedFile(app, publishFile) }.getOrNull()
                 if (newUri != null) {
                     runCatching { resolver.delete(uri, null, null) }
-                    if (temp.exists() && temp.absolutePath != publishFile.absolutePath) temp.delete()
+                    val newName = DownloadStorage.displayName(app, newUri.toString()).ifBlank { publishFile.name }
+                    republished.add("$newName|$publishSize")
+                    failed.remove(uri.toString())
+                    fixedCount++
                     Log.i(TAG, "Repaired $name for the gallery")
                 } else {
-                    // Keep the fixed copy; a later run publishes it.
                     val pendingDir = File(app.cacheDir, "galleryfix-pending").apply { mkdirs() }
                     val pending = File(pendingDir, publishFile.name)
                     if (publishFile.absolutePath != pending.absolutePath) {
                         publishFile.copyTo(pending, overwrite = true)
                         publishFile.delete()
                     }
-                    failed.add(uri.toString())
+                    failed.add(uri.toString()); failedCount++
                 }
+                if (temp.exists() && temp.absolutePath != publishFile.absolutePath) temp.delete()
             } catch (e: Throwable) {
                 Log.w(TAG, "Repair of $name failed: ${e.message}")
-                failed.add(uri.toString())
+                failed.add(uri.toString()); failedCount++
             }
         }
-        prefs.edit().putStringSet(KEY_FAILED, failed).apply()
+        prefs.edit().putStringSet(KEY_FAILED, failed).putStringSet(KEY_REPUBLISHED, republished).apply()
+        val summary = "Checked ${rows.size} videos: $fixedCount fixed, $refreshedCount thumbnails refreshed, $okCount already OK, $failedCount failed"
+        Log.i(TAG, summary)
+        return summary
     }
+
+    private fun publishName(file: File): String = file.name
 
     private fun publishPending(app: Context) {
         val pendingDir = File(app.cacheDir, "galleryfix-pending")

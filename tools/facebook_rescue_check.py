@@ -303,4 +303,19 @@ assert _rescued['formats'][0]['url'].endswith('hd.mp4?oh=1'), _rescued
 assert _rescued['title'] == 'Some Title', _rescued
 assert _fake.requested[0] == 'https://www.facebook.com/watch/?v=42', _fake.requested
 print('Facebook rescue variants (login trigger + mbasic/watch fallback) OK')
+# Stronger library repair: codec normalisation to H.264 + one forced
+# re-publish so the gallery drops cached black thumbnails. Manual button.
+for needle in (
+    'fun transcodeToAvc(',
+    'private fun videoMime(',
+    'KEY_REPUBLISHED',
+    'goodVideoMimes',
+):
+    assert needle in fixer, f'missing in GalleryThumbnailFixer: {needle}'
+activity_src = (root / 'app/src/main/java/com/asghar/downloader/PlatformVideosActivity.kt').read_text(encoding='utf-8')
+assert 'btnRepairThumbs' in activity_src
+assert 'GalleryThumbnailFixer.repairExistingVideos(this, force = true)' in activity_src
+layout_src = (root / 'app/src/main/res/layout/activity_platform_videos.xml').read_text(encoding='utf-8')
+assert 'btnRepairThumbs' in layout_src
+print('Codec-normalising repair + manual repair button OK')
 print('Facebook rescue, fast start and thumbnail fixes checked offline.')

@@ -97,19 +97,30 @@ assert recovered['title'] == 'recovered', recovered
 print('crawler retry success path OK')
 
 
-# Definitive failures (login required) must pass through untouched.
+# Login-walled failures get the rescue chain too: when the crawler page
+# still carries og:video, the public post is recovered instead of failing.
 def fake_login(self, url, video_id):
     raise ExtractorError('Login required. ...', expected=True)
 
 
 FacebookIE._extract_from_url = fake_login
 module.install_facebook_rescue()
+rescued_login = make_ie()._extract_from_url('https://www.facebook.com/watch/?v=9', '9')
+assert rescued_login['formats'][0]['format_id'] == 'og_hd', rescued_login
+print('login-required rescued via crawler og OK')
+
+
+# ...and when the crawler finds nothing either (a genuinely private post),
+# the original login error is the one that propagates.
+FacebookIE._extract_from_url = fake_login
+module.install_facebook_rescue()
 try:
-    make_ie()._extract_from_url('https://www.facebook.com/watch/?v=9', '9')
+    make_ie(page='<html><head><title>Log in</title></head></html>')._extract_from_url(
+        'https://www.facebook.com/watch/?v=9', '9')
     raise AssertionError('login-required error should have propagated')
 except ExtractorError as error:
     assert 'Login required' in str(error)
-print('login-required passthrough OK')
+print('login-required passthrough when crawler is empty OK')
 
 
 # If every rescue avenue is empty, the original 'No video found' error wins.
@@ -252,4 +263,44 @@ assert 'ensureBrightFirstFrame(this, fileToPublish)' in service, 'service does n
 main_src_now = (root / 'app/src/main/java/com/asghar/downloader/MainActivity.kt').read_text(encoding='utf-8')
 assert 'GalleryThumbnailFixer.repairExistingVideos(this)' in main_src_now
 print('Gallery first-frame fix + library repair + auto-update wait OK')
+# Broader rescue trigger + page variants (www / mbasic / clean watch link).
+for _msg, _expected in (
+    ('No video found', True),
+    ('This video is age-restricted and requires authentication', True),
+    ('Login required to view this video', True),
+    ('This video is unavailable', True),
+    ('Unable to download webpage: HTTP Error 403', False),
+    ('Connection timed out', False),
+):
+    assert module.fb_rescue_worthy(_msg) is _expected, _msg
+assert module.fb_rescue_urls('https://www.facebook.com/reel/1234567890123', '1234567890123') == [
+    'https://www.facebook.com/reel/1234567890123',
+    'https://mbasic.facebook.com/reel/1234567890123',
+    'https://www.facebook.com/watch/?v=1234567890123',
+]
+assert module.fb_rescue_urls('https://fb.watch/abcXYZ/', 'abcXYZ') == ['https://fb.watch/abcXYZ/']
+
+
+class _FakeExtractor:
+    def __init__(self, pages):
+        self._pages = pages
+        self.requested = []
+
+    def _download_webpage(self, url, video_id, headers=None):
+        self.requested.append(url)
+        return self._pages[url]
+
+
+_page = (
+    '<meta property="og:video:quality" content="hd">'
+    '<meta property="og:video" content="https://video.xx.fbcdn.net/v/hd.mp4?oh=1">'
+    '<meta property="og:title" content="Some Title | Facebook">'
+)
+_fake = _FakeExtractor({'https://mbasic.facebook.com/watch/?v=42': _page})
+_rescued = module.fb_crawler_info(_fake, 'https://www.facebook.com/watch/?v=42', '42')
+assert _rescued is not None, _fake.requested
+assert _rescued['formats'][0]['url'].endswith('hd.mp4?oh=1'), _rescued
+assert _rescued['title'] == 'Some Title', _rescued
+assert _fake.requested[0] == 'https://www.facebook.com/watch/?v=42', _fake.requested
+print('Facebook rescue variants (login trigger + mbasic/watch fallback) OK')
 print('Facebook rescue, fast start and thumbnail fixes checked offline.')

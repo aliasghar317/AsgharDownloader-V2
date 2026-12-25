@@ -381,16 +381,36 @@ def fb_meta_pairs(webpage):
             yield prop.lower(), attrs['content']
 
 
-def fb_crawler_info(extractor, url, video_id):
-    """Last resort for posts where Facebook sends no playable data to browsers.
+FB_RESCUE_MARKERS = (
+    'no video found', 'login required', 'log in to', 'must log in',
+    'requires authentication', 'age-restricted', 'age restricted',
+    'video unavailable', 'is not available', 'unavailable',
+    'video is private', 'this post is private',
+)
 
-    Facebook's own crawler page still carries og:video stream URLs even when
-    the logged-out browser page contains no VideoConfig at all. A progressive
-    MP4 from there is far better than failing a public video outright.
-    """
-    webpage = extractor._download_webpage(
-        url.replace('://m.facebook.com/', '://www.facebook.com/'), video_id,
-        headers={'User-Agent': FB_CRAWLER_UA})
+
+def fb_rescue_worthy(message):
+    """True when Facebook refused the page in a way the crawler may bypass."""
+    text = (message or '').lower()
+    return any(marker in text for marker in FB_RESCUE_MARKERS)
+
+
+def fb_rescue_urls(url, video_id):
+    """Page addresses worth asking Facebook's crawler for, best first."""
+    urls = []
+    primary = url.replace('://m.facebook.com/', '://www.facebook.com/')
+    urls.append(primary)
+    mbasic = re.sub(r'://(?:www|m)\.facebook\.com/', '://mbasic.facebook.com/', url)
+    if mbasic not in urls:
+        urls.append(mbasic)
+    if video_id and str(video_id).isdigit():
+        watch = 'https://www.facebook.com/watch/?v=%s' % video_id
+        if watch not in urls:
+            urls.append(watch)
+    return urls
+
+
+def _fb_info_from_page(webpage, url, video_id):
     streams = []
     seen = set()
     pending_quality = None
@@ -443,14 +463,36 @@ def fb_crawler_info(extractor, url, video_id):
     }
 
 
+def fb_crawler_info(extractor, url, video_id):
+    """Last resort for posts where Facebook sends no playable data to browsers.
+
+    Facebook's own crawler page still carries og:video stream URLs even when
+    the logged-out browser page contains no VideoConfig at all. The mbasic
+    page and the clean watch address are tried as well: for many public
+    posts one of them still carries the stream while the others are walled.
+    A progressive MP4 from there is far better than failing a public video.
+    """
+    for variant in fb_rescue_urls(url, video_id):
+        try:
+            webpage = extractor._download_webpage(
+                variant, video_id, headers={'User-Agent': FB_CRAWLER_UA})
+        except Exception:
+            continue
+        info = _fb_info_from_page(webpage, url, video_id)
+        if info:
+            return info
+    return None
+
+
 def install_facebook_rescue():
     """Retry an empty Facebook extraction as Facebook's crawler, then via og:video.
 
     yt-dlp's Facebook extractor first parses the logged-out page and then a
     second 'tahoe' endpoint. For some public posts both come back without any
     playable data and it raises 'No video found...' even though the video is
-    reachable. This wrapper only changes behaviour for that exact failure;
-    every other result (success, login-required, age gate) passes through.
+    reachable. This wrapper only changes behaviour for those failures;
+    every other result passes through unchanged, and when the crawler also
+    finds nothing the original error is raised again.
     """
     try:
         from yt_dlp.extractor.facebook import FacebookIE
@@ -475,14 +517,14 @@ def install_facebook_rescue():
             return original(self, url, video_id)
         except ExtractorError as error:
             first_error = error
-            if 'No video found' not in str(error):
+            if not fb_rescue_worthy(str(error)):
                 raise
         print('ASGHAR_FB_RESCUE:crawler_retry', flush=True)
         self._asghar_crawler_ua = True
         try:
             return original(self, url, video_id)
         except ExtractorError as error:
-            if 'No video found' not in str(error):
+            if not fb_rescue_worthy(str(error)):
                 raise
         finally:
             self._asghar_crawler_ua = False

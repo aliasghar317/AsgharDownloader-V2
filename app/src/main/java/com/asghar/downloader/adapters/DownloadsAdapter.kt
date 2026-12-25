@@ -516,6 +516,9 @@ class DownloadsAdapter(
             view.setImageBitmap(cached)
             return
         }
+        // Recycled rows must not keep showing the previous video's picture
+        // (or an old black frame) while this one loads.
+        view.setImageDrawable(null)
         val youtube = ThumbnailCache.isYoutubeThumbnail(remote)
         if (!youtube) {
             thumbExecutor.execute {

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import pathlib
 import shlex
 import subprocess
@@ -359,6 +360,144 @@ class AsgharNoAdWaitPP(PostProcessor):
                     except OSError:
                         pass
         return [], info
+
+
+FB_CRAWLER_UA = 'facebookexternalhit/1.1'
+
+
+def fb_meta_pairs(webpage):
+    """Yield (property, content) for every meta tag, whatever the attribute order."""
+    for tag in re.findall(r'<meta\b[^>]*>', webpage or '', re.IGNORECASE):
+        attrs = {}
+        for match in re.finditer(r'([\w:-]+)\s*=\s*["\']([^"\']*)["\']', tag):
+            attrs[match.group(1).lower()] = match.group(2)
+        prop = attrs.get('property') or attrs.get('name')
+        if prop and attrs.get('content'):
+            yield prop.lower(), attrs['content']
+
+
+def fb_crawler_info(extractor, url, video_id):
+    """Last resort for posts where Facebook sends no playable data to browsers.
+
+    Facebook's own crawler page still carries og:video stream URLs even when
+    the logged-out browser page contains no VideoConfig at all. A progressive
+    MP4 from there is far better than failing a public video outright.
+    """
+    webpage = extractor._download_webpage(
+        url.replace('://m.facebook.com/', '://www.facebook.com/'), video_id,
+        headers={'User-Agent': FB_CRAWLER_UA})
+    streams = []
+    seen = set()
+    pending_quality = None
+    meta = {}
+    for prop, content in fb_meta_pairs(webpage):
+        meta.setdefault(prop, content)
+        if prop == 'og:video:quality':
+            pending_quality = content.strip().lower()
+        elif prop in ('og:video', 'og:video:url', 'og:video:secure_url', 'twitter:player:stream'):
+            stream_url = content.strip()
+            quality = pending_quality
+            pending_quality = None
+            path = stream_url.split('?', 1)[0].lower()
+            if not stream_url.startswith(('http://', 'https://')) or '.mp4' not in path:
+                continue
+            if stream_url in seen:
+                continue
+            seen.add(stream_url)
+            streams.append((quality, stream_url))
+    if not streams:
+        return None
+    streams.sort(key=lambda item: 0 if item[0] == 'hd' else 1)
+    quality, stream_url = streams[0]
+    title = re.sub(r'\s*\|\s*Facebook\s*$', '', meta.get('og:title') or meta.get('twitter:title') or '')
+    thumbnail = meta.get('og:image') or meta.get('twitter:image')
+    if thumbnail and not re.search(r'\.(?:jpg|png)', thumbnail):
+        thumbnail = None
+    duration = None
+    raw_duration = meta.get('og:video:duration')
+    if raw_duration:
+        try:
+            duration = float(raw_duration)
+        except ValueError:
+            duration = None
+    print('ASGHAR_FB_RESCUE:og_video', flush=True)
+    return {
+        'id': video_id,
+        'title': title.strip() or f'Facebook video #{video_id}',
+        'ext': 'mp4',
+        'webpage_url': url,
+        'duration': duration,
+        'thumbnail': thumbnail,
+        'formats': [{
+            'format_id': 'og_hd' if quality == 'hd' else 'og_sd',
+            'url': stream_url,
+            'ext': 'mp4',
+            'protocol': 'https',
+            'quality': 1 if quality == 'hd' else 0,
+        }],
+    }
+
+
+def install_facebook_rescue():
+    """Retry an empty Facebook extraction as Facebook's crawler, then via og:video.
+
+    yt-dlp's Facebook extractor first parses the logged-out page and then a
+    second 'tahoe' endpoint. For some public posts both come back without any
+    playable data and it raises 'No video found...' even though the video is
+    reachable. This wrapper only changes behaviour for that exact failure;
+    every other result (success, login-required, age gate) passes through.
+    """
+    try:
+        from yt_dlp.extractor.facebook import FacebookIE
+        from yt_dlp.utils import ExtractorError
+    except Exception:
+        return
+    original = getattr(FacebookIE, '_extract_from_url', None)
+    if not original or getattr(original, '_asghar_fb_rescue', False):
+        return
+    original_create = FacebookIE._create_request
+
+    def _create_request(self, url_or_request, data=None, headers=None, query=None, extensions=None):
+        if getattr(self, '_asghar_crawler_ua', False):
+            headers = dict(headers or {})
+            headers['User-Agent'] = FB_CRAWLER_UA
+        return original_create(
+            self, url_or_request, data=data, headers=headers,
+            query=query, extensions=extensions)
+
+    def _extract_from_url(self, url, video_id):
+        try:
+            return original(self, url, video_id)
+        except ExtractorError as error:
+            first_error = error
+            if 'No video found' not in str(error):
+                raise
+        print('ASGHAR_FB_RESCUE:crawler_retry', flush=True)
+        self._asghar_crawler_ua = True
+        try:
+            return original(self, url, video_id)
+        except ExtractorError as error:
+            if 'No video found' not in str(error):
+                raise
+        finally:
+            self._asghar_crawler_ua = False
+        try:
+            info = fb_crawler_info(self, url, video_id)
+        except Exception:
+            info = None
+        if info:
+            return info
+        raise first_error
+
+    _extract_from_url._asghar_fb_rescue = True
+    FacebookIE._create_request = _create_request
+    FacebookIE._extract_from_url = _extract_from_url
+
+
+try:
+    install_facebook_rescue()
+except Exception:
+    pass
 
 
 class AsgharFacebookResolutionPP(PostProcessor):

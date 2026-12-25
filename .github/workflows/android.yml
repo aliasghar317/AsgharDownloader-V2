@@ -98,6 +98,9 @@ jobs:
     - name: Check Facebook portrait and quality selection
       run: python3 tools/facebook_video_quality_check.py
 
+    - name: Check Facebook no-video rescue, fast start and thumbnails
+      run: python3 tools/facebook_rescue_check.py
+
     - name: Check share-to-paste and download confirmation
       run: python3 tools/share_paste_check.py
 

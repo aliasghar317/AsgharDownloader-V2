@@ -101,7 +101,7 @@ def main():
     check('a physical route explicitly disables default/inherited proxies',
           'if (usePhysicalRoute) {' in request and 'request.addOption("--proxy=")' in request and
           request.index('request.addOption("--proxy=")') < request.index('YoutubeNetworkRoute.defaultProxy(this)') and
-          'cookieFile, usePhysicalRoute)' in run_pass and 'usePhysicalRoute: Boolean = false' in service)
+          'cookieFile, usePhysicalRoute, facebookCrawler)' in run_pass and 'usePhysicalRoute: Boolean = false' in service)
     check('stale routes cannot silently bypass the VPN', 'throw IllegalStateException("Cannot clear previous network route")' in run_pass)
     check('a missing plugin is never a download failure', 'if (pluginDir != null && cookieFile == null)' in request and
           'throw' not in between(request, 'if (pluginDir != null && cookieFile == null)', 'request.addOption("--add-header"'))

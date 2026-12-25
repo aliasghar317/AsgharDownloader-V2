@@ -14,6 +14,7 @@ import com.asghar.downloader.utils.DownloadStorage
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.LinkMetadataFetcher
 import com.asghar.downloader.utils.LinkParser
+import com.asghar.downloader.utils.ThumbnailCache
 import com.asghar.downloader.utils.YoutubeCookieRoutes
 import com.asghar.downloader.utils.YoutubeCookieSource
 import com.asghar.downloader.utils.YoutubeCookieVerification
@@ -106,6 +107,11 @@ class DownloadService : Service() {
         private val INFO_RE = Regex("""ASGHAR_INFO:([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^|\r\n]*)\|([^\r\n]*)""")
         private const val STARTING_TITLE = "Starting…"
         private const val TIMEOUT_MARK = "ASGHAR_TIMEOUT"
+        // Facebook extraction can legitimately need two page downloads plus
+        // the plugin rescue; the generic 30s start watchdog kills slow but
+        // healthy extractions on mobile data. 60s gives them room while
+        // still failing a truly stuck request.
+        private const val FACEBOOK_START_TIMEOUT_MS = 60_000L
         private const val VPN_CHANGED_MARK = "ASGHAR_VPN_CHANGED"
         private const val COOKIE_HANDOFF_MARK = "ASGHAR_COOKIE_HANDOFF"
         private const val MODE_FILE = ".asghar_mode"
@@ -361,6 +367,23 @@ class DownloadService : Service() {
                 if (target.absolutePath != output.absolutePath && output.renameTo(target)) fileToPublish = target
             }
             val published = DownloadStorage.publishDownloadedFile(this, fileToPublish)
+            if (platform != "YouTube" && quality != "mp3") {
+                // Make the list thumbnail now, from a real frame of the file.
+                // Facebook's stored thumbnail URL is signed and stops working
+                // after a while, and its videos often fade in from black -
+                // a frame picked here (not the first seconds) keeps the
+                // Facebook list looking like the YouTube one. Best effort:
+                // a failure here never fails the finished download.
+                runCatching {
+                    val publishedPath = published?.toString().orEmpty()
+                    // Only when the download produced no remote thumbnail at
+                    // all: a real poster stays preferred, and the fixed
+                    // frame fallback in the lists covers expiring URLs later.
+                    if (DownloadStore.get(this, id)?.thumbnailUrl.isNullOrBlank() && publishedPath.isNotBlank()) {
+                        ThumbnailCache.loadLocal(this, publishedPath)?.let { ThumbnailCache.put(this, publishedPath, it) }
+                    }
+                }
+            }
             if (youtube) {
                 youtubeRun?.commitIfChanged()
                 youtubeRun?.selection?.let { selection ->
@@ -849,36 +872,86 @@ class DownloadService : Service() {
     ): Boolean {
         val mode = "normal"
         runCatching { File(workDir, MODE_FILE).writeText(mode) }
-        val seed = DownloadStore.get(this, id)
-        try {
-            runPass(id, url, quality, workDir, processId, mode, seed?.downloadedBytes ?: 0L,
-                seed?.totalBytes ?: 0L, current, NO_COOKIES)
-            return true
-        } catch (f: PassFailure) {
+        val platform = LinkParser.detectPlatform(url)
+        val isFacebook = platform == "Facebook"
+        // Facebook sometimes answers the first request without any playable
+        // data ("No video found") although the post is public. The plugin
+        // already retries inside the same process; this is the outer safety
+        // net: a pass as Facebook's own crawler, then one plain retry for a
+        // transient network failure. The normal working path is unchanged
+        // and is never slowed down by these extra passes.
+        val variants = mutableListOf(false)
+        if (isFacebook && quality != "mp3") variants += true
+        if (isFacebook) variants += false
+        var restoredRuntime = false
+        var lastFailure: PassFailure? = null
+        for (crawler in variants) {
             if (!current() || paused()) return false
-            val msg = f.message.orEmpty().lowercase()
-            val runtimeCorruption = !f.transferStarted && (msg.contains("zipimport") || msg.contains("bad local file header") ||
-                msg.contains("zipimporterror") || msg.contains("can't find '__main__'"))
-            if (runtimeCorruption) {
-                Log.w(TAG, "Runtime archive corrupted; restoring bundled engine and retrying pass immediately")
-                YoutubeDLManager.forceRestoreBundled(this)
-                try {
-                    runPass(id, url, quality, workDir, processId, mode, seed?.downloadedBytes ?: 0L,
-                        seed?.totalBytes ?: 0L, current, NO_COOKIES)
-                    return true
-                } catch (retry: PassFailure) {
-                    throw (retry.cause as? Exception ?: retry)
+            val seed = DownloadStore.get(this, id)
+            try {
+                runPass(id, url, quality, workDir, processId, mode, seed?.downloadedBytes ?: 0L,
+                    seed?.totalBytes ?: 0L, current, NO_COOKIES,
+                    timeoutMs = if (isFacebook) FACEBOOK_START_TIMEOUT_MS else null,
+                    facebookCrawler = crawler)
+                return true
+            } catch (f: PassFailure) {
+                if (!current() || paused()) return false
+                lastFailure = f
+                val msg = f.message.orEmpty().lowercase()
+                val runtimeCorruption = !f.transferStarted && (msg.contains("zipimport") || msg.contains("bad local file header") ||
+                    msg.contains("zipimporterror") || msg.contains("can't find '__main__'"))
+                if (runtimeCorruption && !restoredRuntime) {
+                    restoredRuntime = true
+                    Log.w(TAG, "Runtime archive corrupted; restoring bundled engine and retrying pass immediately")
+                    YoutubeDLManager.forceRestoreBundled(this)
+                    try {
+                        runPass(id, url, quality, workDir, processId, mode, seed?.downloadedBytes ?: 0L,
+                            seed?.totalBytes ?: 0L, current, NO_COOKIES,
+                            timeoutMs = if (isFacebook) FACEBOOK_START_TIMEOUT_MS else null,
+                            facebookCrawler = crawler)
+                        return true
+                    } catch (retry: PassFailure) {
+                        if (!current() || paused()) return false
+                        lastFailure = retry
+                        if (retry.transferStarted || (seed?.downloadedBytes ?: 0L) > 0L) break
+                        cleanupFailedPass(workDir, isResume)
+                        continue
+                    }
                 }
+                // A transfer that already started must never be restarted with
+                // a different request shape; resume stays with the user.
+                if (f.transferStarted || (seed?.downloadedBytes ?: 0L) > 0L) break
+                cleanupFailedPass(workDir, isResume)
+                // Only failures before the first byte can be fixed by trying
+                // another request shape. Definitive transfer errors stop here.
+                if (!isFacebookRetryable(msg)) break
             }
-            val preserve = f.transferStarted || (seed?.downloadedBytes ?: 0L) > 0L
-            if (!isResume && !preserve) {
-                workDir.listFiles()?.forEach {
-                    if (it.name != MODE_FILE && it.name != YoutubeResumeCache.ROUTE_FILE && it.name != YoutubeNetworkRoute.FILE) it.deleteRecursively()
-                }
-            }
-            throw (f.cause as? Exception ?: f)
+        }
+        val failure = lastFailure ?: return false
+        throw (failure.cause as? Exception ?: failure)
+    }
+
+    /** Remove leftovers of a failed pre-transfer pass so the next variant starts clean. */
+    private fun cleanupFailedPass(workDir: File, isResume: Boolean) {
+        if (isResume) return
+        workDir.listFiles()?.forEach {
+            if (it.name != MODE_FILE && it.name != YoutubeResumeCache.ROUTE_FILE && it.name != YoutubeNetworkRoute.FILE) it.deleteRecursively()
         }
     }
+
+    /**
+     * True when a Facebook failure happened during extraction (nothing was
+     * downloaded yet) and a fresh pass with another request shape can help:
+     * empty Facebook answers, login walls, unreachable pages and timeouts.
+     */
+    private fun isFacebookRetryable(msg: String): Boolean =
+        msg.contains("no video found") || msg.contains("login required") ||
+            msg.contains("must log in") || msg.contains("age-restricted") ||
+            msg.contains("requires authentication") || msg.contains("unable to download webpage") ||
+            msg.contains("unable to download api page") || msg.contains("asghar_timeout") ||
+            msg.contains("timed out") || msg.contains("connection reset") ||
+            msg.contains("network is unreachable") || msg.contains("urlopen error") ||
+            msg.contains("name resolution") || msg.contains("unable to resolve host")
 
     /** The work filename is a stable YouTube ID, never a title shown to the user. */
     private fun titleFromDownloadFile(file: File, url: String): String {
@@ -905,7 +978,8 @@ class DownloadService : Service() {
         cookieFile: File? = null,
         vpnAtStart: Boolean? = null,
         timeoutMs: Long? = null,
-        probeVpn: ((Boolean) -> Boolean)? = null
+        probeVpn: ((Boolean) -> Boolean)? = null,
+        facebookCrawler: Boolean = false
     ) {
         val platform = LinkParser.detectPlatform(url)
         // Anonymous requests always use Android default, just like v0.04; only a cookie pass
@@ -921,7 +995,7 @@ class DownloadService : Service() {
             if (vpnConnected) Log.i(TAG, "YT network: physical=${physicalRoute?.transport ?: "unavailable"} prepared=$usePhysicalRoute")
             if (resumeInfo == null) YoutubeResumeCache.beginInfo(workDir, cookieSet, isNoCookiesAttempt(cookieSet))
         }
-        val request = buildRequest(url, quality, workDir, mode, cookieSet, resumeInfo, cookieFile, usePhysicalRoute)
+        val request = buildRequest(url, quality, workDir, mode, cookieSet, resumeInfo, cookieFile, usePhysicalRoute, facebookCrawler)
         val existingFiles = workDir.listFiles()?.toList().orEmpty()
         val tracker = com.asghar.downloader.utils.DownloadStreamTracker(seedDownloaded, existingFiles.filter { it.isFile }).apply {
             // Do not assume a single stream before YouTube reports selected formats.
@@ -1329,7 +1403,8 @@ class DownloadService : Service() {
         cookieSet: String = NO_COOKIES,
         resumeInfo: File? = null,
         cookieFile: File? = null,
-        usePhysicalRoute: Boolean = false
+        usePhysicalRoute: Boolean = false,
+        facebookCrawler: Boolean = false
     ): YoutubeDLRequest {
         val request = if (resumeInfo != null) YoutubeDLRequest(emptyList()) else YoutubeDLRequest(url)
         val fast = mode == "fast"
@@ -1439,7 +1514,23 @@ class DownloadService : Service() {
             // Fast responsive timeouts for social networks (stable over mobile/VPN)
             request.addOption("--retries", "3")
             request.addOption("--fragment-retries", "3")
-            request.addOption("--socket-timeout", "15")
+            if (platform == "Facebook") {
+                // Fastest possible start for Facebook: do not spend seconds
+                // HEAD-checking every format before the first byte, and do
+                // not retry a dead extraction three times inside one pass.
+                // When extraction really fails, the service retries the
+                // whole pass (crawler variant, then plain) instead.
+                request.addOption("--no-check-formats")
+                request.addOption("--extractor-retries", "1")
+                request.addOption("--socket-timeout", "10")
+                if (facebookCrawler) {
+                    // Facebook's own crawler sees a page that still carries
+                    // the video even when logged-out browsers get none.
+                    request.addOption("--add-header", "User-Agent:facebookexternalhit/1.1")
+                }
+            } else {
+                request.addOption("--socket-timeout", "15")
+            }
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
         } else {
             // YouTube retries are controlled by the service, only for cookies on a connected VPN.
@@ -1492,6 +1583,9 @@ class DownloadService : Service() {
         } else if (platform == "Facebook" && quality == "mp3") {
             // Keep the existing MP3 route unchanged; video needs DASH enabled so
             // a closer selected/lower quality isn't hidden by no_dash.
+            // The plugin directory is loaded here too so the Facebook rescue
+            // in the plugin is installed for audio downloads as well.
+            YoutubeDLManager.pluginDirectory(this)?.let { request.addOption("--plugin-dirs", it.absolutePath) }
             request.addOption("--extractor-args", "facebook:no_dash=1")
         }
         // Real sizes are announced once, before any data is downloaded (stable total, title, thumbnail).
@@ -1565,6 +1659,12 @@ class DownloadService : Service() {
             l.contains("members-only") || l.contains("join this channel") -> "This video is for channel members only."
             l.contains("playback on other websites has been disabled") || l.contains("embedding has been disabled") ->
                 "Playback on other websites is disabled by the video owner. Clear cookies in YouTube Sign-in to download it directly."
+            l.contains("no video found") ->
+                "Facebook did not give this video without login. The post may be private, age-restricted or login-only. " +
+                    "Open the post in your browser while logged out to check, or try another link."
+            l.contains("login required") || l.contains("must log in") ||
+                l.contains("age-restricted") || l.contains("requires authentication") ->
+                "This Facebook video needs a Facebook login (private or age-restricted post), so it cannot be downloaded here."
             l.contains("video unavailable") || (l.contains("is not available") && !l.contains("format")) ->
                 "This video is unavailable (removed or blocked in your region)."
             l.contains("requested format is not available") || l.contains("no playable formats") ||

@@ -355,6 +355,7 @@ class PlatformVideosActivity : AppCompatActivity() {
                 view.setImageBitmap(cached)
                 return
             }
+            view.setImageDrawable(null)
             executor.execute {
                 val bmp = if (remote.isNotBlank()) ThumbnailCache.loadRemote(this@PlatformVideosActivity, remote) else null
                     ?: ThumbnailCache.loadLocal(this@PlatformVideosActivity, local)

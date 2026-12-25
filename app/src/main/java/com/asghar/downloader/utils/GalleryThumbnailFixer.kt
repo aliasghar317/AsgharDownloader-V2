@@ -100,7 +100,7 @@ object GalleryThumbnailFixer {
     private fun probe(context: Context, uri: Uri): Probe {
         val retriever = MediaMetadataRetriever()
         try {
-            retriever.setDataSource(context, uri, null)
+            retriever.setDataSource(context, uri)
             val durationUs = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L) * 1_000L
             val first = luminanceAt(retriever, 0L)
@@ -136,7 +136,7 @@ object GalleryThumbnailFixer {
     private fun firstFrameLuminance(context: Context, uri: Uri): Double {
         val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(context, uri, null)
+            retriever.setDataSource(context, uri)
             luminanceAt(retriever, 0L)
         } catch (e: Throwable) {
             -1.0
@@ -216,13 +216,13 @@ object GalleryThumbnailFixer {
             } else {
                 (width.toLong() * height.toLong() * frameRate.toLong() / 5L).toInt().coerceIn(400_000, 12_000_000)
             }
-            val encoderFormat = MediaFormat.createVideoFormat(MediaFormat.MIME_VIDEO_AVC, width, height).apply {
+            val encoderFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
                 setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
                 setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             }
-            val createdEncoder = MediaCodec.createEncoderByType(MediaFormat.MIME_VIDEO_AVC)
+            val createdEncoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
             encoder = createdEncoder
             createdEncoder.configure(encoderFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             val surface = createdEncoder.createInputSurface()
@@ -237,8 +237,8 @@ object GalleryThumbnailFixer {
             runCatching {
                 val retriever = MediaMetadataRetriever()
                 try {
-                    retriever.setDataSource(context, uri, null)
-                    val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ROTATION)
+                    retriever.setDataSource(context, uri)
+                    val rotation = retriever.extractMetadata("rotation")
                         ?.toIntOrNull() ?: 0
                     if (rotation != 0) createdMuxer.setOrientationHint(rotation)
                 } finally {
@@ -293,7 +293,7 @@ object GalleryThumbnailFixer {
                 val outputIndex = createdDecoder.dequeueOutputBuffer(decoderInfo, 0)
                 if (outputIndex >= 0) {
                     val render = decoderInfo.presentationTimeUs >= dropUntilUs
-                    createdDecoder.releaseBuffer(outputIndex, render)
+                    createdDecoder.releaseOutputBuffer(outputIndex, render)
                     if ((decoderInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) decoderEos = true
                 }
                 if (decoderEos && !signalledEos) {

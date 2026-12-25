@@ -59,20 +59,6 @@
                 android:textStyle="bold" />
         </FrameLayout>
 
-        <!-- Manual gallery-thumbnail repair for the downloaded videos -->
-        <Button
-            android:id="@+id/btnRepairThumbs"
-            android:layout_width="match_parent"
-            android:layout_height="42dp"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/gold_open_btn_bg"
-            android:contentDescription="Repair video thumbnails"
-            android:text="Repair video thumbnails"
-            android:textColor="#3A2503"
-            android:textSize="14sp" />
-
         <!-- RecyclerView with luxury cards -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvVideos"

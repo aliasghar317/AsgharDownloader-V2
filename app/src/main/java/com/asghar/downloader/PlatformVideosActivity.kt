@@ -24,9 +24,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import android.widget.Toast
 import com.asghar.downloader.utils.DownloadStorage
-import com.asghar.downloader.utils.GalleryThumbnailFixer
 import com.asghar.downloader.utils.DownloadStore
 import com.asghar.downloader.utils.ThumbnailCache
 import com.asghar.downloader.views.BrandTypefaces
@@ -66,12 +64,6 @@ class PlatformVideosActivity : AppCompatActivity() {
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
 
-        findViewById<Button>(R.id.btnRepairThumbs).setOnClickListener {
-            Toast.makeText(this, "Repairing video thumbnails, please wait...", Toast.LENGTH_LONG).show()
-            GalleryThumbnailFixer.repairExistingVideos(this, force = true) { message ->
-                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-            }
-        }
 
         val platform = intent.getStringExtra("PLATFORM")
             ?: (com.asghar.downloader.utils.RemoteConfig.downloadsLabel(this, "videos_title") ?: "Videos")

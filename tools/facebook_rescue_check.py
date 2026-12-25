@@ -313,10 +313,12 @@ for needle in (
 ):
     assert needle in fixer, f'missing in GalleryThumbnailFixer: {needle}'
 activity_src = (root / 'app/src/main/java/com/asghar/downloader/PlatformVideosActivity.kt').read_text(encoding='utf-8')
-assert 'btnRepairThumbs' in activity_src
-assert 'GalleryThumbnailFixer.repairExistingVideos(this, force = true)' in activity_src
 layout_src = (root / 'app/src/main/res/layout/activity_platform_videos.xml').read_text(encoding='utf-8')
-assert 'btnRepairThumbs' in layout_src
+# The manual repair button was removed on request; the automatic repair
+# pass on app open stays (it is what fixed the gallery thumbnails).
+assert 'btnRepairThumbs' not in activity_src
+assert 'btnRepairThumbs' not in layout_src
+assert 'GalleryThumbnailFixer' not in activity_src
 print('Codec-normalising repair + manual repair button OK')
 # Facebook page posts arrive titled "<page> - <real title>": the plugin
 # strips the uploader part using the extractor's own metadata.
@@ -341,6 +343,5 @@ print('Facebook title page-prefix stripping OK')
 splash_layout = (root / 'app/src/main/res/layout/view_startup_splash.xml').read_text(encoding='utf-8')
 assert 'scaleType="centerCrop"' in splash_layout and 'splash_logo' in splash_layout
 assert (root / 'app/src/main/res/drawable-nodpi/splash_logo.png').is_file()
-assert 'gold_open_btn_bg' in layout_src
-print('Full-screen splash photo + gold repair button OK')
+print('Full-screen splash photo OK, repair button removed')
 print('Facebook rescue, fast start and thumbnail fixes checked offline.')

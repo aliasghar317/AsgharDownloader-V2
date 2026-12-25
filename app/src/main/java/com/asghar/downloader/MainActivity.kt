@@ -157,7 +157,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvWhatsappLabel.setOnClickListener { binding.btnWhatsapp.performClick() }
 
         binding.btnTelegram.setOnClickListener {
-            openUrl(RemoteConfig.linkUrl(this, "telegram") ?: "https://t.me/FsOfFullMargin")
+            openUrl("https://t.me/AsFullMarginClub")
         }
         binding.tvTelegramLabel.setOnClickListener { binding.btnTelegram.performClick() }
 

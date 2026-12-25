@@ -24,6 +24,7 @@ import com.asghar.downloader.utils.ThumbnailCache
 import com.asghar.downloader.utils.YoutubeCookieRoutes
 import com.asghar.downloader.utils.YoutubeCookieSource
 import com.asghar.downloader.utils.YoutubeCookieVerification
+import com.asghar.downloader.utils.GalleryThumbnailFixer
 import com.asghar.downloader.utils.YoutubeDLManager
 import com.asghar.downloader.utils.YoutubeV3CookiePolicy
 import com.asghar.downloader.utils.VideoQualityPolicy
@@ -492,18 +493,36 @@ class DownloadService : Service() {
                 if (target.absolutePath != output.absolutePath && output.renameTo(target)) fileToPublish = target
             }
             var publishSize = finalSize
-            if (quality != "mp3" && fileToPublish.extension.lowercase() in setOf("mkv", "webm")) {
-                // MKV/WebM files play fine but many gallery apps cannot read
-                // a frame from them, so the video sits there with a black
-                // thumbnail in the gallery. A stream-copy remux to MP4
-                // (faststart) fixes the gallery without touching quality;
-                // on any failure the original file is published as-is.
-                YoutubeDLManager.remuxToMp4(this, fileToPublish)?.let { remuxed ->
-                    if (remuxed.absolutePath != fileToPublish.absolutePath) {
-                        fileToPublish.delete()
-                        fileToPublish = remuxed
-                        publishSize = remuxed.length()
+            if (quality != "mp3" && fileToPublish.extension.lowercase() in setOf("mp4", "mkv", "webm", "mov")) {
+                if (fileToPublish.extension.lowercase() in setOf("mkv", "webm")) {
+                    // MKV/WebM files play fine but many gallery apps cannot read
+                    // a frame from them, so the video sits there with a black
+                    // thumbnail in the gallery. A stream-copy remux to MP4
+                    // (faststart) fixes the gallery without touching quality;
+                    // on any failure the original file is published as-is.
+                    YoutubeDLManager.remuxToMp4(this, fileToPublish)?.let { remuxed ->
+                        if (remuxed.absolutePath != fileToPublish.absolutePath) {
+                            fileToPublish.delete()
+                            fileToPublish = remuxed
+                            publishSize = remuxed.length()
+                        }
                     }
+                }
+                // Gallery apps take the frame at t=0 for the thumbnail. Many
+                // Facebook videos fade in from black, so that frame is black
+                // there even though the video itself is fine. When the first
+                // frame is dark, the dark opening is cut off before
+                // publishing so the gallery shows the real picture.
+                val fixedFile = GalleryThumbnailFixer.ensureBrightFirstFrame(this, fileToPublish)
+                if (fixedFile.absolutePath != fileToPublish.absolutePath) {
+                    val originalBase = fileToPublish.nameWithoutExtension
+                    fileToPublish.delete()
+                    val fixedParent = fixedFile.parentFile
+                    val cleanTarget = if (fixedParent != null) File(fixedParent, "$originalBase.mp4") else fixedFile
+                    val renamed = cleanTarget.absolutePath != fixedFile.absolutePath && !cleanTarget.exists() &&
+                        runCatching { fixedFile.renameTo(cleanTarget) }.getOrDefault(false)
+                    fileToPublish = if (renamed && cleanTarget.exists()) cleanTarget else fixedFile
+                    publishSize = fileToPublish.length()
                 }
             }
             val published = DownloadStorage.publishDownloadedFile(this, fileToPublish)

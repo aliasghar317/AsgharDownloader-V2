@@ -92,6 +92,9 @@ object YoutubeDLManager {
     // True while the background update is running, so that it does not start
     // a second time.
     private val autoUpdateRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** True while a download or an engine check is running. */
+    fun isEngineBusy(): Boolean = activeOperations.get() > 0
+
     private val updateLock = java.util.concurrent.locks.ReentrantLock()
     private val activeOperations = java.util.concurrent.atomic.AtomicInteger(0)
     private val automaticConnections = mutableSetOf<java.net.HttpURLConnection>()
@@ -237,27 +240,68 @@ object YoutubeDLManager {
         if (!input.isFile || input.length() <= 0L) return null
         if (input.extension.equals("mp4", ignoreCase = true)) return input
         val app = context.applicationContext
+        val output = File(input.parentFile, input.nameWithoutExtension + ".mp4")
+        val ok = runFfmpegCopy(
+            app, input, output,
+            emptyList(),
+            listOf("-c", "copy", "-movflags", "+faststart")
+        )
+        return if (ok) {
+            Log.i(TAG, "Remuxed ${input.name} to ${output.name} (${output.length()} bytes)")
+            output
+        } else {
+            Log.w(TAG, "Remux failed for ${input.name}")
+            null
+        }
+    }
+
+    /**
+     * Stream-copy trim of the dark opening of a video: input seeking drops
+     * everything before [seekSeconds] (starting at the keyframe at or
+     * before that point) and the result is written as a faststart MP4 whose
+     * first frame is the start of the real picture. Returns null on failure.
+     */
+    fun trimCopyToMp4(context: Context, input: File, seekSeconds: Double): File? {
+        if (!input.isFile || input.length() <= 0L || seekSeconds <= 0.0) return null
+        val app = context.applicationContext
+        val output = File(input.parentFile, input.nameWithoutExtension + ".gfix.mp4")
+        val seek = String.format(java.util.Locale.US, "%.3f", seekSeconds)
+        val ok = runFfmpegCopy(
+            app, input, output,
+            listOf("-ss", seek),
+            listOf("-c", "copy", "-movflags", "+faststart", "-avoid_negative_ts", "make_zero")
+        )
+        return if (ok && output.isFile && output.length() > 0L) output else null
+    }
+
+    /** Runs the bundled FFmpeg with stream copy and returns true on success. */
+    private fun runFfmpegCopy(
+        app: Context,
+        input: File,
+        output: File,
+        inputArgs: List<String>,
+        outputArgs: List<String>
+    ): Boolean {
         val direct = File(app.applicationInfo.nativeLibraryDir, "libffmpeg.so")
         val nested = File(File(app.applicationInfo.nativeLibraryDir, "lib"), "libffmpeg.so")
         val binary = listOf(direct, nested).firstOrNull { it.isFile && it.length() >= 1_000_000L }
-            ?: return null
-        val output = File(input.parentFile, input.nameWithoutExtension + ".mp4")
+            ?: return false
         runCatching { if (output.exists()) output.delete() }
         val env = mapOf(
             "PATH" to (System.getenv("PATH") ?: "") + ":" + app.applicationInfo.nativeLibraryDir,
             "LD_LIBRARY_PATH" to ffmpegLibraryPath(app),
             "TMPDIR" to app.cacheDir.absolutePath
         )
+        val command = mutableListOf(binary.absolutePath, "-hide_banner", "-loglevel", "error", "-y")
+        command.addAll(inputArgs)
+        command.addAll(listOf("-i", input.absolutePath))
+        command.addAll(outputArgs)
+        command.add(output.absolutePath)
         val process = try {
-            ProcessBuilder(
-                binary.absolutePath, "-hide_banner", "-loglevel", "error", "-y",
-                "-i", input.absolutePath,
-                "-c", "copy", "-movflags", "+faststart",
-                output.absolutePath
-            ).redirectErrorStream(true).apply { environment().putAll(env) }.start()
+            ProcessBuilder(command).redirectErrorStream(true).apply { environment().putAll(env) }.start()
         } catch (e: Throwable) {
-            Log.w(TAG, "Remux could not start: ${e.message}")
-            return null
+            Log.w(TAG, "FFmpeg copy could not start: ${e.message}")
+            return false
         }
         // Stream-copy is I/O bound: roughly a second per few MB on eMMC.
         val timeoutMs = (30_000L + input.length() / 1_000_000L * 1_500L).coerceIn(30_000L, 600_000L)
@@ -273,10 +317,10 @@ object YoutubeDLManager {
                     }
                 }
             }
-        }.apply { isDaemon = true; name = "ffmpeg-remux"; start() }
+        }.apply { isDaemon = true; name = "ffmpeg-copy"; start() }
         val waiter = Thread { runCatching { process.waitFor() } }.apply {
             isDaemon = true
-            name = "ffmpeg-remux-wait"
+            name = "ffmpeg-copy-wait"
             start()
         }
         waiter.join(timeoutMs)
@@ -284,19 +328,17 @@ object YoutubeDLManager {
             process.destroy()
             waiter.join(2_000L)
             runCatching { if (output.exists()) output.delete() }
-            Log.w(TAG, "Remux timed out (${input.name})")
-            return null
+            Log.w(TAG, "FFmpeg copy timed out (${input.name})")
+            return false
         }
         reader.join(1_000L)
         val exit = runCatching { process.exitValue() }.getOrDefault(-1)
-        return if (exit == 0 && output.isFile && output.length() > 0L) {
-            Log.i(TAG, "Remuxed ${input.name} to ${output.name} (${output.length()} bytes)")
-            output
-        } else {
-            Log.w(TAG, "Remux failed for ${input.name} (exit $exit): ${synchronized(outputText) { outputText.toString().take(300) }}")
+        if (exit != 0 || !output.isFile || output.length() <= 0L) {
+            Log.w(TAG, "FFmpeg copy failed for ${input.name} (exit $exit): ${synchronized(outputText) { outputText.toString().take(300) }}")
             runCatching { if (output.exists()) output.delete() }
-            null
+            return false
         }
+        return true
     }
 
     /** The folders the shared libraries of the runtime live in. */
@@ -1178,13 +1220,23 @@ object YoutubeDLManager {
      */
     fun updateInBackground(context: Context) {
         val app = context.applicationContext
-        if (!ready || activeOperations.get() > 0) return
         if (autoUpdateRunning.getAndSet(true)) return
         Thread {
             try {
-                // Give a download tap priority before even checking GitHub. The bundled
-                // runtime is already ready; no network work is needed to start a video.
-                Thread.sleep(5_000L)
+                // Wait until the engine is ready and idle instead of giving
+                // up. This is called from onStart (before the engine has
+                // finished starting) and again right after starting, while
+                // a startup check may still be running; returning in those
+                // moments meant the automatic update never ran at all,
+                // while the manual button worked because it is tapped later.
+                val deadlineMs = System.currentTimeMillis() + 180_000L
+                while ((!ready || activeOperations.get() > 0) && System.currentTimeMillis() < deadlineMs) {
+                    Thread.sleep(1_000L)
+                }
+                if (!ready) {
+                    Log.i(TAG, "Automatic engine update skipped: engine not ready")
+                    return@Thread
+                }
                 if (activeOperations.get() > 0) return@Thread
                 if (!hasInternet(app)) {
                     Log.i(TAG, "No internet: the engine is left as it is")

@@ -29,6 +29,7 @@ import com.asghar.downloader.utils.LiveTextStyler
 import com.asghar.downloader.utils.LinkParser
 import com.asghar.downloader.utils.SharedLinkParser
 import com.asghar.downloader.utils.ClipboardVideoLinkParser
+import com.asghar.downloader.utils.GalleryThumbnailFixer
 import com.asghar.downloader.utils.YoutubeDLManager
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -241,6 +242,7 @@ class MainActivity : AppCompatActivity() {
         if (incomingShare) acceptSharedIntent(intent)
         if (!suppressSharePopups && startupSplash == null) showWelcomeDialog()
         prepareEngine()
+        runCatching { GalleryThumbnailFixer.repairExistingVideos(this) }
         refreshCookieHint()
         refreshEngineDate()
 

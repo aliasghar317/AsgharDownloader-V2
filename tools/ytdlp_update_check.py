@@ -143,7 +143,7 @@ def main():
           "if (automatic && activeOperations.get() > 0) return false" in src and
           "if (automatic && activeOperations.get() > 0) return UpdateResult.DEFERRED" in src and
           "isVpnActive(app) && !RemoteConfig.ytdlpAutoOnVpn(app)" in src and "Automatic engine update deferred on VPN" in src and
-          "Thread.sleep(5_000L)" in src)
+          "val deadlineMs" in src and "Automatic engine update skipped: engine not ready" in src)
     # The background update must not say anything to the person.
     background = src[src.find("fun updateInBackground"):]
     background = background[:background.find("\n    }")]

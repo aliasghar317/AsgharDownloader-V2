@@ -230,4 +230,26 @@ for needle in ('fun remuxToMp4(', '"-c", "copy", "-movflags", "+faststart"'):
 assert "'byte_range'" in plugin_file.read_text(encoding='utf-8')
 print('FB info-cache resume + MKV remux wiring OK')
 
+# Gallery-visible first frame: the file itself is fixed (dark opening cut
+# off), not only the app's own list thumbnail, and old library videos are
+# repaired in the background.
+fixer_file = root / 'app/src/main/java/com/asghar/downloader/utils/GalleryThumbnailFixer.kt'
+assert fixer_file.is_file(), 'GalleryThumbnailFixer.kt missing'
+fixer = fixer_file.read_text(encoding='utf-8')
+for needle in (
+    'fun ensureBrightFirstFrame(',
+    'fun repairExistingVideos(',
+    'OPTION_CLOSEST_SYNC',
+    'MediaCodec.createEncoderByType',
+    'DownloadStorage.publishDownloadedFile(app, publishFile)',
+):
+    assert needle in fixer, f'missing in GalleryThumbnailFixer: {needle}'
+assert 'fun trimCopyToMp4(' in manager, 'missing trimCopyToMp4 in YoutubeDLManager'
+assert 'fun isEngineBusy()' in manager, 'missing isEngineBusy in YoutubeDLManager'
+assert 'val deadlineMs' in manager, 'auto-update no longer waits for a ready engine'
+assert 'Automatic engine update skipped: engine not ready' in manager
+assert 'ensureBrightFirstFrame(this, fileToPublish)' in service, 'service does not fix the first frame'
+main_src_now = (root / 'app/src/main/java/com/asghar/downloader/MainActivity.kt').read_text(encoding='utf-8')
+assert 'GalleryThumbnailFixer.repairExistingVideos(this)' in main_src_now
+print('Gallery first-frame fix + library repair + auto-update wait OK')
 print('Facebook rescue, fast start and thumbnail fixes checked offline.')
